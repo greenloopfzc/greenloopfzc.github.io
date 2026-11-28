@@ -2,18 +2,28 @@
  'use strict';
  const allLabels={supplier:'All suppliers',batch:'All stock / batches',invoice:'All invoices'};
  const title='Stock Grade & Work Analysis',cap=c=>window.GREENLOOP_CAN?.(c,'reports')===true,allowed=()=>cap('view')&&cap('stock_grade_analysis');
- const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=v=>Number(v||0).toLocaleString('en-GB'),pct=(v,q)=>q?(100*v/q).toFixed(1)+'%':'0.0%';
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=v=>Number(v||0).toLocaleString('en-GB'),pct=(v,q)=>q?(100*v/q).toFixed(1)+'%':'—';
  const keys=['qty','a','b','d','glass','polish','other','pending','returned','qc_waiting','grade_missing','qc_record_missing','returned_ungraded'];
  const columns=r=>[['model','Model'],['qty','Qty'],['a','A'],['b','B'],['d','D'],['glass','Glass'],['polish','Polish'],...(r.totals.other?[['other','Other grades']]:[]),...[['qc_waiting','Initial QC pending'],...(r.totals.grade_missing?[['grade_missing','Grade missing']]:[]),...(r.totals.qc_record_missing?[['qc_record_missing','QC record missing']]:[])],...(r.totals.returned?[['returned','Returned']]:[])];
+ const eligibleKeys=keys.filter(key=>key!=='returned'&&key!=='returned_ungraded');
+ const percentageColumns=r=>columns(r).filter(([key])=>key!=='returned')
+  .map(([key,label])=>[key,key==='qty'?'Eligible Qty':label]);
+ const percentageValue=(row,key)=>key==='qty'?num(row.eligible_counts.qty):pct(row.eligible_counts[key],row.eligible_counts.qty);
  const names=r=>r.names_allowed===true&&window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true;
  const supplier=(s,r)=>window.GREENLOOP_STOCK?.labelRow(s)||window.GREENLOOP_SUPPLIER_RECEIPT_LABEL(s.supplier_code,s.stock_quantity,names(r)?s.supplier_name:null,'Not recorded');
  function validate(r){
-  const counts=x=>x&&keys.every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&x.a+x.b+x.d+x.other+x.pending+x.returned_ungraded===x.qty&&x.pending===x.qc_waiting+x.grade_missing+x.qc_record_missing&&x.glass<=x.qty&&x.polish<=x.qty&&x.returned<=x.qty&&x.returned_ungraded<=x.returned;
-  if(!r||r.grading_version!=='20261116-returned-grade-report-1'||typeof r.selected!=='boolean'||!r.catalogue||!Array.isArray(r.catalogue.suppliers)||!Array.isArray(r.catalogue.batches)||!Array.isArray(r.stocks)||!Array.isArray(r.rows)||!Array.isArray(r.other_grades)||!counts(r.totals)||!Number.isSafeInteger(r.totals.stock_quantity)||!Number.isSafeInteger(r.totals.unentered)||!r.rows.every(x=>typeof x.model==='string'&&counts(x))||new Set(r.rows.map(x=>x.model)).size!==r.rows.length||!keys.every(k=>r.rows.reduce((s,x)=>s+x[k],0)===r.totals[k])||!Number.isFinite(Date.parse(r.generated_at))||typeof r.snapshot!=='string')throw Error('The Returned Grade Report update could not be verified. Install its database update, then refresh.');
+  const validEligible=x=>{
+   const e=x.eligible_counts;
+   return e&&eligibleKeys.every(k=>Number.isSafeInteger(e[k])&&e[k]>=0&&e[k]<=e.qty&&e[k]<=x[k]&&x[k]-e[k]<=x.returned)
+    &&e.qty===x.qty-x.returned&&e.a+e.b+e.d+e.other+e.pending===e.qty
+    &&e.pending===e.qc_waiting+e.grade_missing+e.qc_record_missing;
+  };
+  const counts=x=>x&&keys.every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&x.a+x.b+x.d+x.other+x.pending+x.returned_ungraded===x.qty&&x.pending===x.qc_waiting+x.grade_missing+x.qc_record_missing&&x.glass<=x.qty&&x.polish<=x.qty&&x.returned<=x.qty&&x.returned_ungraded<=x.returned&&validEligible(x);
+  if(!r||r.grading_version!=='20261116-returned-grade-report-1'||typeof r.selected!=='boolean'||!r.catalogue||!Array.isArray(r.catalogue.suppliers)||!Array.isArray(r.catalogue.batches)||!Array.isArray(r.stocks)||!Array.isArray(r.rows)||!Array.isArray(r.other_grades)||!counts(r.totals)||!Number.isSafeInteger(r.totals.stock_quantity)||!Number.isSafeInteger(r.totals.unentered)||!r.rows.every(x=>typeof x.model==='string'&&counts(x))||new Set(r.rows.map(x=>x.model)).size!==r.rows.length||!keys.every(k=>r.rows.reduce((s,x)=>s+x[k],0)===r.totals[k])||!eligibleKeys.every(k=>r.rows.reduce((s,x)=>s+x.eligible_counts[k],0)===r.totals.eligible_counts[k])||!Number.isFinite(Date.parse(r.generated_at))||typeof r.snapshot!=='string')throw Error('The Stock Grade Analysis percentage update could not be verified. Install its database update, then refresh.');
   if(!r.stocks.every(s=>Number.isSafeInteger(s.stock_quantity)&&s.stock_quantity>=0)||r.stocks.reduce((sum,s)=>sum+s.stock_quantity,0)!==r.totals.stock_quantity||r.totals.unentered!==Math.max(0,r.totals.stock_quantity-r.totals.qty)||!r.other_grades.every(g=>typeof g.grade==='string'&&Number.isSafeInteger(g.qty)&&g.qty>0)||r.other_grades.reduce((sum,g)=>sum+g.qty,0)!==r.totals.other)throw Error('The stock analysis totals are incomplete. Refresh to retry.');
   return r;
  }
- window.GREENLOOP_STOCK_GRADE_FORMAT={title,num,pct,columns,supplier,validate};
+ window.GREENLOOP_STOCK_GRADE_FORMAT={title,num,columns,percentageColumns,percentageValue,supplier,validate};
  let root=null,host=null,data=null,filters={},epoch=0,busy=false,exporting=false,sort='model',dir=1,pdfUrl='',pdfFile='',detail=null,detailEpoch=0,detailBusy=false;
  const $=s=>root?.querySelector(s),ordered=rows=>[...rows].sort((a,b)=>dir*(sort==='model'?a.model.localeCompare(b.model,'en',{numeric:true,sensitivity:'base'}):a[sort]-b[sort]));
  function message(text='',error=false){const el=$('#sga-message');if(el){el.textContent=text;el.hidden=!text;el.classList.toggle('is-error',error);}}
@@ -25,7 +35,21 @@
   batch.innerHTML='<option value="">'+allLabels.batch+'</option>'+available.map(b=>`<option value="${esc(b.batch_id)}">${esc(b.batch_number)}${b.invoice_number?' / '+esc(b.invoice_number):''}</option>`).join('');batch.value=filters.batch_id||'';
   inv.innerHTML='<option value="">'+allLabels.invoice+'</option>'+[...new Set(available.map(b=>b.invoice_number).filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');inv.value=filters.invoice_number||'';
  }
- function table(r,percentage=false){const cols=columns(r),rows=ordered(r.rows);return `<div class="sga-table-wrap"><table><thead><tr>${cols.map(([k,l])=>`<th scope="col" aria-sort="${sort===k?(dir===1?'ascending':'descending'):'none'}"><button type="button" class="sga-sort" data-sga-sort="${k}" data-capability="sort" data-capability-page="reports">${esc(l)} <span aria-hidden="true">${sort===k?(dir===1?'↑':'↓'):'↕'}</span></button></th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(x=>`<tr>${cols.map(([k])=>`<${k==='model'?'th scope="row"':'td'}>${k==='model'?esc(x.model):percentage&&k!=='qty'?pct(x[k],x.qty):num(x[k])}</${k==='model'?'th':'td'}>`).join('')}</tr>`).join(''):`<tr><td colspan="${cols.length}" class="sga-empty">No IMEIs have been entered for this selection.</td></tr>`}</tbody><tfoot><tr>${cols.map(([k])=>`<${k==='model'?'th scope="row"':'td'}>${k==='model'?'TOTAL':!cap('search')?(percentage&&k!=='qty'?pct(r.totals[k],r.totals.qty):num(r.totals[k])):`<button type="button" class="sga-total-link" data-sga-metric="${k}" data-capability="stock_grade_analysis" data-capability-page="reports" aria-label="View ${num(r.totals[k])} ${esc(cols.find(([key])=>key===k)[1])} phones">${percentage&&k!=='qty'?pct(r.totals[k],r.totals.qty):num(r.totals[k])}</button>`}</${k==='model'?'th':'td'}>`).join('')}</tr></tfoot></table></div>`;}
+ function table(r,percentage=false){
+  const cols=percentage?percentageColumns(r):columns(r),rows=ordered(r.rows);
+  const value=(row,key)=>percentage?percentageValue(row,key):num(row[key]);
+  const headers=cols.map(([key,label])=>`<th scope="col" aria-sort="${sort===key?(dir===1?'ascending':'descending'):'none'}"><button type="button" class="sga-sort" data-sga-sort="${key}" data-capability="sort" data-capability-page="reports">${esc(label)} <span aria-hidden="true">${sort===key?(dir===1?'↑':'↓'):'↕'}</span></button></th>`).join('');
+  const body=rows.length?rows.map(row=>`<tr><th scope="row">${esc(row.model)}</th>${cols.slice(1).map(([key])=>`<td>${value(row,key)}</td>`).join('')}</tr>`).join(''):
+   `<tr><td colspan="${cols.length}" class="sga-empty">No IMEIs have been entered for this selection.</td></tr>`;
+  const totals=cols.slice(1).map(([key,label])=>{
+   const shown=value(r.totals,key);
+   if(!cap('search')||shown==='—')return `<td>${shown}</td>`;
+   const metric=percentage?'eligible_'+key:key;
+   const count=percentage?r.totals.eligible_counts[key]:r.totals[key];
+   return `<td><button type="button" class="sga-total-link" data-sga-metric="${metric}" data-capability="stock_grade_analysis" data-capability-page="reports" aria-label="View ${num(count)} ${esc(label)} phones">${shown}</button></td>`;
+  }).join('');
+  return `<div class="sga-table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody><tfoot><tr><th scope="row">TOTAL</th>${totals}</tr></tfoot></table></div>`;
+ }
  const rSummary=r=>r.receipt_summary;
  function stockScope(r){
   const suppliers=new Map(r.stocks.map(s=>[s.supplier_id,s]));
@@ -59,13 +83,21 @@
  function closeDetails(){detailEpoch++;detailBusy=false;detail=null;if(!root)return;const dialog=$('#sga-phones');if(dialog?.open)dialog.close();$('#sga-phone-list')?.replaceChildren();const m=$('#sga-phones-message');if(m){m.textContent='';m.hidden=true;}detailControls();}
  async function loadDetails(){if(!detail||!root||!allowed())return;const ticket=++detailEpoch,parent=epoch,selected=detail,metric=detail.metric,start=detail.offset;detailBusy=true;detail.response=null;detailControls();$('#sga-phone-list').replaceChildren();$('#sga-phones-range').textContent='Loading…';$('#sga-phones-message').hidden=true;
   try{const result=await GREENLOOP_GET_CLIENT().rpc('get_stock_grade_phone_details_v1',{p_filters:{...filters},p_metric:metric,p_offset:start,p_expected_analysis:data.snapshot,p_expected_snapshot:detail.snapshot});if(ticket!==detailEpoch||parent!==epoch||detail!==selected||!root||!allowed())return;if(result.error)throw result.error;const r=result.data;
-   if(!r||r.grading_version!=='20261116-returned-grade-report-1'||r.metric!==metric||r.offset!==start||r.analysis_snapshot!==data.snapshot||r.total!==data.totals[metric]||typeof r.names_allowed!=='boolean'||typeof r.snapshot!=='string'||!/^[0-9a-f]{32}$/.test(r.snapshot)||!Array.isArray(r.rows)||r.rows.length!==Math.min(50,Math.max(0,r.total-start))||new Set(r.rows.map(x=>x.batch_id+':'+x.device_id)).size!==r.rows.length||r.rows.some(x=>!x.batch_id||!x.device_id||typeof x.imei!=='string'||!x.imei||typeof x.model!=='string'||!['qc_pending','glass','polish','returned','qc_waiting','grade_missing','qc_record_missing'].every(k=>typeof x[k]==='boolean')||!Number.isSafeInteger(x.receipt_quantity)||x.receipt_quantity<0||!r.names_allowed&&x.supplier_name!=null))throw Error('The phone list could not be verified against this total. Refresh the analysis and retry.');
+   if(!r||r.grading_version!=='20261116-returned-grade-report-1'||r.metric!==metric||r.offset!==start||r.analysis_snapshot!==data.snapshot||r.total!==detail.total||typeof r.names_allowed!=='boolean'||typeof r.snapshot!=='string'||!/^[0-9a-f]{32}$/.test(r.snapshot)||!Array.isArray(r.rows)||r.rows.length!==Math.min(50,Math.max(0,r.total-start))||new Set(r.rows.map(x=>x.batch_id+':'+x.device_id)).size!==r.rows.length||r.rows.some(x=>!x.batch_id||!x.device_id||typeof x.imei!=='string'||!x.imei||typeof x.model!=='string'||!['qc_pending','glass','polish','returned','qc_waiting','grade_missing','qc_record_missing'].every(k=>typeof x[k]==='boolean')||!Number.isSafeInteger(x.receipt_quantity)||x.receipt_quantity<0||detail.eligible&&x.returned||!r.names_allowed&&x.supplier_name!=null))throw Error('The phone list could not be verified against this total. Refresh the analysis and retry.');
    detail.snapshot=r.snapshot;detail.response=r;$('#sga-phones-range').textContent=r.total?(start+1)+'–'+Math.min(start+50,r.total)+' of '+num(r.total)+' phones':'0 phones';
    $('#sga-phone-list').innerHTML=r.total?'<div class="sga-phone-scroll" tabindex="0" role="region" aria-label="Phone details; scroll horizontally for all columns"><table class="sga-phone-table" data-no-table-filters data-preserve-table-layout><thead><tr><th scope="col">S.No</th>'+phoneColumns.map(([,h])=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+r.rows.map((x,i)=>'<tr'+(x.returned?' class="sga-phone-returned"':'')+'><td>'+(start+i+1)+'</td>'+phoneColumns.map(([k])=>'<td>'+esc(phoneValue(x,k,r))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="sga-empty">No phones in this category for the selected stock.</p>';
   }catch(e){if(ticket===detailEpoch&&root){$('#sga-phone-list').replaceChildren();$('#sga-phones-range').textContent='';$('#sga-phones-message').textContent=e.message||'Phone details unavailable. Close and reopen this total to retry.';$('#sga-phones-message').hidden=false;}}
   finally{if(ticket===detailEpoch){detailBusy=false;detailControls();}}
  }
- function openDetails(metric){if(busy||exporting||!data?.selected||!allowed()||!cap('search')||!keys.includes(metric))return;closeDetails();detail={metric,offset:0,snapshot:null,response:null};const label=columns(data).find(([k])=>k===metric)?.[1]||metric;$('#sga-phones-title').textContent=label+' — '+num(data.totals[metric])+' phones';$('#sga-phones-scope').textContent=Object.values(stockScope(data)).join(' · ');$('#sga-phones').showModal();loadDetails();}
+ function openDetails(metric){
+  if(busy||exporting||!data?.selected||!allowed()||!cap('search'))return;
+  const eligible=metric.startsWith('eligible_'),key=eligible?metric.slice(9):metric;
+  const col=(eligible?percentageColumns(data):columns(data)).find(([name])=>name===key);
+  if(!col)return;
+  const total=(eligible?data.totals.eligible_counts:data.totals)[key];
+  closeDetails();detail={metric,eligible,total,offset:0,snapshot:null,response:null};
+  $('#sga-phones-title').textContent=col[1]+' — '+num(total)+' phones';$('#sga-phones-scope').textContent=Object.values(stockScope(data)).join(' · ');$('#sga-phones').showModal();loadDetails();
+ }
 
  async function load(){
   if(!root||!allowed())return;const token=++epoch;busy=true;controls();closeDetails();closePdf();$('#sga-output').hidden=true;message('Loading stock analysis...');
