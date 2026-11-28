@@ -52,6 +52,9 @@
 
   const receivedPanel=byId("rma-received-panel"),entryPanel=byId("rma-entry-panel");
   const receiptForm=byId("rma-receipt-form"),customerField=byId("rma-receipt-customer");
+  const addCustomer=byId("rma-add-customer"),customerDialog=byId("rma-customer-dialog");
+  const customerForm=byId("rma-customer-form"),customerName=byId("rma-customer-name");
+  const customerNotice=byId("rma-customer-notice");
   const receivedOn=byId("rma-receipt-date"),qty=byId("rma-receipt-qty"),receiptNotice=byId("rma-receipt-notice");
   const receiptSelect=byId("rma-entry-receipt"),progress=byId("rma-receipt-progress");
   const workspace=byId("rma-phone-workspace"),lookup=byId("rma-lookup"),imei=byId("rma-imei");
@@ -60,9 +63,11 @@
   const report=byId("rma-case-report"),viewButtons=[...document.querySelectorAll("[data-rma-view]")];
   let currentView="received",selected=null,review=null,cableReading=null,lastSaved="",readerPromise;
   let blocked=true,previewVersion=0,writeBusy=false,lookupBusy=false,receiptCommand=null,phoneCommand=null;
-  let customersLoaded=false;
+  let customersLoaded=false,customerGeneration=0;
   const canWork=()=>!blocked&&allowed("view");
   const canSave=()=>canWork()&&allowed("entry");
+  const canAddCustomer=()=>canSave()&&window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true
+    && window.GREENLOOP_CAN?.("manage_customers","accounts")===true;
   const historyRefresh=()=>document.dispatchEvent(new Event("greenloop:rma-history-refresh"));
 
   function receiptPager(mode,render) {
@@ -138,16 +143,18 @@
     useCable.disabled=writeBusy||!connectedPhone();
   }
 
-  async function loadCustomers() {
+  async function loadCustomers(selectedId=customerField.value,force=false) {
     receiptForm.hidden=!canSave();
-    if(!canSave()||customersLoaded)return;
-    try{
-      const rows=await rpc("get_rma_receipt_customers_v1");
-      if(!canSave())return;
-      if(!Array.isArray(rows)||rows.some(row=>!row?.id||typeof row.customer_code!=="string"))throw Error("Customer list could not be verified.");
-      customerField.replaceChildren(option("Select customer",""),...rows.map(row=>option(customer(row),row.id)));
-      customersLoaded=true;
-    }catch(error){if(canSave())status(receiptNotice,error.message||"Customers could not load.",true);}
+    addCustomer.hidden=!canAddCustomer();
+    if(!canSave()||customersLoaded&&!force)return;
+    const ticket=++customerGeneration;
+    const rows=await rpc("get_rma_receipt_customers_v1");
+    if(ticket!==customerGeneration||!canSave())return;
+    if(!Array.isArray(rows)||rows.some(row=>!row?.id||typeof row.customer_code!=="string"))throw Error("Customer list could not be verified.");
+    if(force&&!rows.some(row=>row.id===selectedId))throw Error("Customer was saved. Retry to load it in the dropdown.");
+    customerField.replaceChildren(option("Select customer",""),...rows.map(row=>option(customer(row),row.id)));
+    customerField.value=rows.some(row=>row.id===selectedId)?selectedId:"";
+    customersLoaded=true;
   }
 
   function connectedPhone() {
@@ -198,16 +205,51 @@
       void pending.load();
       historyRefresh();
     }else{
-      void loadCustomers();
+      void loadCustomers().catch(error=>{
+        if(canSave())status(receiptNotice,error.message||"Customers could not load.",true);
+      });
       void received.load();
     }
   }
   function setLockedControls(locked) {
-    const controls=[...receiptForm.elements,...lookup.elements,...phoneForm.elements,receiptSelect,...viewButtons];
+    const controls=[...receiptForm.elements,...customerForm.elements,...lookup.elements,...phoneForm.elements,receiptSelect,...viewButtons];
     const prior=controls.map(control=>[control,control.disabled]);
     if(locked)for(const control of controls)control.disabled=true;
     return ()=>{for(const [control,disabled] of prior)control.disabled=disabled;};
   }
+
+  addCustomer.addEventListener("click",()=>{
+    if(!canAddCustomer()||writeBusy)return;
+    customerForm.reset();status(customerNotice);
+    customerDialog.showModal();
+    customerName.focus();
+  });
+  byId("rma-customer-cancel").addEventListener("click",()=>customerDialog.close());
+  customerDialog.addEventListener("cancel",event=>{if(writeBusy)event.preventDefault();});
+  customerForm.addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!canAddCustomer()||!customerDialog.open||writeBusy)return;
+    const name=customerName.value.trim().replace(/\s+/g," ");
+    if(!name){status(customerNotice,"Enter the customer name.",true);return;}
+    const unlock=setLockedControls(true);writeBusy=true;
+    let selectedCustomer=false;
+    status(customerNotice,"Saving customer…");
+    try{
+      const id=await rpc("add_accounts_customer_v1",{p_name:name});
+      if(!canAddCustomer()||!customerDialog.open)return;
+      if(typeof id!=="string"||!id)throw Error("Customer save could not be confirmed.");
+      await loadCustomers(id,true);
+      if(!canAddCustomer()||!customerDialog.open)return;
+      receiptCommand=null;selectedCustomer=true;
+      customerDialog.close();
+      status(receiptNotice,"Customer selected.");
+    }catch(error){
+      if(canAddCustomer()&&customerDialog.open)status(customerNotice,error.message||"Customer could not be saved.",true);
+    }finally{
+      writeBusy=false;unlock();
+      if(selectedCustomer&&canSave())qty.focus();
+    }
+  });
 
   receiptForm.addEventListener("input",()=>{receiptCommand=null;});
   receiptForm.addEventListener("submit",async event=>{
@@ -360,7 +402,10 @@
   });
   for(const button of viewButtons)button.addEventListener("click",()=>switchView(button.dataset.rmaView));
   function lock() {
-    blocked=true;customersLoaded=false;
+    blocked=true;customersLoaded=false;++customerGeneration;
+    addCustomer.hidden=true;
+    if(customerDialog.open)customerDialog.close();
+    customerForm.reset();status(customerNotice);
     selected=null;pendingOptions=[];receiptCommand=null;cableReading=null;lastSaved="";
     receiptForm.reset();receiptForm.hidden=true;imei.value="";
     customerField.replaceChildren(option("Select customer",""));

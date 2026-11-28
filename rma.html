@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
-  <link rel="stylesheet" href="css/customer-rma.css?v=20261128-rma-receipts-1">
+  <link rel="stylesheet" href="css/customer-rma.css?v=20261128-rma-add-customer-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
   <script defer src="js/rpc-capabilities.js?v=20261128-rma-receipts-1"></script>
@@ -21,7 +21,7 @@
   <script defer src="js/part-notifications.js?v=20261124-workflow-read-load-1"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <script defer src="js/customer-rma.js?v=20261128-rma-receipts-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261128-rma-receipts-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261128-rma-add-customer-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -54,11 +54,25 @@
           <header class="rma-section-header"><h2 id="rma-received-title">Customer delivery</h2></header>
           <form class="rma-controls" id="rma-receipt-form" hidden>
             <label>Customer<select id="rma-receipt-customer" data-capability="entry" required><option value="">Select customer</option></select></label>
+            <button id="rma-add-customer" class="secondary-button" type="button" data-capability="manage_customers" data-capability-page="accounts" hidden>+ Add Customer</button>
             <label>Received date · UAE<input id="rma-receipt-date" type="date" data-capability="entry" required></label>
             <label>Quantity received<input id="rma-receipt-qty" type="number" min="1" max="2147483647" step="1" data-capability="entry" required></label>
             <button class="primary-button" type="submit" data-capability="entry">Save Receipt</button>
           </form>
           <p id="rma-receipt-notice" class="rma-status" role="status"></p>
+          <dialog id="rma-customer-dialog" class="rma-customer-dialog" aria-labelledby="rma-customer-title">
+            <header class="rma-section-header"><h2 id="rma-customer-title">Add Customer</h2></header>
+            <form id="rma-customer-form">
+              <div class="rma-controls">
+                <label>Customer name<input id="rma-customer-name" type="text" autocomplete="organization" maxlength="160" data-capability="manage_customers" data-capability-page="accounts" required></label>
+              </div>
+              <p id="rma-customer-notice" class="rma-status" role="status"></p>
+              <footer class="rma-dialog-actions">
+                <button id="rma-customer-cancel" class="secondary-button" type="button" data-capability="view" data-search-read-only>Cancel</button>
+                <button class="primary-button" type="submit" data-capability="manage_customers" data-capability-page="accounts">Save Customer</button>
+              </footer>
+            </form>
+          </dialog>
           <div class="rma-receipts-list" data-receipt-list="received">
             <h3>RMA receipts</h3>
             <form class="rma-controls" data-receipt-filter>

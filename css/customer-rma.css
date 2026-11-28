@@ -38,3 +38,7 @@
 .rma-check { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:12px; font-size:.88rem; font-weight:650; }
 .rma-check input { margin:0; }
 .customer-rma [hidden] { display:none !important; }
+.rma-customer-dialog { width:min(450px,calc(100% - 32px)); max-width:100%; box-sizing:border-box; padding:20px; color:var(--nm-ink,#24404a); background:var(--nm-card,#f3f6f8); border:1px solid var(--nm-line,#cbd6df); border-radius:16px; }
+.rma-customer-dialog::backdrop { background:#20344080; }
+.rma-customer-dialog .rma-controls label { width:100%; }
+.rma-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:16px; }
