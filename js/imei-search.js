@@ -559,6 +559,12 @@ function buildStageSections(sortedRows) {
     } catch(error){if(version===searchVersion)setMessage(error.message || "Stock receipt could not be loaded.");}
     finally{if(version===searchVersion)setSubmitting(false);}
   }
+  function bulkPhoneType(record) {
+    if (record.found !== true) return "-";
+    const { esim_only: esim, is_rma: rma } = record;
+    if (typeof esim !== "boolean" || typeof rma !== "boolean") return "Not available";
+    return [esim ? "e-Sim" : "", rma ? "RMA" : ""].filter(Boolean).join("/") || "-";
+  }
   let bulkSearchResult;
   async function bulkSearch(imeis,{isCurrent=()=>true,offset=0}={}){
     const version=++bulkVersion;closeHistoryPopup();searchWidget?.close();result.hidden=true;receiptResult.hidden=true;bulkSearchResult?.remove();
@@ -571,11 +577,11 @@ function buildStageSections(sortedRows) {
       if(!current())return {loaded:0};if(response.error)throw response.error;
       const data=response.data;
       if(!Array.isArray(data?.rows)||!Number.isInteger(data.total)||data.rows.length>50)throw Error('The pasted phone list could not be verified. Please search again.');
-      const wrap=document.createElement('div');wrap.className='history-bulk-scroll';const table=document.createElement('table');table.innerHTML='<thead><tr><th>S.No</th><th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Supplier</th><th>Current stage</th><th>Details</th></tr></thead>';const tbody=document.createElement('tbody');table.append(tbody);wrap.append(table);panel.append(wrap);
+      const wrap=document.createElement('div');wrap.className='history-bulk-scroll';const table=document.createElement('table');table.innerHTML='<thead><tr><th>S.No</th><th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>e-Sim/RMA</th><th>Supplier</th><th>Current stage</th><th>Details</th></tr></thead>';const tbody=document.createElement('tbody');table.append(tbody);wrap.append(table);panel.append(wrap);
       let loaded=0;
       data.rows.forEach((record,index)=>{
         const found=record.found===true,tr=document.createElement('tr');
-        const fields=found?[offset+index+1,record.searched_imei,record.model||missing,record.storage_gb?window.GREENLOOP_STORAGE?.label(record.storage_gb)||record.storage_gb+' GB':missing,record.color||missing,window.GREENLOOP_STOCK?.labelRow(record)||record.supplier_code||missing,place(currentStage(record))]:[offset+index+1,record.searched_imei,'Not found','','','','Not found'];
+        const fields=found?[offset+index+1,record.searched_imei,record.model||missing,record.storage_gb?window.GREENLOOP_STORAGE?.label(record.storage_gb)||record.storage_gb+' GB':missing,record.color||missing,bulkPhoneType(record),window.GREENLOOP_STOCK?.labelRow(record)||record.supplier_code||missing,place(currentStage(record))]:[offset+index+1,record.searched_imei,'Not found','','',bulkPhoneType(record),'','Not found'];
         fields.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});
         if(found&&record.imei_2===record.searched_imei){const note=document.createElement('small');note.className='history-secondary-imei';note.textContent='IMEI 2 of '+record.imei_1;tr.cells[1].append(note);}
         const td=document.createElement('td');if(found){loaded++;const button=document.createElement('button');button.type='button';button.className='secondary-button';button.textContent='Open history';button.dataset.searchReadOnly='';button.dataset.capability='view';button.dataset.capabilityPage='imei_search';button.addEventListener('click',()=>openDevice(record,{popup:true}));td.append(button);}tr.append(td);tbody.append(tr);
