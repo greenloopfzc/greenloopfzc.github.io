@@ -28,14 +28,6 @@
   function storage(row) {
     return row.storage_gb == null ? "—" : row.storage_gb + " GB";
   }
-  function stageLabel(value) {
-    const labels = {
-      initial_qc_pending:"Initial QC",laboratory_pending:"Lab & Glass",laboratory_in_progress:"Lab & Glass",
-      glass_pending:"Lab & Glass",glass_in_progress:"Lab & Glass",final_qc_pending:"Final QC",
-      frame_pending:"B-DEPT",production_pending:"Ready Stock",qc_passed:"Ready Stock",shipped:"Stock Exported"
-    };
-    return labels[value] || String(value || "").replaceAll("_"," ");
-  }
   function showStatus(node, value, error = false) {
     node.textContent = value;
     node.classList.toggle("is-error", error);
@@ -165,17 +157,8 @@
   }
 
   if (!get("#customer-rma")) return;
-  const imei = get("#rma-imei");
-  const mode = get("#rma-mode");
-  const lookup = get("#rma-lookup");
-  const preview = get("#rma-preview");
-  const intake = get("#rma-receive");
-  const reason = get("#rma-reason");
-  const reference = get("#rma-reference");
-  const intakeStatus = get("#rma-intake-status");
   const sidebar = get("#sidebar");
   const backdrop = get("#menu-backdrop");
-  let reviewed = null, unsaved = null, revision = 0, saving = false;
   const history = report(get("#rma-case-report"),"get_rma_cases_v1", row => {
     const imeiLink = document.createElement("a");
     imeiLink.href = "imei-search.html?q=" + encodeURIComponent(row.imei);
@@ -186,94 +169,6 @@
   }, data => data.total + " received · " + data.in_repair + " in repair · " + data.ready +
     " RMA ready · " + data.reexported + " re-exported · " + data.pending + " pending");
 
-  function resetReview(message = "") {
-    ++revision;
-    reviewed = unsaved = null;
-    preview.replaceChildren();
-    preview.hidden = intake.hidden = true;
-    intake.reset();
-    showStatus(intakeStatus,message);
-  }
-  function renderReview(data, opening) {
-    const items = [
-      ["IMEI",data.imei],["Model",data.model],["GB",storage(data)],
-      ["Stage",stageLabel(data.current_stage)],["Original Export Box",originalBox(data)],
-      ["Original Export · UAE",dateTime(data.original_export_at)],["Customer",customer(data)]
-    ];
-    preview.replaceChildren(...items.map(([label,value]) => {
-      const wrapper = document.createElement("div");
-      const key = document.createElement("dt");
-      const content = document.createElement("dd");
-      key.textContent = label;
-      content.textContent = value || "Not recorded";
-      wrapper.append(key,content);
-      return wrapper;
-    }));
-    preview.hidden = false;
-    intake.hidden = !window.GREENLOOP_CAN?.("entry","stock_received");
-    get("#rma-reference-field").hidden = !opening;
-    if (!intake.hidden) reason.focus();
-  }
-
-  imei.addEventListener("input", () => {
-    imei.value = imei.value.replace(/\D/g,"").slice(0,15);
-    resetReview();
-  });
-  mode.addEventListener("change", () => {
-    resetReview();
-    get("#rma-intake-title").textContent = mode.value==="opening" ? "Mark Opening Stock RMA" : "Receive RMA";
-  });
-  intake.addEventListener("input", () => { unsaved = null; });
-  lookup.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (saving || !/^\d{15}$/.test(imei.value)) return;
-    resetReview("Checking IMEI…");
-    const ticket = revision;
-    const args = {p_imei:imei.value,p_opening_stock:mode.value==="opening"};
-    try {
-      const data = await api("get_rma_intake_v1",args);
-      if (ticket !== revision) return;
-      if (data?.imei !== args.p_imei || !/^[a-f0-9]{32}$/.test(data.context_token)) {
-        throw new Error("The phone could not be verified.");
-      }
-      reviewed = {...args,p_context_token:data.context_token};
-      renderReview(data,args.p_opening_stock);
-      showStatus(intakeStatus,"");
-    } catch (error) {
-      if (ticket === revision) showStatus(intakeStatus,error.message||"IMEI could not be reviewed.",true);
-    }
-  });
-
-  intake.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (!reviewed || saving || !window.GREENLOOP_CAN?.("entry","stock_received")) return;
-    const reasonText = reason.value.trim();
-    if (reasonText.length<2) { showStatus(intakeStatus,"Enter a return reason.",true); reason.focus(); return; }
-    unsaved ||= {...reviewed,p_reason:reasonText,
-      p_previous_reference:reviewed.p_opening_stock ? reference.value.trim()||null : null,
-      p_request_id:crypto.randomUUID()};
-    const command = unsaved;
-    const ticket = revision;
-    const controls = [...lookup.elements,...intake.elements,mode].map(control=>[control,control.disabled]);
-    for (const [control] of controls) control.disabled = true;
-    saving = true;
-    showStatus(intakeStatus,"Saving RMA…");
-    try {
-      const result = await api("receive_customer_rma_v1",command);
-      if (ticket !== revision) return;
-      if (!result?.id) throw new Error("Save could not be confirmed. Retry the same RMA.");
-      imei.value = "";
-      resetReview(command.p_opening_stock ? "Opening Stock phone marked as RMA." : "RMA received and sent to Initial QC.");
-      void history.reload();
-    } catch (error) {
-      if (ticket === revision) showStatus(intakeStatus,error.message||"Save could not be confirmed. Retry the same RMA.",true);
-    } finally {
-      saving = false;
-      for (const [control,disabled] of controls) control.disabled = disabled;
-      if (!reviewed && !imei.value) imei.focus();
-    }
-  });
-
   function menu(open) {
     sidebar.classList.toggle("is-open",open);
     backdrop.hidden = !open;
@@ -283,16 +178,10 @@
   get("#close-menu").addEventListener("click", () => menu(false));
   backdrop.addEventListener("click", () => menu(false));
 
-  for (const event of ["greenloop:office-locked","greenloop:signed-out"]) {
-    window.addEventListener(event, () => { resetReview(); history.clear(); });
+  document.addEventListener("greenloop:rma-history-refresh", () => {
+    if (window.GREENLOOP_CAN?.("view","stock_received")) void history.reload();
+  });
+  for (const event of ["greenloop:office-locked","greenloop:signed-out","greenloop:permissions-changed"]) {
+    window.addEventListener(event, history.clear);
   }
-  (async () => {
-    await window.GREENLOOP_ACCESS_READY;
-    if (!window.GREENLOOP_CAN?.("view","stock_received")) return;
-    void history.reload();
-    if (window.GREENLOOP_CAN?.("entry","stock_received")) {
-      const admin = await api("has_role",{required_roles:["owner","super_admin"]}).catch(() => false);
-      get("#rma-mode-field").hidden = admin !== true;
-    }
-  })();
 })();

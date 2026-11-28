@@ -22,3 +22,19 @@
 .rma-paging { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:12px; }
 #rma-ready-report { max-height:90dvh; overflow:auto; }
 #rma-ready-report .rma-controls { padding:0 0 8px; }
+.rma-views { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:20px; }
+.rma-view { display:grid; grid-template-columns:36px 1fr; column-gap:12px; align-items:center; min-width:min(255px,100%); padding:14px 18px; text-align:left; border:1px solid var(--nm-line,#cbd6df); border-radius:16px; background:var(--nm-card,#f3f6f8); color:var(--nm-ink,#24404a); box-shadow:var(--nm-shadow,0 3px 8px #21394026); }
+.rma-view > span { grid-row:span 2; display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:var(--nm-green-bg,#d7ece3); color:var(--nm-green,#005b44); font-size:1.15rem; }
+.rma-view small { color:var(--nm-muted,#526875); }
+.rma-view[aria-pressed="true"] { border-color:var(--nm-green,#087457); background:var(--nm-green-bg,#d7ece3); }
+.rma-receipts-list { margin-top:24px; }
+.rma-receipts-list h3 { margin:0 0 12px; }
+.rma-receipts-list .rma-table-wrap { margin-top:14px; }
+.rma-progress dd { font-weight:750; }
+.rma-cable { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:14px 0; }
+.rma-cable .rma-status { flex:1 1 240px; margin:0; }
+#rma-legacy-fields { border:1px solid var(--nm-line,#cbd6df); border-radius:12px; margin:0 0 14px; padding:12px; }
+#rma-legacy-fields legend { font-weight:700; }
+.rma-check { display:flex; align-items:center; gap:8px; width:fit-content; margin-top:12px; font-size:.88rem; font-weight:650; }
+.rma-check input { margin:0; }
+.customer-rma [hidden] { display:none !important; }

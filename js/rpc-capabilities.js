@@ -219,3 +219,33 @@
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, rules);
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES, rules);
 })(typeof window!=="undefined"?window:globalThis);
+
+(function(root){
+  const rules = {
+    "get_rma_receipt_customers_v1": {
+      "page": "stock_received",
+      "capability": "entry",
+      "read": true
+    },
+    "get_rma_receipts_v1": {
+      "page": "stock_received",
+      "capability": "view",
+      "read": true
+    },
+    "create_rma_receipt_v1": {
+      "page": "stock_received",
+      "capability": "entry"
+    },
+    "preview_rma_receipt_phone_v1": {
+      "page": "stock_received",
+      "capability": "view",
+      "read": true
+    },
+    "save_rma_receipt_phone_v1": {
+      "page": "stock_received",
+      "capability": "entry"
+    }
+  };
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, rules);
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES, rules);
+})(typeof window!=="undefined"?window:globalThis);
