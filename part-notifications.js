@@ -9,6 +9,7 @@
     {file:'imei-entry.html',key:'imei_entry',page:'imei_entry',label:'IMEI Entry',unit:'phones awaiting IMEI entry'},
     {file:'initial-qc.html',key:'initial_qc',page:'initial_qc',label:'Initial QC',unit:'phones awaiting inspection'},
     {file:'qc-issuance.html',key:'qc_issuance',page:'qc_issuance',label:'Lab & Glass Issuance',unit:'phones awaiting issuance'},
+    {file:'rma.html',key:'rma',page:'stock_received',label:'RMA',unit:'RMA phones at GreenLoop'},
     {file:'stock-return.html',key:'supplier_returns',page:'supplier_returns',label:'Return/Replacement',unit:'phones awaiting supplier return'},
     {file:'laboratory.html',key:'lab_glass',page:'lab_glass',label:'Lab & Glass',unit:'pending phones'},
     {file:'parts.html',key:'parts',page:'parts',label:'Parts',unit:'phones awaiting parts issue or return review'},
