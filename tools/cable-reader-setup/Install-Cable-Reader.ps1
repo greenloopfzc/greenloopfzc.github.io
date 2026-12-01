@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([switch]$CheckOnly)
 $ErrorActionPreference='Stop'
-$version='20261117-reader-autostart-1'
+$version='20261201-cable-color-setup-1'
 $readerRoot=Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Greenloop\ReadOnlyDeviceReader'
 $readerScript=Join-Path $readerRoot 'Greenloop-Device-Reader.ps1'
 $launcherScript=Join-Path $readerRoot 'Start-Greenloop.ps1'
@@ -29,6 +29,8 @@ try{
  if([Environment]::OSVersion.Version -lt [version]'10.0'){throw 'Windows 10 or 11 is required.'}
  $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'payload.json') -Raw | ConvertFrom-Json
  if($manifest.version -cne $version -or @($manifest.files).Count -lt 15){throw 'Setup payload manifest is incomplete.'}
+ $colorTable='reader/devices_table.txt'
+ if(@($manifest.files | Where-Object {$_.path -ceq $colorTable}).Count -ne 1){throw 'The iPhone enclosure color table is missing from setup.'}
  foreach($file in $manifest.files){
   $path=Assert-ContainedPath (Join-Path $PSScriptRoot $file.path) $PSScriptRoot
   if($file.sha256 -cnotmatch '^[A-F0-9]{64}$' -or (Get-Hash $path) -cne $file.sha256){throw ('Setup payload changed: '+$file.path)}
@@ -74,6 +76,10 @@ try{
  $selectedPort=Select-GreenloopReaderPort
  $updates=ConvertTo-GreenloopStartupPlan $updates $selectedPort
  $writes=@{}
+ $colorDestination=Join-Path $readerRoot 'devices_table.txt'
+ if(-not (Test-Path -LiteralPath $colorDestination -PathType Leaf)){
+  $writes[$colorDestination]=[IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $colorTable))
+ }
  foreach($name in $names){$writes[(Join-Path $readerRoot $name)]=$utf8.GetBytes($updates[$name])}
  foreach($file in $manifest.files | Where-Object {$_.path.StartsWith('apple/')}){
   $relative=$file.path.Substring(6)

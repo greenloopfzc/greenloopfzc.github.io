@@ -1,0 +1,1030 @@
+{
+  "Images": [
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone3,1"
+        },
+        {
+          "ProductType": "iPhone3,2"
+        },
+        {
+          "ProductType": "iPhone3,3"
+        },
+        {
+          "ProductType": "iPhone4,1"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "black",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "white",
+          "BackColorText": "white"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone5,1"
+        },
+        {
+          "ProductType": "iPhone5,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "slate",
+          "BackColorText": "SlateBlack"
+        },
+        {
+          "BackColor": "silver",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "#d7d9d8",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "#99989b",
+          "BackColorText": "SlateBlack"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone5,3"
+        },
+        {
+          "ProductType": "iPhone5,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "#faf189",
+          "BackColorText": "Yellow"
+        },
+        {
+          "BackColor": "#f5f4f7",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "#fe767a",
+          "BackColorText": "Pink"
+        },
+        {
+          "BackColor": "#a1e877",
+          "BackColorText": "Green"
+        },
+        {
+          "BackColor": "#46abe0",
+          "BackColorText": "Blue"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone6,1"
+        },
+        {
+          "ProductType": "iPhone6,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "#d4c5b3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "#99989b",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "#d7d9d8",
+          "BackColorText": "Silver"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone7,1"
+        },
+        {
+          "ProductType": "iPhone7,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "#e1ccb5",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "#b4b5b9",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "#d7d9d8",
+          "BackColorText": "Silver"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone8,1"
+        },
+        {
+          "ProductType": "iPhone8,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "#e1ccb7",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "#e1ccb5",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "#e4c1b9",
+          "BackColorText": "Rose Gold"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Rose Gold"
+        },
+        {
+          "BackColor": "#b9b7ba",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "#dadcdb",
+          "BackColorText": "Silver"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone8,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "#e5bdb5",
+          "BackColorText": "Rose Gold"
+        },
+        {
+          "BackColor": "#d6c8b9",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "#aeb1b8",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "#dcdede",
+          "BackColorText": "Silver"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone9,1"
+        },
+        {
+          "ProductType": "iPhone9,2"
+        },
+        {
+          "ProductType": "iPhone9,3"
+        },
+        {
+          "ProductType": "iPhone9,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Rose Gold"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "5",
+          "BackColorText": "Jet Black"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone10,1"
+        },
+        {
+          "ProductType": "iPhone10,2"
+        },
+        {
+          "ProductType": "iPhone10,4"
+        },
+        {
+          "ProductType": "iPhone10,5"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "8",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone10,3"
+        },
+        {
+          "ProductType": "iPhone10,6"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone11,2"
+        },
+        {
+          "ProductType": "iPhone11,4"
+        },
+        {
+          "ProductType": "iPhone11,6"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Gold"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone11,8"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Yellow"
+        },
+        {
+          "BackColor": "8",
+          "BackColorText": "Coral"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone12,1"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Yellow"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Purple"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone12,3"
+        },
+        {
+          "ProductType": "iPhone12,5"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Gray"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Midnight Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone12,8"
+        },
+        {
+          "ProductType": "iPhone14,6"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone13,3"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Pacific Blue"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Graphite"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone13,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Pacific Blue"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Graphite"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone13,1"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Purple"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone13,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "white"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Purple"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Sierra Blue"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Graphite"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,3"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Sierra Blue"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Graphite"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Starlight"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Midnight"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Pink"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,5"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Starlight"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Midnight"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Pink"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,7"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Starlight"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Midnight"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Purple"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Yellow"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone14,8"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Starlight"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Midnight"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "6",
+          "BackColorText": "Red"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Purple"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Yellow"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone15,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Black"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Deep Purple"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone15,3"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Silver"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Black"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Deep Purple"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone15,4"
+        },
+        {
+          "ProductType": "iPhone15,5"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Pink"
+        },
+        {
+          "BackColor": "7",
+          "BackColorText": "Yellow"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Green"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone16,1"
+        },
+        {
+          "ProductType": "iPhone16,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "5",
+          "BackColorText": "Natural Titanium"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Blue Titanium"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "White Titanium"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black Titanium"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone17,1"
+        },
+        {
+          "ProductType": "iPhone17,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "5",
+          "BackColorText": "Natural Titanium"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Desert Titanium"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "White Titanium"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black Titanium"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone17,3"
+        },
+        {
+          "ProductType": "iPhone17,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "4",
+          "BackColorText": "Pink"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Teal"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Ultramarine"
+        },
+        {
+          "BackColor": "2",
+          "BackColorText": "White"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone17,5"
+        },
+        {
+          "ProductType": "iPhone18,5"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "White"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "4",
+          "BackColorText": "Soft Pink"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone18,1"
+        },
+        {
+          "ProductType": "iPhone18,2"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Sliver"
+        },
+        {
+          "BackColor": "8",
+          "BackColorText": "Cosmic Orange"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Deep Blue"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone18,3"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "White"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Black"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Mist Blue"
+        },
+        {
+          "BackColor": "18",
+          "BackColorText": "Sage"
+        },
+        {
+          "BackColor": "17",
+          "BackColorText": "Laverder"
+        }
+      ]
+    },
+    {
+      "SupportTypes": [
+        {
+          "ProductType": "iPhone18,4"
+        }
+      ],
+      "imgs": [
+        {
+          "BackColor": "2",
+          "BackColorText": "Cloud White"
+        },
+        {
+          "BackColor": "1",
+          "BackColorText": "Space Black"
+        },
+        {
+          "BackColor": "9",
+          "BackColorText": "Sky Blue"
+        },
+        {
+          "BackColor": "3",
+          "BackColorText": "Gold"
+        }
+      ]
+    }
+  ]
+}
