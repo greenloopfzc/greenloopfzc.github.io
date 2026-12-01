@@ -155,3 +155,12 @@ html[data-mode="dark"] .app-page .history-corrections-table tbody tr[data-correc
 .history-technician th:first-child { width: 4rem; }
 .history-technician td:nth-child(2) { font-weight: 700; }
 .history-technician td:nth-child(n+3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.history-damage h3 { color: var(--history-red); }
+.history-damage table { min-width: 48rem; }
+.history-damage td:nth-child(n+3) { white-space: normal; }
+.history-damage td:last-child { white-space: nowrap; }
+.history-damage td { overflow-wrap: anywhere; }
+.history-damage td small { display: block; margin-top: 3px; color: var(--history-muted); }
+.history-damage .history-bulk-pager { align-items: center; }
+.history-damage .history-bulk-pager[hidden] { display: none; }

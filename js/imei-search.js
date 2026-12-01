@@ -443,6 +443,47 @@ function buildStageSections(sortedRows) {
       </div>
     </section>`;
   }
+  function renderDamageDetails(rows) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    const section = document.createElement("section");
+    section.className = "history-technician history-damage";
+    section.setAttribute("aria-labelledby", "history-damage-title");
+    section.innerHTML = `<h3 id="history-damage-title">Damage Details</h3>
+      <div class="history-technician-scroll" role="region" aria-label="Recorded damage" tabindex="0">
+        <table data-no-table-filters data-preserve-table-layout>
+          <thead><tr><th scope="col">S.No</th><th scope="col">Damage / Part</th><th scope="col">Qty</th><th scope="col">Source / Status</th><th scope="col">Reason</th><th scope="col">Staff</th><th scope="col">Date &amp; Time · UAE</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="history-bulk-pager"${rows.length <= 50 ? ' hidden' : ''}>
+        <button type="button" class="secondary-button" data-damage-prev data-search-read-only>Previous</button>
+        <span aria-live="polite"></span>
+        <button type="button" class="secondary-button" data-damage-next data-search-read-only>Next</button>
+      </div>`;
+    const tableBody = section.querySelector("tbody");
+    const previous = section.querySelector("[data-damage-prev]");
+    const next = section.querySelector("[data-damage-next]");
+    const range = section.querySelector("[aria-live]");
+    let offset = 0;
+
+    function showPage() {
+      const end = Math.min(offset + 50, rows.length);
+      tableBody.innerHTML = rows.slice(offset, end).map((row, index) => `<tr>
+        <td>${offset + index + 1}</td><td>${safe(row.detail)}</td><td>${safe(row.quantity)}</td>
+        <td>${safe(row.source)}<small>${safe(row.status)}</small></td><td>${safe(row.reason)}</td>
+        <td>${row.damaged_by ? fact("Damaged by", row.damaged_by) + "<br>" : ""}${fact("Recorded by", row.recorded_by)}</td>
+        <td>${safe(journeyMoment(row.occurred_at))}</td></tr>`).join("");
+      previous.disabled = offset === 0;
+      next.disabled = end === rows.length;
+      range.textContent = `${offset + 1}–${end} of ${rows.length}`;
+      section.querySelector(".history-technician-scroll").scrollTop = 0;
+    }
+    previous.addEventListener("click", () => { offset -= 50; showPage(); });
+    next.addEventListener("click", () => { offset += 50; showPage(); });
+    showPage();
+    body.prepend(section);
+  }
+
   function renderHistory(data) {
     const rows=window.GREENLOOP_STOCK_JOURNEY.activity(data.rows);
     const visibleRows=rows.map(row=>({...row,details:visibleDetails(row)}));
@@ -453,6 +494,7 @@ function buildStageSections(sortedRows) {
       money:value=>number(value)===null ? missing : number(value).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2})
     });
     body.innerHTML=renderRmaHistory(rmaRows)+(data.chaman_summary?.sent?'<section class="history-chaman-summary"><h3>Chaman Shop transfers</h3><p>'+escapeHtml('Sent: '+data.chaman_summary.sent+' · Received back at Greenloop: '+data.chaman_summary.returned+' · Outside Greenloop: '+data.chaman_summary.outside_greenloop)+'</p><p>Every dispatch, receiving and return is recorded in the journey below.</p></section>':'')+renderReplacementHistory(data)+renderTechnicianHistory(data.technician_history)+window.GREENLOOP_IMEI_CORRECTIONS.render(data.report_corrections,data.device?.imei_1)+(rows.length ? compact+`<details class="history-full-activity"><summary>Full activity (${rows.length} records)</summary><ol class="history-activity-list">${renderActivityList(visibleRows)}</ol></details>` : '<p class="history-missing">No history has been recorded for this phone.</p>');
+    renderDamageDetails(data.damage_details);
     count.textContent="Oldest → newest · UAE date & time · Same time = no separate clock sequence recorded";
     const totals=data.summary || {};
     const unpriced=number(totals.unpriced_manual_part_quantity) || 0;
