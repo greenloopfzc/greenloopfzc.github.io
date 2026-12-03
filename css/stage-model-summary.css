@@ -123,3 +123,62 @@
   .stage-model-heading h2 { font-size: 1.15rem; }
   .stage-model-scroll :is(th, td) { padding-inline: .3rem; font-size: .84rem; }
 }
+
+.stage-model-dialog[data-technician-stock] {
+  max-width: min(52rem, calc(100% - 1rem));
+}
+.stage-model-dialog[data-technician-stock] .stage-model-scroll thead th:nth-child(5) {
+  white-space: normal;
+}
+.stage-model-dialog[data-technician-stock] .stage-model-scroll td:is(.stage-model-grades, .stage-model-tech-total) {
+  white-space: normal;
+}
+.stage-model-grade-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .16rem .35rem;
+  max-width: 15rem;
+  margin-inline: auto;
+  font-size: .82em;
+  color: var(--nm-ink, #203540);
+  font-weight: 550;
+}
+.stage-model-grade {
+  max-width: 100%;
+  padding: .06rem .24rem;
+  border-radius: .25rem;
+  background: var(--nm-well, #e5edf2);
+  overflow-wrap: anywhere;
+}
+.stage-model-tech-total > .stage-model-grade-list { margin-top: .2rem; max-width: 10rem; }
+
+@media (min-width: 600px) {
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll td.stage-model-technician { min-width: 7ch; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll td.stage-model-tech-total { min-width: 8ch; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll td.stage-model-technician,
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll .stage-model-grade { overflow-wrap: normal; }
+}
+@media (max-width: 440px) {
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll { width: 100%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll :is(thead th, tbody td) {
+    padding-inline: .16rem;
+    font-size: .75rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll thead th {
+    font-size: .69rem;
+    overflow-wrap: normal;
+  }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:first-child { width: 10%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:nth-child(2) { width: 19%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:nth-child(3) { width: 12%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:nth-child(4) { width: 10%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:nth-child(5) { width: 19%; }
+  .stage-model-dialog[data-technician-stock] .stage-model-scroll th:nth-child(6) { width: 14%; }
+}

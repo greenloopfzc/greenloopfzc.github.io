@@ -5,7 +5,7 @@
   if (!launchers.length) return;
 
   const pageSize = 50;
-  const technicianColumns = [0, 1, 5];
+  const technicianColumns = [0, 1, 6];
   const stageNames = {
     initial_qc: "Initial QC",
     qc_issuance: "Lab & Glass Issuance",
@@ -135,6 +135,31 @@
     fitRows(lastPage ? rows.length - 1 : 0);
   }
 
+  function renderGrades(breakdown) {
+    const list = document.createElement("span");
+    list.className = "stage-model-grade-list";
+    for (const {grade, quantity} of breakdown) {
+      const item = document.createElement("span");
+      item.className = "stage-model-grade";
+      item.textContent = (grade ?? "Not recorded") + " " + amount(quantity);
+      list.append(item);
+    }
+    return list;
+  }
+
+  function validBreakdown(breakdown, quantity) {
+    if (!Array.isArray(breakdown) || !breakdown.length) return false;
+    const seen = new Set();
+    let total = 0;
+    for (const entry of breakdown) {
+      if (!entry || (entry.grade !== null && (typeof entry.grade !== "string" || !entry.grade.trim())) ||
+          seen.has(entry.grade) || !Number.isSafeInteger(entry.quantity) || entry.quantity <= 0) return false;
+      seen.add(entry.grade);
+      total += entry.quantity;
+    }
+    return total === quantity;
+  }
+
   function appendTechnicianStock(rows) {
     for (const record of rows) {
       const line = body.insertRow();
@@ -151,11 +176,16 @@
       model.className = "stage-model-name";
       model.textContent = record.model || "Not recorded";
       line.insertCell().textContent = record.storage_gb == null ? "Not recorded" : amount(record.storage_gb) + " GB";
+      const grades = line.insertCell();
+      grades.className = "stage-model-grades";
+      grades.append(renderGrades(record.grade_breakdown));
       line.insertCell().textContent = amount(record.quantity);
       if (firstForTechnician) {
         const total = line.insertCell();
         total.className = "stage-model-tech-total";
-        total.textContent = amount(record.technician_total);
+        const count = document.createElement("div");
+        count.textContent = amount(record.technician_total);
+        total.append(count, renderGrades(record.technician_grade_breakdown));
       } else {
         // A technician can continue across a request boundary.
         for (const column of technicianColumns) technicianGroup.line.cells[column].rowSpan++;
@@ -176,6 +206,7 @@
     return data?.stage === expectedStage && data.offset === offset &&
       Number.isSafeInteger(data.group_count) && data.group_count >= 0 &&
       Number.isSafeInteger(data.total) && data.total >= data.group_count && Array.isArray(data.rows) &&
+      (!isTechnicianStock(expectedStage) || (typeof data.snapshot === "string" && /^[a-f0-9]{32}$/.test(data.snapshot))) &&
       data.rows.length === Math.min(pageSize, Math.max(0, data.group_count - offset)) &&
       data.rows.every(row => row && (row.model === null || typeof row.model === "string") &&
         (row.storage_gb === null || (Number.isSafeInteger(row.storage_gb) && row.storage_gb >= 0)) &&
@@ -184,7 +215,9 @@
           (typeof row.technician_id === "string" && row.technician_id &&
             typeof row.technician === "string" && row.technician.trim() &&
             Number.isSafeInteger(row.technician_total) && row.technician_total >= row.quantity &&
-            row.technician_total <= data.total))) &&
+            row.technician_total <= data.total &&
+            validBreakdown(row.grade_breakdown, row.quantity) &&
+            validBreakdown(row.technician_grade_breakdown, row.technician_total)))) &&
       (data.group_count <= pageSize && offset === 0
         ? data.rows.reduce((sum, row) => sum + row.quantity, 0) === data.total
         : data.rows.reduce((sum, row) => sum + row.quantity, 0) <= data.total);
@@ -209,7 +242,8 @@
         : await client.rpc("get_pending_model_summary_v1", { p_stage: activeStage, p_offset: offset });
       if (!current()) return;
       if (result.error || !isValid(result.data, activeStage, offset)) throw new Error("Pending model summary could not be verified.");
-      if (append && (result.data.group_count !== summary.group_count || result.data.total !== summary.total)) {
+      if (append && (result.data.group_count !== summary.group_count || result.data.total !== summary.total ||
+          result.data.snapshot !== summary.snapshot)) {
         message("Technician stock changed. Select Refresh to see the current list.");
         return;
       }
@@ -244,10 +278,10 @@
       title.textContent = technicianStock ? stageNames[target] : stageNames[target] + " Model Summary";
       dialog.toggleAttribute("data-technician-stock", technicianStock);
       scroll.setAttribute("aria-label", technicianStock
-        ? "Pending phones by technician, model and storage"
+        ? "Pending phones by technician, model, storage and GL grade"
         : "Pending phones by model and storage");
       const headings = technicianStock
-        ? ["S.No", "Technician", "Model", "GB", "Quantity", "Tech Total"]
+        ? ["S.No", "Technician", "Model", "GB", "Grade Breakdown", "Quantity", "Tech Total"]
         : ["S.No", "Model", "GB", "Quantity"];
       const header = table.tHead.rows[0];
       header.replaceChildren(...headings.map(label => {
