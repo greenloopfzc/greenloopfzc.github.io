@@ -221,10 +221,10 @@
       if(['final_qc','frame','ready_stock'].includes(g.key)){add('Grade',vals('Final grade').join(', '));add('Battery',vals('Final battery health').join(', '));}
       if(['export','export_history','box_entry','accounts_pending','box_recheck','box_history'].includes(g.key)){add('Box / dispatch',vals('Box number','Dispatch number','Shipment reference').join(', '));add('Record',vals('Stage meaning').join('; '));}
       if(['stock_return','rework','correction'].includes(g.key))add('Reason',vals('Reason').join('; '));
-      return '<li class="journey-summary-step'+(g.key==='correction'?' is-report-correction':'')+'"><span class="journey-step-number">'+(index+1)+'</span><div><h3>'+esc(title)+'</h3><p class="journey-step-meta">'+esc(when)+(actors.length?' · '+esc(actors.join(', ')):'')+'</p>'+(facts.length?'<p class="journey-step-facts">'+facts.join(' · ')+'</p>':'')+(currentKey&&index===groups.length-1&&g.key===currentKey?currentNote():'')+'</div></li>';
+      return '<li class="journey-summary-step'+(g.key==='correction'?' is-report-correction':'')+'"><span class="journey-step-number">'+(index+1)+'</span><div><h3>'+esc(options.stepTitle?.(g)||title)+'</h3><p class="journey-step-meta">'+esc(when)+(actors.length?' · '+esc(actors.join(', ')):'')+'</p>'+(facts.length?'<p class="journey-step-facts">'+facts.join(' · ')+'</p>':'')+(currentKey&&index===groups.length-1&&g.key===currentKey?currentNote():'')+'</div></li>';
     }).join('');
     const currentTail=currentKey&&groups.at(-1)?.key!==currentKey?'<li class="journey-summary-step journey-current-step"><span class="journey-step-number">'+(groups.length+1)+'</span><div><h3>'+esc(currentLabel)+'</h3>'+currentNote()+'</div></li>':'';
     return html||currentTail?'<ol class="stock-journey-compact">'+html+currentTail+'</ol>':'<p>No dated stages recorded yet. See Full activity for the saved records.</p>';
   }
-  root.GREENLOOP_STOCK_JOURNEY={activity,group,render,moment,actorLabel};
+  root.GREENLOOP_STOCK_JOURNEY={activity,group,render,moment,actorLabel,timeKey:precise};
 })(typeof window==='object'?window:globalThis);

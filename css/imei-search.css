@@ -164,3 +164,19 @@ html[data-mode="dark"] .app-page .history-corrections-table tbody tr[data-correc
 .history-damage td small { display: block; margin-top: 3px; color: var(--history-muted); }
 .history-damage .history-bulk-pager { align-items: center; }
 .history-damage .history-bulk-pager[hidden] { display: none; }
+
+.history-phone { margin:18px 0; }
+.history-phone h3 { margin:0 0 10px; font-size:1.1rem; }
+.history-phone-scroll { max-width:100%; overflow:auto; border:1px solid var(--history-line); border-radius:12px; }
+.history-phone table { width:100%; min-width:43rem; border-collapse:collapse; }
+.history-phone :is(th,td) { padding:.68rem .75rem; text-align:start; vertical-align:top; border-bottom:1px solid var(--history-line); }
+.history-phone th { background:var(--history-well); }
+.history-phone td:nth-child(2) { white-space:nowrap; }
+.history-phone td:nth-child(2) small { display:block; margin-top:3px; }
+.history-phone tr[data-tone="correction"] { background:var(--history-red-bg); }
+.history-phone tr[data-tone="damage"] td:nth-child(4)>strong { color:var(--history-red); }
+.history-phone details { margin-top:.3rem; font-size:.84rem; }
+.history-phone details summary { color:var(--history-green); cursor:pointer; }
+.history-phone details ol { margin:.4rem 0 0; }
+.history-phone .history-bulk-pager { align-items:center; }
+.history-phone .history-bulk-pager[hidden] { display:none; }

@@ -361,18 +361,65 @@ function buildStageSections(sortedRows) {
     if(number(row.duration_seconds)!==null)details.push(`<li>${fact(row.duration_label || "Recorded time",duration(row.duration_seconds))}</li>`);
     return `<li class="history-activity-record${row.report_correction===true||row.stage==="correction"?" is-report-correction":""}" data-record-id="${escapeHtml(row.id)}"><h4>${safe(window.GREENLOOP_DEPT_NAME(row.display_title || row.title || stages[row.stage] || row.stage))}</h4><p>${safe(journeyMoment(row.occurred_at))}${row.same_time ? ' · <span class="history-same-time">Same time</span>' : ""} · ${fact(window.GREENLOOP_STOCK_JOURNEY.actorLabel(row),row.actor)}${scalar(row.status) ? " · "+fact(row.automatic_direct_bdept?"Original system status":"Status",label(row.status)) : ""}${scalar(row.job_number) ? " · "+fact("Job",row.job_number) : ""}</p>${details.length ? `<ul class="history-bullets">${details.join("")}</ul>` : ""}${children}</li>`;
   }
-  function renderActivityList(rows) {
-    const attached=new Map(),children=new Set();
-    for(const row of rows.filter(r=>r.automatic_direct_bdept)){
-      const anchor=rows.find(r=>r.direct_bdept_transfer&&r.job_number&&r.job_number===row.job_number&&timestamp(r.occurred_at)===timestamp(row.occurred_at));
-      if(anchor){if(!attached.has(anchor))attached.set(anchor,[]);attached.get(anchor).push(row);children.add(row);}
+  function renderPhoneHistory(items) {
+    const journey = window.GREENLOOP_STOCK_JOURNEY;
+    if (!items.length) return items;
+
+    const panel = document.createElement("section");
+    panel.className = "history-phone";
+    panel.setAttribute("aria-labelledby","phone-history-title");
+    panel.innerHTML = `<h3 id="phone-history-title">Phone History</h3>
+      <div class="history-phone-scroll" role="region" aria-label="Phone History records" tabindex="0">
+        <table data-no-table-filters data-preserve-table-layout data-no-serial>
+          <thead><tr><th scope="col">S.No</th><th scope="col">Date &amp; Time · UAE</th><th scope="col">Stage</th>
+            <th scope="col">Action</th><th scope="col">Recorded by</th><th scope="col">Result</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="history-bulk-pager" ${items.length<=50 ? 'hidden' : ''}>
+        <button type="button" class="secondary-button" data-phone-previous data-search-read-only>Previous</button>
+        <span aria-live="polite"></span>
+        <button type="button" class="secondary-button" data-phone-next data-search-read-only>Next</button>
+      </div>`;
+    const previous = panel.querySelector("[data-phone-previous]");
+    const next = panel.querySelector("[data-phone-next]");
+    const scroll = panel.querySelector(".history-phone-scroll");
+    let offset = 0;
+
+    function showPage() {
+      const end = Math.min(offset+50,items.length);
+      scroll.querySelector("tbody").innerHTML = items.slice(offset,end).map((entry,index)=>{
+        const {row,records,correction,damage} = entry;
+        const changes = correction?.changes.map(change=>
+          `<li>${fact(change.field,(scalar(change.old)||missing)+" → "+(scalar(change.new)||missing))}${change.section ? " · "+safe(change.section) : ""}</li>`).join("") || "";
+        const extra = [
+          changes,
+          correction?.reason && `<li>${fact("Reason",correction.reason)}</li>`,
+          damage?.reason && `<li>${fact("Damage reason",damage.reason)}</li>`,
+          damage?.damaged_by && `<li>${fact("Damaged by",damage.damaged_by)}</li>`,
+          damage?.quantity!=null && `<li>${fact("Quantity",damage.quantity)}</li>`
+        ].filter(Boolean).join("");
+        const details = records.length || extra
+          ? `<details><summary>View details</summary>${extra ? "<ul class=history-bullets>"+extra+"</ul>" : ""}${records.length ? '<ol class="history-activity-list">'+records.map(record=>renderActivity(record)).join("")+"</ol>" : ""}</details>` : "";
+        const role = journey.actorLabel(row);
+        const by = role==="By" ? safe(row.actor) : fact(role,row.actor);
+        return `<tr data-tone="${escapeHtml(entry.tone || "")}"><td>${offset+index+1}</td>
+          <td>${safe(journeyMoment(row.occurred_at))}${entry.sameTime ? '<small class="history-same-time">Same time</small>' : ""}</td>
+          <td>${safe(entry.stage)}</td><td><strong>${safe(entry.name)}</strong>${details}</td><td>${by}</td>
+          <td>${entry.result ? safe(entry.result) : "—"}</td></tr>`;
+      }).join("");
+      previous.disabled = offset===0;
+      next.disabled = end===items.length;
+      panel.querySelector("[aria-live]").textContent = `${offset+1}–${end} of ${items.length}`;
+      scroll.scrollTop = 0;
     }
-    return rows.filter(r=>!children.has(r)).map(row=>{
-      const items=attached.get(row)||[];
-      const nested=items.length?`<details class="history-system-records"><summary>Automatic routing records (${items.length})</summary><ol class="history-activity-list">${items.map(r=>renderActivity(r)).join("")}</ol></details>`:"";
-      return renderActivity(row,nested);
-    }).join("");
+    previous.addEventListener("click",()=>{offset-=50;showPage();});
+    next.addEventListener("click",()=>{offset+=50;showPage();});
+    showPage();
+    body.append(panel);
+    return items;
   }
+
   function renderRmaHistory(rows) {
     if (!rows.length) return "";
     const entries=rows.map(row=>{
@@ -489,11 +536,18 @@ function buildStageSections(sortedRows) {
     const visibleRows=rows.map(row=>({...row,details:visibleDetails(row)}));
     const rmaRows=visibleRows.filter(row=>row.rma_event);
     renderBasicTable(data.device || {},rows,rmaRows.length>0);
-    const compact=window.GREENLOOP_STOCK_JOURNEY.render(visibleRows,{
+    const journey=window.GREENLOOP_STOCK_JOURNEY;
+    const timeline=window.GREENLOOP_IMEI_PHONE_HISTORY.build(visibleRows,data,journey);
+    const pendingRecords=new Set(timeline.filter(entry=>entry.direction==="send" && entry.result==="Receipt pending")
+      .flatMap(entry=>entry.records.map(record=>record.id)));
+    const compact=journey.render(visibleRows,{
+      stepTitle:group=>group.key==="final_qc" && group.anchors.length &&
+        group.anchors.every(record=>pendingRecords.has(record.id)) ? "Sent to Final QC · Receipt pending" : "",
       escape:escapeHtml,date:journeyMoment,currentStage:currentStage(data.device || {}),
       money:value=>number(value)===null ? missing : number(value).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2})
     });
-    body.innerHTML=renderRmaHistory(rmaRows)+(data.chaman_summary?.sent?'<section class="history-chaman-summary"><h3>Chaman Shop transfers</h3><p>'+escapeHtml('Sent: '+data.chaman_summary.sent+' · Received back at Greenloop: '+data.chaman_summary.returned+' · Outside Greenloop: '+data.chaman_summary.outside_greenloop)+'</p><p>Every dispatch, receiving and return is recorded in the journey below.</p></section>':'')+renderReplacementHistory(data)+renderTechnicianHistory(data.technician_history)+window.GREENLOOP_IMEI_CORRECTIONS.render(data.report_corrections,data.device?.imei_1)+(rows.length ? compact+`<details class="history-full-activity"><summary>Full activity (${rows.length} records)</summary><ol class="history-activity-list">${renderActivityList(visibleRows)}</ol></details>` : '<p class="history-missing">No history has been recorded for this phone.</p>');
+    body.innerHTML=renderRmaHistory(rmaRows)+(data.chaman_summary?.sent?'<section class="history-chaman-summary"><h3>Chaman Shop transfers</h3><p>'+escapeHtml('Sent: '+data.chaman_summary.sent+' · Received back at Greenloop: '+data.chaman_summary.returned+' · Outside Greenloop: '+data.chaman_summary.outside_greenloop)+'</p><p>Every dispatch, receiving and return is recorded in the journey below.</p></section>':'')+renderReplacementHistory(data)+renderTechnicianHistory(data.technician_history)+window.GREENLOOP_IMEI_CORRECTIONS.render(data.report_corrections,data.device?.imei_1)+(rows.length ? compact : timeline.length ? "" : '<p class="history-missing">No history has been recorded for this phone.</p>');
+    renderPhoneHistory(timeline);
     renderDamageDetails(data.damage_details);
     count.textContent="Oldest → newest · UAE date & time · Same time = no separate clock sequence recorded";
     const totals=data.summary || {};
@@ -556,7 +610,7 @@ function buildStageSections(sortedRows) {
       if(pairing?.found===true&&pairing.imei===history.device?.imei_1&&Array.isArray(pairing.rows)&&pairing.rows.every(link=>/^\d{15}$/.test(link.new_imei)&&(!link.old_imei||/^\d{15}$/.test(link.old_imei))))history.replacement_history=pairing;
       else history.replacement_history_unavailable=true;
       renderHistory(history);
-      if(popup){status.textContent='';const full=body.querySelector('.history-full-activity');if(full)full.open=true;}
+      if(popup)status.textContent='';
       else window.history.replaceState(null,"",`?q=${encodeURIComponent(identifier)}`);
     } catch(error) {if(current()){result.hidden=true;report(error.message || "Device history could not be loaded.");}}
     finally {if(!popup&&version===searchVersion)setSubmitting(false);}
