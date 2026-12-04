@@ -1464,6 +1464,10 @@
       "page": "daily_production",
       "capability": "entry"
     },
+    "receive_wifi_ipad_v1": {
+      "page": "imei_entry",
+      "capability": "entry"
+    },
     "receive_stock_batch_imei_with_identity_v1": {
       "page": "imei_entry",
       "capability": "entry"
@@ -2364,6 +2368,10 @@
   },
   "complete_initial_qc_direct_to_frame_v2": {
     "page": "initial_qc",
+    "capability": "entry"
+  },
+  "receive_wifi_ipad_v1": {
+    "page": "imei_entry",
     "capability": "entry"
   },
   "receive_stock_batch_imei_with_identity_v1": {

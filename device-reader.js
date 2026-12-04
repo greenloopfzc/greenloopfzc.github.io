@@ -12,6 +12,11 @@
   let revision = 0;
   let colorRequest = null;
   let nextColorAttempt = 0;
+  let connectedIpad = null;
+  let connectedIpadAt = 0;
+  let connectedIpadFingerprint = "";
+  window.GREENLOOP_GET_CONNECTED_IPAD = () =>
+    Date.now()-connectedIpadAt<30000 ? connectedIpad : null;
   const canRead = () => !stopped && ["view", "edit"].includes(window.GREENLOOP_PAGE_ACCESS?.accessLevel) &&
     (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("view", window.GREENLOOP_PAGE_ACCESS?.pageKey) === true);
   const current = ticket => ticket === revision && canRead();
@@ -50,6 +55,7 @@
       brand: String(source.brand || (platform === "ios" ? "Apple" : "")).trim(),
       connectionId: String(source.connectionId || (source.udid ? `ios:${source.udid}` : platform === "ios" && /^\d{15}$/.test(imei) ? `ios:${imei}` : "")),
       model: String(source.model || source.productName || "").trim(),
+      productType: String(source.productType || "").trim(),
       storageGb: Number(source.storageGb || source.storage_gb || source.capacity || 0) || "",
       color: String(source.color || source.deviceColor || "").trim(),
       batteryHealth: batteryRaw === "" || batteryRaw === null || batteryRaw === undefined
@@ -138,6 +144,9 @@
     legacyIdentityCheck = null;
     colorRequest = null;
     nextColorAttempt = 0;
+    connectedIpad=null;
+    connectedIpadAt=0;
+    connectedIpadFingerprint="";
     forgetConnection();
   }
 
@@ -150,7 +159,7 @@
       let device = null;
       let readerResponded = false;
       let readerMessage = "";
-      if (!window.GREENLOOP_LAST_DEVICE) publishReaderState("reading", "Reading connected phone...");
+      if (!window.GREENLOOP_LAST_DEVICE && !connectedIpad) publishReaderState("reading", "Reading connected phone...");
       const readerPath = forceReaderRead ? "/v1/device?refresh=1" : "/v1/device";
       forceReaderRead = false;
       try {
@@ -165,6 +174,23 @@
         // A 3uTools-only receiving PC may not run the local Greenloop helper.
       }
       if (!current(ticket)) return;
+      if (readerResponded && window.GREENLOOP_PAGE_ACCESS?.pageKey==="imei_entry" && device
+          && !device.imei && !device.imei2 && /^iPad\d+,\d+$/i.test(device.productType)
+          && /^(?=.*[A-Z])[A-Z0-9]{5,32}$/i.test(device.serialNumber) && device.connectionId) {
+        const oldKey=connectedIpad?.connectionId;
+        if (oldKey!==device.connectionId) resetReader();
+        const model = device.productType==="iPad16,5" ? "iPad Pro 13-inch (M4)"
+          : /^iPad\s/i.test(device.model) ? device.model : "";
+        connectedIpad={...device,model};
+        connectedIpadAt=Date.now();
+        const fingerprint=JSON.stringify(connectedIpad);
+        publishReaderState("serial_ready","iPad detected. Select iPad (Wi-Fi) to register by serial number.");
+        if (fingerprint!==connectedIpadFingerprint) {
+          connectedIpadFingerprint=fingerprint;
+          window.dispatchEvent(new CustomEvent("greenloop:ipad-serial",{detail:connectedIpad}));
+        }
+        return;
+      }
       // A known disconnected or locked phone must never be replaced with old OCR.
       if (!readerResponded && (!device || !/^\d{15}$/.test(device.imei))) {
         try { device = await readThreeUToolsDevice(); } catch (_) { device = null; }

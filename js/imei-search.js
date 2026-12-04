@@ -344,7 +344,11 @@ function buildStageSections(sortedRows) {
   function journeyMoment(value) {
     return window.GREENLOOP_STOCK_JOURNEY.moment(value);
   }
+  function serialOnlyIpad(device) {
+    return !device.imei_1 && Boolean(device.serial_number) && /^iPad\s/i.test(scalar(device.model));
+  }
   function currentStage(device) {
+    if (serialOnlyIpad(device)) return "Registered in stock";
     // Match the workflow status names used by Stock Journey. Do not infer the
     // current stage from an older job's last history event.
     if (scalar(device.current_status).toLowerCase() === "returned_to_supplier") return "Returned to Supplier";
@@ -432,7 +436,7 @@ function buildStageSections(sortedRows) {
   function renderBasicTable(device,rows,hasRma) {
     const names=Boolean(window.GREENLOOP_CAN_VIEW_PARTNER_NAMES);
     const receipt=[...rows].reverse().find(row=>row.stage==="stock_received") || {};
-    const supplierCode=GREENLOOP_RECEIPTS.label("imei_search",device.imei_1,scalar(device.supplier_code)||field(receipt,"Supplier code","Supplier"),null,null);
+    const supplierCode=GREENLOOP_RECEIPTS.label("imei_search",device.imei_1,(device.imei_1 ? scalar(device.supplier_code) : field(receipt,"Supplier code","Supplier"))||scalar(device.supplier_code)||field(receipt,"Supplier code","Supplier"),null,null);
     const supplierName=names ? scalar(device.supplier_name) || field(receipt,"Supplier name") : "";
     const storage=number(device.storage_gb)===null ? "" : `${device.storage_gb} GB`;
     const bh=(value,unavailable)=>unavailable===true?'Not available':number(value)===null?missing:value+'%';
@@ -533,7 +537,9 @@ function buildStageSections(sortedRows) {
 
   function renderHistory(data) {
     const rows=window.GREENLOOP_STOCK_JOURNEY.activity(data.rows);
-    const visibleRows=rows.map(row=>({...row,details:visibleDetails(row)}));
+    const ipad = serialOnlyIpad(data.device || {});
+    const visibleRows=rows.map(row=>({...row,details:visibleDetails(row),
+      display_title:ipad && row.stage==="imei_entry" ? "Serial number entered" : row.display_title}));
     const rmaRows=visibleRows.filter(row=>row.rma_event);
     renderBasicTable(data.device || {},rows,rmaRows.length>0);
     const journey=window.GREENLOOP_STOCK_JOURNEY;
@@ -541,7 +547,7 @@ function buildStageSections(sortedRows) {
     const pendingRecords=new Set(timeline.filter(entry=>entry.direction==="send" && entry.result==="Receipt pending")
       .flatMap(entry=>entry.records.map(record=>record.id)));
     const compact=journey.render(visibleRows,{
-      stepTitle:group=>group.key==="final_qc" && group.anchors.length &&
+      stepTitle:group=>ipad && group.key==="imei_entry" ? "Serial number entered" : group.key==="final_qc" && group.anchors.length &&
         group.anchors.every(record=>pendingRecords.has(record.id)) ? "Sent to Final QC · Receipt pending" : "",
       escape:escapeHtml,date:journeyMoment,currentStage:currentStage(data.device || {}),
       money:value=>number(value)===null ? missing : number(value).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -581,7 +587,7 @@ function buildStageSections(sortedRows) {
   }
   async function openDevice(item,{popup=false}={}) {
     if(!allowed)return;
-    const identifier=scalar(item.imei_1 || item.identifier || item.device_number);
+    const identifier=scalar(item.imei_1 || item.serial_number || item.identifier || item.device_number);
     if(!identifier)return;
     window.GREENLOOP_IMEI_CORRECTIONS.clear();searchWidget?.close();
     let modal,status,popupToken;
@@ -600,6 +606,12 @@ function buildStageSections(sortedRows) {
       const raw=response.data;
       const history=Array.isArray(raw)?raw[0]?.get_imei_activity_journey_v1 || raw[0]:raw;
       if(!history?.found){report("This device is no longer available. Search again.");return;}
+      if (!history.device?.imei_1 && history.device?.serial_number) {
+        renderHistory(history);
+        if(popup)status.textContent="";
+        else window.history.replaceState(null,"",`?q=${encodeURIComponent(identifier)}`);
+        return;
+      }
       const [receipt,replacement]=await Promise.allSettled([
         GREENLOOP_RECEIPTS.load("imei_search",[history.device?.imei_1]),
         withTimeout(getClient().rpc('get_imei_replacement_history_v1',{p_imei:history.device?.imei_1}))

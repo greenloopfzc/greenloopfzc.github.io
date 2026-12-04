@@ -49,6 +49,14 @@
   const savingImeis = window.GREENLOOP_SAVING_ENTRY_IMEIS ||= new Set();
   const duplicateChecks = new Map();
 
+  const ipadName = document.querySelector("#ipad-model");
+  const ipadColor = document.querySelector("#ipad-color");
+  const ipadMode = () => platform.value === "ipad_wifi";
+  const serialKey = value => String(value ?? "").trim().toUpperCase();
+  const validSerial = value => /^[A-Z0-9]{5,32}$/.test(value) && /[A-Z]/.test(value);
+  let ipadRequest = null;
+  let previousIpadMode = ipadMode();
+
   function withTimeout(promise, label, milliseconds = 15000) {
     let timeoutId;
     const timeout = new Promise((_, reject) => {
@@ -77,6 +85,8 @@
     if (autoSaveState) autoSaveState.textContent = enabled ? "ON" : "OFF";
   }
   function syncDeviceKind() {
+    const ipad = ipadMode();
+    previousIpadMode = ipad;
     const android = platform.value === "android";
     brand.readOnly = !android;
     if (!android) { brand.value = "Apple"; batteryUnavailable.checked = false; }
@@ -84,7 +94,33 @@
     batteryUnavailableLabel.hidden = !android;
     const unavailable = android && batteryUnavailable.checked;
     battery.disabled = unavailable;
-    battery.required = !unavailable;
+    battery.required = !unavailable && !ipad;
+    const batteryMark = document.querySelector("#entry-battery-requirement");
+    batteryMark.textContent = battery.required ? "Required" : "Optional";
+    batteryMark.className = battery.required ? "required-mark" : "optional-mark";
+    imei.required = !ipad;
+    imei.disabled = ipad;
+    imei.closest(".imei-field").hidden = ipad;
+    for (const [phoneField,ipadField] of [[model,ipadName],[color,ipadColor]]) {
+      phoneField.required = !ipad;
+      phoneField.disabled = ipad;
+      phoneField.closest(".form-field").hidden = ipad;
+      ipadField.required = ipad;
+      ipadField.disabled = !ipad;
+      ipadField.closest(".form-field").hidden = !ipad;
+    }
+    serialNumber.required = ipad;
+    serialNumber.maxLength = ipad ? 32 : 128;
+    const serialMark = document.querySelector("#serial-requirement");
+    serialMark.textContent = ipad ? "Required" : "Optional";
+    serialMark.className = ipad ? "required-mark" : "optional-mark";
+    document.querySelector("#entry-kind-heading").textContent = ipad ? "Enter Wi-Fi iPad by serial number" : "Scan IMEI and enter device details";
+    document.querySelector("#entry-kind-description").textContent = ipad
+      ? "Connect the iPad or enter its serial manually. Review the details before saving." : "Connected phone details fill the active line automatically.";
+    autoSaveToggle.closest(".auto-save-control").hidden = ipad;
+    phoneRegion.closest(".form-field").hidden = ipad;
+    document.querySelector("#imei-phone-workflow").hidden = ipad;
+    submit.textContent = ipad ? "Save iPad to stock batch" : "Save IMEI to Initial QC →";
     if (unavailable) { battery.value = ""; battery.dataset.estimated = ""; }
   }
   function hasBatteryHealth() {
@@ -329,12 +365,18 @@
       if (nextLine.storage_gb) setValue(storage, nextLine.storage_gb);
       if (nextLine.color) setValue(color, nextLine.color);
     }
+    if (ipadMode()) {
+      serialNumber.focus();
+      applyConnectedIpad(window.GREENLOOP_GET_CONNECTED_IPAD?.());
+      return;
+    }
     imei.focus();
     const connected = window.GREENLOOP_GET_CONNECTED_DEVICE?.();
     if (connected) applyConnectedDevice(connected);
   }
 
   function applyConnectedDevice(device = {}) {
+    if (ipadMode()) return;
     const connectedImei = String(device.imei || "").replace(/\D/g, "");
     const connection = device.connectionId || (/^\d{15}$/.test(connectedImei) ? `ios:${connectedImei}` : "");
     if (!connection || saving || ignoredConnection === connection) return;
@@ -404,13 +446,80 @@
     }).catch(() => {});
   }
 
+  function applyConnectedIpad(device) {
+    if (!ipadMode() || !batchSelect.value || saving || !device) return;
+    const serial = serialKey(device.serialNumber);
+    if (!validSerial(serial) || serialNumber.value && serialKey(serialNumber.value)!==serial) {
+      if (readerStatus) readerStatus.textContent = "A different iPad is connected. Clear the serial to load it.";
+      return;
+    }
+    if (ipadRequest?.saved && ipadRequest.serial===serial) return;
+    serialNumber.value = serial;
+    if (!ipadName.value && device.model) ipadName.value = device.model;
+    if (!storage.dataset.cableEdited && device.storageGb) ensureSelectValue(storage,device.storageGb);
+    if (!ipadColor.value && device.color) ipadColor.value = device.color;
+    if (!battery.dataset.cableEdited && device.batteryHealth!=="" && device.batteryHealth!=null) battery.value = device.batteryHealth;
+    if (readerStatus) readerStatus.textContent = "iPad serial read. Review the details before saving.";
+  }
+
+  async function saveIpad(batch) {
+    const serial = serialKey(serialNumber.value);
+    if (!validSerial(serial)) { setMessage("Enter the serial number shown on the Wi-Fi iPad."); return; }
+    const storageGb = storageValues.parse(storage.value);
+    const modelName = ipadName.value.trim();
+    const colorName = ipadColor.value.trim();
+    if (!/^iPad\s/i.test(modelName) || storageGb==null || !colorName) {
+      setMessage("Enter the iPad model, storage and color before saving."); return;
+    }
+    const payload = {
+      p_batch_id:batch.batch_id,p_serial:serial,p_model:modelName,p_storage_gb:storageGb,
+      p_color:colorName,p_battery_health:battery.value==="" ? null : Number(battery.value)
+    };
+    const key = JSON.stringify(payload);
+    if (ipadRequest?.key!==key) ipadRequest = {key,serial,id:crypto.randomUUID(),saved:false};
+    if (ipadRequest.saved) return;
+    const request = ipadRequest;
+    const controls = [...form.elements].map(control=>[control,control.disabled]);
+    saving=true;
+    controls.forEach(([control])=>{control.disabled=true;});
+    setBusy(submit,true,"Saving iPad…");
+    try {
+      const {data,error} = await api().rpc("receive_wifi_ipad_v1",{...payload,p_request_id:request.id});
+      if (error) throw error;
+      if (data?.saved!==true || data.serial_number!==serial || typeof data.job_id!=="string") {
+        throw new Error("The iPad save could not be confirmed. Retry with the same details.");
+      }
+      request.saved=true;
+      serialNumber.value="";
+      ipadName.value="";
+      ipadColor.value="";
+      battery.value="";
+      if (canEnter()) await loadBatches(data.remaining_quantity===0 ? "" : batch.batch_id);
+      window.dispatchEvent(new CustomEvent("greenloop:ipad-entry-saved",{detail:{batchId:batch.batch_id,remaining:data.remaining_quantity}}));
+      if (!canEnter()) return;
+      const counts=Number.isInteger(data.entered_quantity) && Number.isInteger(data.planned_quantity)
+        ? ` ${data.entered_quantity} of ${data.planned_quantity} devices entered.` : "";
+      setMessage("Wi-Fi iPad saved to this stock batch."+counts,"success");
+    } catch (error) {
+      if (canEnter()) setMessage(request.saved
+        ? "iPad saved. Refresh to update receipt progress."
+        : error?.message || "The iPad could not be saved. Try again.",request.saved?"success":"error");
+    } finally {
+      saving=false;
+      controls.forEach(([control,disabled])=>{control.disabled=disabled;});
+      setBusy(submit,false,"Saving iPad…");
+      syncDeviceKind();
+      if (!detailPanel.hidden && canEnter()) serialNumber.focus();
+    }
+  }
+
   let autoSaveEpoch = 0;
   const canEnter = () => window.GREENLOOP_PAGE_ACCESS?.canEdit === true && (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("entry", "imei_entry"));
   window.addEventListener("greenloop:imei-auto-save-changed", () => { autoSaveEpoch += 1; window.clearTimeout(autoSaveTimer); syncAutoSaveControl(); scheduleAutoSave(); });
   batchSelect.addEventListener("change", () => { autoSaveEpoch += 1;manualScanRevision++;manualScanPending=false;window.clearTimeout(duplicateTimer);window.clearTimeout(autoSaveTimer); });
   function canAutoSave() {
     return Boolean(
-      entryReady && canEnter() && !manualScanPending && !savedImeis.has(imei.value.trim()) &&
+      !ipadMode() && entryReady && canEnter() && !manualScanPending && !savedImeis.has(imei.value.trim()) &&
       !(cableMirror && window.GREENLOOP_BULK_CABLE_OWNER?.()) &&
       batches.some((item) => item.batch_id === batchSelect.value) &&
       /^\d{15}$/.test(imei.value.trim()) && imei.checkValidity() &&
@@ -438,6 +547,7 @@
     const batch = batches.find((item) => item.batch_id === batchSelect.value);
     if (!batch) { setMessage("Select a supplier-code stock batch first."); return; }
     if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (ipadMode()) { if (!automatic) await saveIpad(batch); return; }
     const scannedImei = imei.value.trim();
     if (!/^\d{15}$/.test(scannedImei)) { setMessage("IMEI must contain exactly 15 digits."); return; }
     if (savingImeis.has(scannedImei)) return;
@@ -551,13 +661,37 @@
   });
   for (const field of [model, storage, color, battery, serialNumber, phoneRegion]) field.addEventListener("input", () => { field.dataset.cableEdited = "yes"; });
   for (const field of [brand, model, storage, color]) field.addEventListener("change", scheduleAutoSave);
-  platform.addEventListener("change", () => { if (boundConnection) ignoredConnection = boundConnection; boundConnection = ""; boundImei = ""; clearPhoneFields(); syncDeviceKind(); });
+  platform.addEventListener("change", () => {
+    window.clearTimeout(autoSaveTimer);
+    autoSaveEpoch++;
+    manualScanRevision++;
+    manualScanPending=false;
+    if (boundConnection) ignoredConnection = boundConnection;
+    boundConnection = "";
+    boundImei = "";
+    boundIdentity = null;
+    if (ipadMode() !== previousIpadMode) {
+      imei.value = "";
+      imei.setCustomValidity("");
+      ipadName.value = "";
+      ipadColor.value = "";
+    }
+    clearPhoneFields();
+    if (ipadMode()) {
+      applyConnectedIpad(window.GREENLOOP_GET_CONNECTED_IPAD?.());
+      serialNumber.focus();
+    }
+  });
+  serialNumber.addEventListener("keydown",event=>{
+    if (ipadMode() && event.key==="Enter") {event.preventDefault();ipadName.focus();}
+  });
+  window.addEventListener("greenloop:ipad-serial",event=>applyConnectedIpad(event.detail));
   batteryUnavailable.addEventListener("change", () => { battery.dataset.cableEdited = "yes"; syncDeviceKind(); scheduleAutoSave(); });
   battery.addEventListener("input", () => { battery.dataset.estimated = ""; scheduleAutoSave(); });
   battery.addEventListener("change", scheduleAutoSave);
   battery.addEventListener("blur", scheduleAutoSave);
   battery.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !ipadMode()) {
       event.preventDefault();
       saveImei(null, false);
     }
@@ -574,7 +708,7 @@
   });
   window.addEventListener("greenloop:device-reader-status", (event) => {
     const state = event.detail?.state;
-    if (readerStatus && ["offline", "waiting", "reading"].includes(state)) readerStatus.textContent = event.detail?.message || "Waiting for an unlocked phone";
+    if (readerStatus && ["offline", "waiting", "reading", "serial_ready"].includes(state)) readerStatus.textContent = event.detail?.message || "Waiting for an unlocked phone";
     if (readerStatus && state === "ready" && !window.GREENLOOP_LAST_DEVICE?.imei) readerStatus.textContent = "Cable reader ready — connect a phone";
   });
   document.querySelector("#retry-device-reader")?.addEventListener("click", () => window.dispatchEvent(new Event("greenloop:retry-device")));

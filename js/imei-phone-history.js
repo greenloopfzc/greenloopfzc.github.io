@@ -32,6 +32,10 @@
     const to = stageName(get(row,"To"));
     const reason = get(row,"Reason");
     const technician = text(event.technician) || get(row,"Technician");
+    if (row.serialIpad && (kind==="entry" || type==="stock_batch_serial_received" ||
+        kind==="movement" && to==="Receiving" && reason==="Wi-Fi iPad registered by serial number")) {
+      return {name:"iPad registered by serial number",stage:"Stock Received",bundle:"serial-entry",primary:kind==="entry"};
+    }
     if (kind==="entry" || type==="stock_batch_imei_received") return {name:"IMEI entered",stage:"IMEI Entry",bundle:"entry",primary:true};
     if (kind==="movement" && to==="Receiving" && !from && (/^stock batch imei received$/i.test(reason) || tiedActions.includes("entry"))) {
       return {name:"Stock location set",stage:"Receiving",result:"Location set to Receiving",bundle:"entry"};
@@ -88,7 +92,8 @@
 
   function build(rows,data,journey) {
     const context = data.phone_history_context || {};
-    const confirmed = rows.map(row => ({...row, history:context[row.id]}));
+    const serialIpad = !data.device?.imei_1 && data.device?.serial_number && /^iPad\s/i.test(text(data.device.model));
+    const confirmed = rows.map(row => ({...row, history:context[row.id], serialIpad}));
     const corrections = new Map((data.report_corrections?.rows || []).map(record => [record.id,record]));
     const byBundle = new Map();
     const timeline = [];

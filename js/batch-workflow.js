@@ -524,6 +524,12 @@
     panel.addEventListener('input', () => syncEntryPage());
     window.addEventListener('greenloop:permissions-changed', () => syncEntryPage());
     window.addEventListener("greenloop:entry-ready", loadSelectedBatch);
+    window.addEventListener("greenloop:ipad-entry-saved", ({detail}) => {
+      if (String(currentBatch?.batch_id) !== String(detail.batchId)) return;
+      if (!batchSelect.value) { void loadSelectedBatch(); return; }
+      currentBatch = {...currentBatch,remaining_quantity:Number(detail.remaining)+savedOnPage.size};
+      syncEntryPage();
+    });
     window.addEventListener("greenloop:device", (event) => applyCableDevice(event.detail));
     window.addEventListener("greenloop:imei-entry-saved", (event) => {
       panel.querySelectorAll("tbody tr").forEach((row) => {
