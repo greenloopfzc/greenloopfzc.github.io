@@ -146,7 +146,8 @@
     });
     if (error) throw error;
     if (!data || data.from!==from || data.to!==to || data.offset!==start
-        || !count(data.total) || !count(data.grade_b) || !count(data.grade_d) || !Array.isArray(data.rows)
+        || !count(data.total) || !count(data.grade_b) || !count(data.grade_d) || !count(data.unique_phones)
+        || data.unique_phones>data.grade_b+data.grade_d || !Array.isArray(data.rows)
         || data.rows.length!==Math.min(pageSize,Math.max(0,data.total-start))
         || new Set(data.rows.map(r=>r.employee_key)).size!==data.rows.length
         || data.rows.some(r=>typeof r.employee_key!=='string' || typeof r.name!=='string'
@@ -161,16 +162,17 @@
     table.classList.remove('twr-has-items');
     table.classList.add('twr-grade-table');
     table.querySelectorAll('colgroup').forEach(group=>group.remove());
-    table.tHead.innerHTML = '<tr>'+['S.No','Technician','Grade B','Grade D','Total']
+    table.tHead.innerHTML = '<tr>'+['S.No','Technician / Department','Grade B','Grade D','Total']
       .map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr>';
     $('#twr-rows').innerHTML = data.rows.length
       ? data.rows.map((row,index)=>'<tr><td>'+(offset+index+1)+'</td><th scope="row">'+esc(row.name)
         +'</th><td>'+number.format(row.grade_b)+'</td><td>'+number.format(row.grade_d)
         +'</td><td><strong>'+number.format(row.total)+'</strong></td></tr>').join('')
       : '<tr><td colspan="5">No completed Grade B or D jobs in this date range.</td></tr>';
-    table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Date range total</th><td>'
+    table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Total completed work</th><td>'
       +number.format(data.grade_b)+'</td><td>'+number.format(data.grade_d)+'</td><td>'
       +number.format(data.grade_b+data.grade_d)+'</td></tr>';
+    $('#twr-unique-phones').textContent = number.format(data.unique_phones) + ' unique ' + (data.unique_phones===1?'phone':'phones');
   }
 
   async function read(start, full = false, expected = null) {
@@ -222,6 +224,7 @@
     controls();
     $('#twr-results').hidden = true;
     const isGradeView = view === 'grades';
+    $('#twr-unique-phones').textContent = '';
     showStatus(isGradeView ? 'Loading grades…' : 'Loading technician work…');
     try {
       const data = await (isGradeView ? readGrades(offset) : read(offset));
@@ -320,7 +323,7 @@
       + '<div class="twr-presets"><button class="secondary-button" type="button" data-twr-cut="today">Today</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="week">Last 7 days</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="month">This month</button></div></form>'
-      + '<p id="twr-grade-basis" hidden>Completed jobs by current saved GL Grade and UAE completion date.</p>'
+      + '<p id="twr-grade-basis" hidden>Current GL Grade · UAE completion date. A phone completed by both Lab &amp; Glass and B-Dept counts in both rows. <strong id="twr-unique-phones"></strong></p>'
       + '<div class="twr-options" id="twr-detailed-options"><label><input type="checkbox" id="twr-include-zero" data-capability="report_technician_work" data-capability-page="reports"> Show technicians with no work</label>'
       + '<div class="twr-exports">' + ['view','pdf','excel'].map((kind,i) =>
         '<button type="button" class="secondary-button" data-twr-export="' + kind + '" data-capability="' + downloadCap
