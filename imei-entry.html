@@ -24,7 +24,7 @@
 <script defer src="js/imei-stage-notice.js?v=20261118-lab-single-notice-1"></script>
 <script defer src="js/scan-ready.js?v=20261117-same-row-scan-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261204-wifi-ipad-entry-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261204-ipad-color-save-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
@@ -39,14 +39,14 @@
   <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
     <script defer src="js/part-notifications.js?v=20261130-rma-sidebar-badge-1"></script>
     <script defer src="js/reader-connection.js?v=20261106-reader-port-fallback-1"></script>
-    <script defer src="js/device-reader.js?v=20261204-wifi-ipad-entry-1"></script>
+    <script defer src="js/device-reader.js?v=20261204-ipad-color-save-1"></script>
     <link rel="stylesheet" href="css/cable-reader-setup.css?v=20261023-cable-setup-1">
-    <script defer src="js/cable-reader-setup.js?v=20261201-cable-color-setup-1"></script>
+    <script defer src="js/cable-reader-setup.js?v=20261204-ipad-color-save-1"></script>
   <script defer src="js/storage-options.js?v=20261027-iphone-entry-options-1"></script>
-  <script defer src="js/imei-entry.js?v=20261204-wifi-ipad-entry-1"></script>
-    <script defer src="js/batch-workflow.js?v=20261204-wifi-ipad-entry-1"></script>
+  <script defer src="js/imei-entry.js?v=20261204-ipad-color-save-1"></script>
+    <script defer src="js/batch-workflow.js?v=20261204-ipad-color-save-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
-    <link rel="stylesheet" href="css/imei-entry.css?v=20261109-imei-entry-fifty-lines-1">
+    <link rel="stylesheet" href="css/imei-entry.css?v=20261204-ipad-color-save-1">
     <link rel="stylesheet" href="css/imei-stage-notice.css?v=20261102-imei-scan-location-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
@@ -87,15 +87,15 @@
                   <div class="form-field"><label for="model">Model <span class="required-mark">Required</span></label><div class="master-option-control"><select id="model" required><option value="">Loading models...</option></select><button class="master-add" type="button" data-option-group="model" data-option-target="model" title="Add model">+</button><button class="master-remove" type="button" data-option-group="model" data-option-target="model" title="Remove selected model">−</button></div></div>
                   <div class="form-field" hidden><label for="ipad-model">iPad model <span class="required-mark">Required</span></label><input id="ipad-model" maxlength="120" placeholder="e.g. iPad Pro 13-inch (M4)" disabled></div><div class="form-field"><label for="storage-gb">GB <span class="required-mark">Required</span></label><div class="master-option-control"><select id="storage-gb" required><option value="">Loading GB...</option></select><button class="master-add" type="button" data-option-group="storage_gb" data-option-target="storage-gb" title="Add GB">+</button><button class="master-remove" type="button" data-option-group="storage_gb" data-option-target="storage-gb" title="Remove selected GB">−</button></div></div>
                   <div class="form-field"><label for="color">Color <span class="required-mark">Required</span></label><div class="master-option-control"><select id="color" required><option value="">Loading colors...</option></select><button class="master-add" type="button" data-option-group="color" data-option-target="color" title="Add color">+</button><button class="master-remove" type="button" data-option-group="color" data-option-target="color" title="Remove selected color">−</button></div></div>
-                  <div class="form-field" hidden><label for="ipad-color">Color <span class="required-mark">Required</span></label><input id="ipad-color" maxlength="120" disabled></div><div class="form-field"><label for="battery-health">Battery health <span id="entry-battery-requirement" class="required-mark">Required</span></label><div class="suffix-input"><input id="battery-health" type="number" min="0" max="100" inputmode="numeric" placeholder="85" required><span>%</span></div><label id="battery-unavailable-label" class="entry-battery-unavailable" hidden><input id="battery-health-unavailable" type="checkbox"> Not available on this Android phone</label></div>
+                  <div class="form-field" hidden><label for="ipad-color">Color <span class="required-mark">Required</span></label><input id="ipad-color" maxlength="120" list="ipad-color-choices" placeholder="Select or enter color" disabled><datalist id="ipad-color-choices"><option value="Space Black"><option value="Silver"></datalist></div><div class="form-field"><label for="battery-health">Battery health <span id="entry-battery-requirement" class="required-mark">Required</span></label><div class="suffix-input"><input id="battery-health" type="number" min="0" max="100" inputmode="numeric" placeholder="85" required><span>%</span></div><label id="battery-unavailable-label" class="entry-battery-unavailable" hidden><input id="battery-health-unavailable" type="checkbox"> Not available on this Android phone</label></div>
                 </div>
                 <div class="form-grid two-columns cable-extra-details">
                   <div class="form-field"><label for="serial-number">Serial number <span class="optional-mark" id="serial-requirement">Optional</span></label><input id="serial-number" type="text" maxlength="128" autocomplete="off" placeholder="Auto-read from connected phone"></div>
                   <div class="form-field"><label for="phone-region">Phone region <span class="optional-mark">Optional</span></label><input id="phone-region" type="text" autocomplete="off" placeholder="Auto-read when the phone provides it"></div>
                 </div>
+                <p id="form-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
+                <div id="imei-actions" class="form-actions" hidden><button id="save-imei" class="primary-button receive-submit" type="submit" data-capability="entry">Save IMEI to Initial QC →</button></div>
               </section>
-              <p id="form-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
-              <div id="imei-actions" class="form-actions" hidden><button id="save-imei" class="primary-button receive-submit" type="submit">Save IMEI to Initial QC →</button></div>
             </form>
             <aside class="receiving-side"><section class="side-card workflow-card" id="imei-phone-workflow"><p class="panel-kicker">Automatic next step</p><h2>Initial QC pending</h2><p>Each IMEI saved here creates its own permanent job and appears in Initial QC immediately.</p><ol class="workflow-steps"><li><span>1</span>Stock received</li><li class="current"><span>2</span>IMEI entry</li><li><span>3</span>Initial QC</li></ol></section><section class="side-card"><span class="side-icon" aria-hidden="true">⌕</span><h2>Individual history</h2><p>Quantity is used for receipt progress only. Every device has its own saved history.</p></section></aside>
           </div>

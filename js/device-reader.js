@@ -41,6 +41,15 @@
   }
   let stopped = false;
 
+  // Apple's U.S. Education Institution Price List, 2 Dec 2024, p. 22.
+  // Match the actual order part number. The hardware model alone has both finishes.
+  const ipadProM4Colors = new Map([
+    ["MVX23LL/A","Space Black"],["MVX43LL/A","Space Black"],["MVX63LL/A","Space Black"],
+    ["MVX83LL/A","Space Black"],["MWRF3LL/A","Space Black"],["MWRH3LL/A","Space Black"],
+    ["MVX33LL/A","Silver"],["MVX53LL/A","Silver"],["MVX73LL/A","Silver"],
+    ["MVX93LL/A","Silver"],["MWRG3LL/A","Silver"],["MWRJ3LL/A","Silver"]
+  ]);
+
   function normalise(payload) {
     const source = payload?.device || payload || {};
     const batteryRaw = source.batteryHealth ?? source.battery_health;
@@ -56,6 +65,7 @@
       connectionId: String(source.connectionId || (source.udid ? `ios:${source.udid}` : platform === "ios" && /^\d{15}$/.test(imei) ? `ios:${imei}` : "")),
       model: String(source.model || source.productName || "").trim(),
       productType: String(source.productType || "").trim(),
+      partNumber: String(source.partNumber || "").trim().toUpperCase(),
       storageGb: Number(source.storageGb || source.storage_gb || source.capacity || 0) || "",
       color: String(source.color || source.deviceColor || "").trim(),
       batteryHealth: batteryRaw === "" || batteryRaw === null || batteryRaw === undefined
@@ -181,7 +191,8 @@
         if (oldKey!==device.connectionId) resetReader();
         const model = device.productType==="iPad16,5" ? "iPad Pro 13-inch (M4)"
           : /^iPad\s/i.test(device.model) ? device.model : "";
-        connectedIpad={...device,model};
+        const color = device.color || (device.productType==="iPad16,5" ? ipadProM4Colors.get(device.partNumber) : "") || "";
+        connectedIpad={...device,model,color};
         connectedIpadAt=Date.now();
         const fingerprint=JSON.stringify(connectedIpad);
         publishReaderState("serial_ready","iPad detected. Select iPad (Wi-Fi) to register by serial number.");

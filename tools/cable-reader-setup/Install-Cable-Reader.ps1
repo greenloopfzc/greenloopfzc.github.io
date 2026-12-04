@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([switch]$CheckOnly)
 $ErrorActionPreference='Stop'
-$version='20261201-cable-color-setup-1'
+$version='20261204-ipad-color-save-1'
 $readerRoot=Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Greenloop\ReadOnlyDeviceReader'
 $readerScript=Join-Path $readerRoot 'Greenloop-Device-Reader.ps1'
 $launcherScript=Join-Path $readerRoot 'Start-Greenloop.ps1'
@@ -18,6 +18,34 @@ $utf8=New-Object Text.UTF8Encoding($false)
 function Get-TextHash([string]$Text){
  $sha=[Security.Cryptography.SHA256]::Create()
  try{return ([BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($Text)))).Replace('-','')}finally{$sha.Dispose()}
+}
+function ConvertTo-GreenloopIpadSkuReader([string]$Source){
+ # Add the optional part number to local Apple iPad responses.
+ $productLine='(?m)^([ \t]*)productType = \$productType(?=\r?$)'
+ $healthKey="service = 'Greenloop Read-Only Device Reader';"
+ $healthMarker="readerIpadSkuVersion = '20261204-ipad-color-save-1';"
+ if(([regex]::Matches($Source,$productLine)).Count -ne 1 -or ([regex]::Matches($Source,[regex]::Escape($healthKey))).Count -ne 1){
+  throw 'Could not identify the reviewed Apple device response in the installed reader.'
+ }
+ if(-not $Source.Contains('# greenloop-ipad-sku')){
+  $skuCode=@'
+partNumber = $(if ($productType -match '^iPad\d+,\d+$') {
+  $sku = ([string](Find-FirstValue @($general) @('ModelNumber'))).Trim().ToUpperInvariant()
+  if ($sku -match '^A[0-9]{4}$') { $sku = '' }
+  $region = ([string]$phoneRegion).Trim().ToUpperInvariant()
+  if ($sku -match '^[A-Z0-9]{5}$' -and $region -match '^[A-Z]{1,3}/A$') { $sku += $region }
+  if ($sku -match '^[A-Z0-9]{5}[A-Z]{1,3}/A$') { $sku } else { '' }
+} else { '' }) # greenloop-ipad-sku
+'@
+  $Source=[regex]::Replace($Source,$productLine,{
+   param($match)
+   $indent=$match.Groups[1].Value
+   $nl=[Environment]::NewLine
+   return $match.Value + $nl + $indent + (($skuCode -split '\r?\n') -join ($nl + $indent))
+  })
+ }
+ if(-not $Source.Contains($healthMarker)){$Source=$Source.Replace($healthKey,$healthKey+' '+$healthMarker)}
+ return $Source
 }
 function Get-AppleDriverHint {
  $service=Get-Service -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -eq 'Apple Mobile Device Service'} | Select-Object -First 1
@@ -49,6 +77,10 @@ try{
  }else{
   foreach($name in $names){$updates[$name]=[IO.File]::ReadAllText((Join-Path $PSScriptRoot ('reader/'+$name)))}
  }
+ $preparedHash=Get-TextHash $updates[$names[0]]
+ $updates[$names[0]]=ConvertTo-GreenloopIpadSkuReader $updates[$names[0]]
+ $skuHash=Get-TextHash $updates[$names[0]]
+ foreach($name in $names[1..2]){$updates[$name]=ConvertTo-GreenloopReaderHash $updates[$name] $preparedHash $skuHash}
  foreach($text in $updates.Values){$tokens=$null;$errors=$null;[void][Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'Reader script verification failed.'}}
  $newHash=Get-TextHash $updates[$names[0]]
  foreach($name in $names[1..2]){if(-not $updates[$name].Contains($newHash)){throw 'Auto-start does not match the prepared reader.'}}
@@ -121,7 +153,7 @@ try{
  & $powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $launcherScript
  if($LASTEXITCODE -ne 0){throw 'Files installed; reader startup is pending. Rerun setup and send the log if this repeats.'}
  $health=Get-GreenloopLocalHealth $selectedPort 10000
- if(-not $health -or -not $health.ok -or $health.service -cne 'Greenloop Read-Only Device Reader' -or $health.mode -cne 'read-only' -or $health.dualImeiVersion -cne '20261023-dual-imei-1' -or -not $health.androidToolsReady -or $health.readerBatteryHealthVersion -cne '20261112-bh-capacity-1'){throw 'Reader running version could not be verified. Setup is incomplete.'}
+ if(-not $health -or -not $health.ok -or $health.service -cne 'Greenloop Read-Only Device Reader' -or $health.mode -cne 'read-only' -or $health.dualImeiVersion -cne '20261023-dual-imei-1' -or -not $health.androidToolsReady -or $health.readerBatteryHealthVersion -cne '20261112-bh-capacity-1' -or $health.readerIpadSkuVersion -cne '20261204-ipad-color-save-1'){throw 'Reader running version could not be verified. Setup is incomplete.'}
  $hint=Get-AppleDriverHint
  @{version=$version;readerVerified=$true;phoneVerified=$false;readerPort=$selectedPort;installedAt=[datetime]::UtcNow.ToString('o');backup=$backupRoot;appleDriverHint=$hint} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $readerRoot 'cable-setup.json') -Encoding UTF8
  Write-Output 'READER RUNNING AND AUTO-START CONFIGURED. Phone USB communication still needs a connected phone test.'

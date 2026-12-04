@@ -40,7 +40,8 @@
   async function initialiseBatchEntry() {
     const batchSelect = document.querySelector("#stock-batch");
     const originalPanel = document.querySelector("#imei-detail-panel");
-    const originalActions = document.querySelector("#imei-actions");
+    const deviceKind = document.querySelector("#device-platform");
+    const ipadMode = () => deviceKind?.value === "ipad_wifi";
     const modelMaster = document.querySelector("#model");
     const storageMaster = document.querySelector("#storage-gb");
     const colorMaster = document.querySelector("#color");
@@ -111,7 +112,7 @@
     let autoSaveRunning = false;
     const autoSaveQueue = [];
     const queuedRows = new Set();
-    const canEnter = () => !pageLoading && window.GREENLOOP_PAGE_ACCESS?.canEdit === true && (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("entry", "imei_entry"));
+    const canEnter = () => !ipadMode() && !pageLoading && window.GREENLOOP_PAGE_ACCESS?.canEdit === true && (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("entry", "imei_entry"));
     function cancelAutoSaves() {
       autoSaveEpoch += 1;
       autoSaveQueue.length = 0; queuedRows.clear();
@@ -364,7 +365,7 @@
       });
       syncBulkAutoSave();
       syncEntryPage();
-      panel.querySelector(".batch-row-imei")?.focus();
+      if (!ipadMode()) panel.querySelector(".batch-row-imei")?.focus();
     }
 
     async function saveRow(row, automatic = false, epoch = autoSaveEpoch) {
@@ -459,7 +460,7 @@
         if (error) throw error;
         currentBatch = (data || []).find(batch => String(batch.batch_id) === selectedId);
         savedOnPage.clear(); slots = currentBatch ? makeSlots(currentBatch) : [];
-        renderRows(); originalActions.hidden = !currentBatch; refreshed = true;
+        renderRows(); refreshed = true;
         return true;
       } catch (error) {
         if (version === loadVersion) {
@@ -482,6 +483,7 @@
       }
     }, true);
     batchSelect.addEventListener("change", () => { cancelAutoSaves(); window.setTimeout(loadSelectedBatch, 80); });
+    deviceKind?.addEventListener("change", () => { cancelAutoSaves(); syncEntryPage(); });
     new MutationObserver(() => {
       if (batchSelect.value && !currentBatch) window.setTimeout(loadSelectedBatch, 80);
     }).observe(batchSelect, { childList: true });
@@ -542,7 +544,7 @@
       });
     });
     function applyCableDevice(device) {
-      if (!currentBatch || !panel || panel.hidden || pageLoading || pasteLoading) return;
+      if (ipadMode() || !currentBatch || !panel || panel.hidden || pageLoading || pasteLoading) return;
       if (String(currentBatch.batch_id) !== batchSelect.value) return;
       if (!device) return;
       const rows = [...panel.querySelectorAll("tbody tr")];

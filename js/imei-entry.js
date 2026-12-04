@@ -87,6 +87,7 @@
   function syncDeviceKind() {
     const ipad = ipadMode();
     previousIpadMode = ipad;
+    form.dataset.deviceKind = platform.value;
     const android = platform.value === "android";
     brand.readOnly = !android;
     if (!android) { brand.value = "Apple"; batteryUnavailable.checked = false; }
@@ -459,7 +460,9 @@
     if (!storage.dataset.cableEdited && device.storageGb) ensureSelectValue(storage,device.storageGb);
     if (!ipadColor.value && device.color) ipadColor.value = device.color;
     if (!battery.dataset.cableEdited && device.batteryHealth!=="" && device.batteryHealth!=null) battery.value = device.batteryHealth;
-    if (readerStatus) readerStatus.textContent = "iPad serial read. Review the details before saving.";
+    if (readerStatus) readerStatus.textContent = ipadColor.value
+      ? "iPad serial read. Review the details before saving."
+      : "iPad serial read. Select the color before saving.";
   }
 
   async function saveIpad(batch) {
@@ -546,8 +549,11 @@
     setMessage();
     const batch = batches.find((item) => item.batch_id === batchSelect.value);
     if (!batch) { setMessage("Select a supplier-code stock batch first."); return; }
+    if (ipadMode()) {
+      if (!automatic && [serialNumber,ipadName,storage,ipadColor,battery].every(field=>field.reportValidity())) await saveIpad(batch);
+      return;
+    }
     if (!form.checkValidity()) { form.reportValidity(); return; }
-    if (ipadMode()) { if (!automatic) await saveIpad(batch); return; }
     const scannedImei = imei.value.trim();
     if (!/^\d{15}$/.test(scannedImei)) { setMessage("IMEI must contain exactly 15 digits."); return; }
     if (savingImeis.has(scannedImei)) return;

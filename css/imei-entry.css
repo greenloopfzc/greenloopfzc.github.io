@@ -69,3 +69,5 @@
 #batch-entry-panel .batch-entry-pages { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 12px; }
 #batch-entry-panel .batch-entry-pages small { color:var(--muted,#49647a); }
 #batch-entry-panel .batch-entry-pages button { flex:0 0 auto; }
+
+#imei-entry-form[data-device-kind="ipad_wifi"] :is(.single-entry-heading, #batch-entry-panel) { display: none; }
