@@ -129,3 +129,28 @@
   }
   .technician-work-report .twr-matrix :is(th,td) { padding-inline: .3rem; }
 }
+.twr-views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 16rem));
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.twr-views .twr-view {
+  min-height: 3.6rem;
+  justify-content: flex-start;
+  padding-inline: 1rem;
+  font-weight: 700;
+}
+.twr-views .twr-view[aria-pressed="true"] {
+  background: var(--nm-green-bg, #e5f3ec);
+  color: var(--nm-green, #09674c);
+  border-color: currentColor;
+}
+.technician-work-report .twr-grade-table {
+  min-width: 28rem;
+  table-layout: auto;
+}
+.technician-work-report .twr-grade-table tfoot :is(th,td) {
+  background: var(--nm-green-bg, #e5f3ec);
+  font-weight: 700;
+}

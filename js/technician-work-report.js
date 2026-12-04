@@ -20,7 +20,7 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[ch]);
   let host, root, range, report, offset = 0, epoch = 0, busy = false, exporting = false;
-  let includeZero = false, sort = defaultSort;
+  let includeZero = false, sort = defaultSort, view = 'detail';
   const $ = selector => root.querySelector(selector);
   const columnsFor = data => [...baseColumns, ...data.columns];
   const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -86,6 +86,9 @@
   }
 
   function render(data) {
+    const tableFooter = $('#twr-table').tFoot;
+    if (tableFooter) tableFooter.remove();
+    $('#twr-table').classList.remove('twr-grade-table');
     const columns = columnsFor(data);
     const parts = data.columns.filter(col => col.kind === 'part').length;
     const services = data.columns.length - parts;
@@ -136,6 +139,40 @@
     });
   }
 
+  async function readGrades(start) {
+    const [from, to] = range;
+    const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v1',{
+      p_from:from, p_to:to, p_offset:start
+    });
+    if (error) throw error;
+    if (!data || data.from!==from || data.to!==to || data.offset!==start
+        || !count(data.total) || !count(data.grade_b) || !count(data.grade_d) || !Array.isArray(data.rows)
+        || data.rows.length!==Math.min(pageSize,Math.max(0,data.total-start))
+        || new Set(data.rows.map(r=>r.employee_key)).size!==data.rows.length
+        || data.rows.some(r=>typeof r.employee_key!=='string' || typeof r.name!=='string'
+          || !count(r.grade_b) || !count(r.grade_d) || !count(r.total) || r.grade_b+r.grade_d!==r.total)) {
+      throw Error('The technician grade report could not be verified.');
+    }
+    return data;
+  }
+
+  function renderGrades(data) {
+    const table = $('#twr-table');
+    table.classList.remove('twr-has-items');
+    table.classList.add('twr-grade-table');
+    table.querySelectorAll('colgroup').forEach(group=>group.remove());
+    table.tHead.innerHTML = '<tr>'+['S.No','Technician','Grade B','Grade D','Total']
+      .map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr>';
+    $('#twr-rows').innerHTML = data.rows.length
+      ? data.rows.map((row,index)=>'<tr><td>'+(offset+index+1)+'</td><th scope="row">'+esc(row.name)
+        +'</th><td>'+number.format(row.grade_b)+'</td><td>'+number.format(row.grade_d)
+        +'</td><td><strong>'+number.format(row.total)+'</strong></td></tr>').join('')
+      : '<tr><td colspan="5">No completed Grade B or D jobs in this date range.</td></tr>';
+    table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Date range total</th><td>'
+      +number.format(data.grade_b)+'</td><td>'+number.format(data.grade_d)+'</td><td>'
+      +number.format(data.grade_b+data.grade_d)+'</td></tr>';
+  }
+
   async function read(start, full = false, expected = null) {
     const [from, to] = range;
     const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_work_report_v4', {
@@ -184,21 +221,23 @@
     busy = true;
     controls();
     $('#twr-results').hidden = true;
-    showStatus('Loading technician work…');
+    const isGradeView = view === 'grades';
+    showStatus(isGradeView ? 'Loading grades…' : 'Loading technician work…');
     try {
-      const data = await read(offset);
+      const data = await (isGradeView ? readGrades(offset) : read(offset));
       if (token !== epoch || !root?.isConnected || !allowed()) return;
       if (offset >= data.total && offset > 0) {
         offset = data.total ? Math.floor((data.total - 1) / pageSize) * pageSize : 0;
         return refresh();
       }
-      if (sort.key && !data.columns.some(col => col.kind === sort.kind && col.key === sort.key)) {
+      if (!isGradeView && sort.key && !data.columns.some(col => col.kind === sort.kind && col.key === sort.key)) {
         sort = defaultSort;
         offset = 0;
         return refresh();
       }
       report = data;
-      render(data);
+      if (isGradeView) renderGrades(data);
+      else render(data);
       $('#twr-results').hidden = false;
       $('#twr-table-wrap').scrollLeft = scroll;
       showStatus('');
@@ -216,7 +255,7 @@
   }
 
   async function output(kind) {
-    if (busy || exporting || !report?.total || !allowed() || !can(downloadCap)) return;
+    if (view !== 'detail' || busy || exporting || !report?.total || !allowed() || !can(downloadCap)) return;
     const token = epoch, snapshot = report.snapshot;
     const permitted = () => token === epoch && !!root?.isConnected && allowed() && can(downloadCap);
     exporting = true;
@@ -262,6 +301,7 @@
     busy = exporting = includeZero = false;
     offset = 0;
     sort = defaultSort;
+    view = 'detail';
   }
 
   function mount(target) {
@@ -270,14 +310,18 @@
     host = target;
     root = document.createElement('section');
     root.className = 'technician-work-report';
-    root.innerHTML = '<form id="twr-dates" class="report-filters twr-dates" aria-label="Work dates" data-capability="report_technician_work_search" data-capability-page="reports">'
+    root.innerHTML = '<div class="twr-views" role="group" aria-label="Technician Work Report views" data-capability="report_technician_work" data-capability-page="reports">'
+      + '<button type="button" class="secondary-button twr-view" data-twr-view="detail" aria-pressed="true">Detailed Report</button>'
+      + '<button type="button" class="secondary-button twr-view" data-twr-view="grades" aria-pressed="false">Grade B &amp; D Data</button></div>'
+      + '<form id="twr-dates" class="report-filters twr-dates" aria-label="Work dates" data-capability="report_technician_work_search" data-capability-page="reports">'
       + '<label>From <input type="date" id="twr-from" required></label>'
       + '<label>To <input type="date" id="twr-to" required></label>'
       + '<button class="primary-button" type="submit">View report</button>'
       + '<div class="twr-presets"><button class="secondary-button" type="button" data-twr-cut="today">Today</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="week">Last 7 days</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="month">This month</button></div></form>'
-      + '<div class="twr-options"><label><input type="checkbox" id="twr-include-zero" data-capability="report_technician_work" data-capability-page="reports"> Show technicians with no work</label>'
+      + '<p id="twr-grade-basis" hidden>Completed jobs by current saved GL Grade and UAE completion date.</p>'
+      + '<div class="twr-options" id="twr-detailed-options"><label><input type="checkbox" id="twr-include-zero" data-capability="report_technician_work" data-capability-page="reports"> Show technicians with no work</label>'
       + '<div class="twr-exports">' + ['view','pdf','excel'].map((kind,i) =>
         '<button type="button" class="secondary-button" data-twr-export="' + kind + '" data-capability="' + downloadCap
         + '" data-capability-page="reports" hidden>' + ['PDF View','Download PDF','Download Excel'][i] + '</button>').join('') + '</div></div>'
@@ -288,6 +332,18 @@
       + '<span id="twr-range" role="status"></span><button id="twr-next" class="secondary-button" type="button">Next</button></div></div>';
     target.replaceChildren(root);
     setRange(dateRange('today'));
+    root.querySelectorAll('[data-twr-view]').forEach(button => button.addEventListener('click', () => {
+      const nextView = button.dataset.twrView;
+      if (nextView === view || !allowed()) return;
+      view = nextView;
+      offset = 0;
+      root.querySelectorAll('[data-twr-view]').forEach(card=>{
+        card.setAttribute('aria-pressed',String(card.dataset.twrView===view));
+      });
+      $('#twr-detailed-options').hidden = view !== 'detail';
+      $('#twr-grade-basis').hidden = view !== 'grades';
+      refresh();
+    }));
     $('#twr-from').max = $('#twr-to').max = range[1];
     $('#twr-dates').addEventListener('submit', event => {
       event.preventDefault();
@@ -314,7 +370,7 @@
     });
     $('#twr-table').tHead.addEventListener('click', event => {
       const button = event.target.closest('[data-twr-sort]');
-      if (!button || !report || busy || exporting || !can(sortCap)) return;
+      if (view !== 'detail' || !button || !report || busy || exporting || !can(sortCap)) return;
       const index = Number(button.dataset.twrSort);
       const {kind, key} = columnsFor(report)[index];
       const desc = sort.kind === kind && sort.key === key ? !sort.desc : kind !== 'name';
