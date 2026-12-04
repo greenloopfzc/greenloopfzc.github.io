@@ -14,7 +14,7 @@
     balance:{label:'Balance Stock',metrics:[['original_received','Total Received'],['exported','Exported'],['net_returned','Net Returned'],['outside_chaman','At Chaman'],['in_company','Balance in Company']],
       supporting:['supplier_returned','replacement_received','calculated_balance']}
   };
-  const phoneHeaders=['S.No','IMEI','Model','GB','Color','Grade','Status','Supplier','Stock / Batch','Invoice'];
+  const phoneHeaders=['S.No','IMEI / Serial number','Model','GB','Color','Grade','Status','Supplier','Stock / Batch','Invoice'];
   const fields=['Supplier','Stock / Batch','Invoice','Date received'];
   const filterIds=['supplier','batch','invoice'];
   const toggle=document.querySelector('[data-accounts-view="overview"]');
@@ -28,7 +28,7 @@
     '<div class="aid-toolbar aso-toolbar"><div class="aso-view-actions">'+
     '<button type="button" class="primary-button" id="aso-view" aria-controls="aso-details" aria-expanded="false" data-capability="supplier_stock" data-capability-page="accounts">View Table</button>'+
     '<button type="button" class="primary-button" id="aso-phones" aria-controls="aso-details" aria-expanded="false" data-capability="imei_data" data-capability-page="accounts">View IMEI Data</button></div>'+
-    '<form id="aso-search" class="aso-search" role="search" hidden><label for="aso-imei">Search IMEI</label><input type="search" id="aso-imei" placeholder="IMEI 1 or IMEI 2" inputmode="numeric" autocomplete="off" data-capability="search" data-capability-page="accounts">'+
+    '<form id="aso-search" class="aso-search" role="search" hidden><label for="aso-imei">Search IMEI or serial number</label><input type="search" id="aso-imei" placeholder="IMEI 1, IMEI 2 or serial number" autocomplete="off" data-capability="search" data-capability-page="accounts">'+
     '<button type="submit" class="secondary-button" data-capability="search" data-capability-page="accounts">Search</button><button type="button" id="aso-clear-imei" class="secondary-button" data-capability="search" data-capability-page="accounts" hidden>Clear</button></form>'+
     '<div class="aid-export-actions" id="aso-exports"></div></div>'+
     '<p id="aso-status" role="status" hidden></p><h3 class="greenloop-stock-heading" id="aso-summary-title">In Stock</h3><div class="aso-summary" id="aso-summary"></div><p id="aso-balance-note" class="aso-note" role="status" hidden></p>'+
@@ -136,7 +136,7 @@
     return 'Receipt calculation '+number(row.calculated_balance)+' · Count in company '+number(row.in_company)+'.';
   }
   function phoneCells(r,index){
-    return [index+1,textCell(r.imei),textCell(r.model),r.storage_gb==null?'Not recorded':r.storage_gb+' GB',
+    return [index+1,textCell(r.imei||r.serial_number),textCell(r.model),r.storage_gb==null?'Not recorded':r.storage_gb+' GB',
       textCell(r.color),textCell(r.grade),r.status,supplierLabel(r,true),batchLabel(r),textCell(r.invoice_number)];
   }
   const movementKeys=['exported','supplier_returned','replacement_received','outside_chaman'];
@@ -151,27 +151,28 @@
       !/^[a-f0-9]{32}$/.test(data.snapshot)||!Array.isArray(data.rows)||data.rows.length!==Math.max(0,Math.min(size,data.total-start))||
       new Set(data.rows.map(row=>row.row_key)).size!==data.rows.length||
       data.rows.some(row=>!row.row_key||!row.status||
-        (!/^\d{15}$/.test(row.imei)&&!(isOut&&row.imei===null&&row.status==='Returned to Supplier')))){
+        (!/^\d{15}$/.test(row.imei)&&!(row.imei===null && (/^[A-Z0-9]{5,32}$/i.test(row.serial_number||'') || isOut&&row.status==='Returned to Supplier'))))){
       throw Error('The IMEI list could not be verified. Refresh and try again.');
     }
     return data;
   }
   function phoneNote(data){
     const {total,missing_imei:missingImei,out_summary:out}=data;
-    if(query)return 'IMEI search '+query+' · '+number(total)+' matching IMEI '+(total===1?'record':'records');
+    if(query)return 'IMEI / serial search '+query+' · '+number(total)+' matching '+(total===1?'record':'records');
     const count=out?grossOut(out):report.summary[{in:'total_received',balance:'in_company'}[mode]];
     const historyNote=out
       ? 'The list shows actual stock movements. Total Out on the cards deducts received replacements.'
       : mode==='in'&&report.summary.replacement_received>0?'The IMEI list includes original and replacement receipts.':'';
+    const serials=data.serial_only?number(data.serial_only)+' devices listed by serial number.':'';
     const included=missingImei?number(missingImei)+(missingImei===1?' return has':' returns have')+' no recorded IMEI and '+(missingImei===1?'is':'are')+' included.':'';
     let gap='';
     if(Number.isSafeInteger(count)&&count!==total){
       const missing=count-total;
       gap=missing<0
         ? 'The listed count differs from the stock total by '+number(-missing)+'.'
-        : number(missing)+(missing===1?' phone in the stock total has':' phones in the stock total have')+' no matching IMEI record.';
+        : number(missing)+(missing===1?' phone in the stock total has':' phones in the stock total have')+' no matching device record.';
     }
-    return [historyNote,included,gap].filter(Boolean).join(' ');
+    return [historyNote,serials,included,gap].filter(Boolean).join(' ');
   }
   function outExportSummary(data){
     const out=data.out_summary;
@@ -182,7 +183,8 @@
       'Exported '+number(out.exported)+' | At Chaman '+number(out.outside_chaman)+
         ' | Returned without replacement '+number(out.unreplaced_returned),
       'Net Returned '+number(netReturned)+' | Total Out (net) '+number(netTotal),
-      number(data.total)+' movement rows | '+number(data.total-data.missing_imei)+' with recorded IMEI | '+
+      number(data.total)+' movement rows | '+number(data.total-data.missing_imei-(data.serial_only||0))+' with recorded IMEI | '+
+      (data.serial_only?number(data.serial_only)+' by serial number | ':'')+
         number(data.missing_imei)+' IMEI not recorded'
     ];
     if(out.unreplaced_returned!==netReturned){
@@ -304,7 +306,7 @@
         }
         for(const row of data.rows){seen.add(row.row_key);rows.push(row);}
       }
-      if(rows.filter(row=>row.imei===null).length!==initial.missing_imei)throw Error('The missing IMEI count could not be verified. Refresh and try again.');
+      if(rows.filter(row=>row.imei===null&&!row.serial_number).length!==initial.missing_imei)throw Error('The missing IMEI count could not be verified. Refresh and try again.');
       const summaryRows=outExportSummary(initial),note=summaryRows.length?'':phoneNote(initial);
       await downloads.output(kind,{
         title:'Stock Overview - '+modes[mode].label+' - IMEI List',
@@ -319,7 +321,7 @@
   function applySearch(value){
     if(!current()||!can('imei_data')||!can('search'))return;
     const term=value.trim();
-    if(term&&!/^\d{3,15}$/.test(term)){status('Enter 3 to 15 IMEI digits.',true);return;}
+    if(term&&!/^[A-Z0-9]{3,32}$/i.test(term)){status('Enter IMEI digits or a serial number.',true);return;}
     if((term||null)===query&&details==='imei'&&(read||phoneReport))return;
     query=term||null;details='imei';phoneReport=null;offset=0;void load();
   }

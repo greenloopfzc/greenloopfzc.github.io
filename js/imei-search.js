@@ -444,7 +444,8 @@ function buildStageSections(sortedRows) {
     const values=[
       ["Model",[device.brand,device.model].map(scalar).filter(Boolean).join(" · ")],["Color",device.color],
       ["GB",storage],["Supplier",supplierName || supplierCode],
-      ["IMEI 1",device.imei_1],["IMEI 2",device.imei_2],
+      ...(device.imei_1 || device.imei_2 ? [["IMEI 1",device.imei_1],["IMEI 2",device.imei_2]]
+        : [["Device number",device.device_number]]),
       ["Serial number",device.serial_number],["Supplier code",supplierCode],
       ["Stock/Batch No",field(receipt,"Receipt","Batch")],["Invoice No",field(receipt,"Invoice")],["Stock received",receipt.occurred_at ? journeyMoment(receipt.occurred_at) : ""]
     ];
@@ -457,7 +458,7 @@ function buildStageSections(sortedRows) {
     if(scalar(device.region))values.push(["Phone region",device.region]);
     const specifications=[["Model",device.model],["GB",storage],["Grade",device.final_grade],["Final BH",finalBh]];
     const specs=specifications.map(([name,value])=>`<div><dt>${escapeHtml(name)}</dt><dd>${safe(value)}</dd></div>`).join("");
-    const cells=values.map(([name,value],index)=>`<th scope="row">${escapeHtml(name)}</th><td${index===values.length-1 && values.length%2 ? ' colspan="3"' : ""}>${safe(value)}</td>`);
+    const cells=values.map(([name,value],index)=>`<th scope="row">${escapeHtml(name)}</th><td${index===values.length-1 && values.length%2 ? ' colspan="3"' : ""}${name==='Serial number'&&value?' data-gl-copy-identifier':''}>${safe(value)}</td>`);
     const esimEvidence=window.GREENLOOP_ESIM_ONLY_EVIDENCE?.(device);
     const likelyEsim=esimEvidence==="sales_region";
     const esimBadge=esimEvidence ? `<span class="journey-badge history-esim-badge"${likelyEsim ? ' title="Based on saved sales region"' : ""}>${likelyEsim ? "Likely eSIM-only" : "eSIM-only"}</span>` : "";

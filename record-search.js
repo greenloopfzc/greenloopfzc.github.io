@@ -46,7 +46,7 @@
     return {items,has_more:false,exact_match:false,next_offset:items.length};
   }
   function openRecord(item) {
-    const target=item.kind==="receipt" ? `receipt=${encodeURIComponent(item.id)}` : `q=${encodeURIComponent(item.identifier || item.device_number || item.imei_1)}`;
+    const target=item.kind==="receipt" ? `receipt=${encodeURIComponent(item.id)}` : `q=${encodeURIComponent(item.imei_1 || item.serial_number || item.identifier || item.device_number)}`;
     window.location.assign(`imei-search.html?${target}`);
   }
   function textElement(tag,className,value) {
@@ -54,11 +54,12 @@
   }
   function describe(item) {
     const receipt=item.kind==="receipt";
+    const serial=item.kind==='device'&&!item.imei_1?clean(item.serial_number):'';
     return {
-      title:item.title || (receipt ? item.invoice_number || item.batch_number || item.identifier : item.imei_1 || item.device_number || item.identifier),
+      title:serial || item.title || (receipt ? item.invoice_number || item.batch_number || item.identifier : item.imei_1 || item.device_number || item.identifier),
       meta:[receipt ? "Stock Received" : item.kind==="return" ? "Stock Return" : "Device",receipt ? item.batch_number : item.device_number,
         [item.brand,item.model,item.storage_gb ? `${item.storage_gb} GB` : "",item.color].filter(Boolean).join(" · ")].filter(Boolean).join(" · "),
-      detail:[!receipt ? item.invoice_number : "",!receipt && item.serial_number ? `SN ${item.serial_number}` : "",item.job_number,item.supplier_code,window.GREENLOOP_CAN_VIEW_PARTNER_NAMES ? item.supplier_name : ""].filter(Boolean).join(" · ")
+      detail:[!receipt ? item.invoice_number : "",!receipt && !serial && item.serial_number ? `SN ${item.serial_number}` : "",item.job_number,item.supplier_code,window.GREENLOOP_CAN_VIEW_PARTNER_NAMES ? item.supplier_name : ""].filter(Boolean).join(" · ")
     };
   }
   function attach(input,options={}) {
