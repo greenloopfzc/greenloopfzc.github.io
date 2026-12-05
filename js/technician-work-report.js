@@ -8,9 +8,16 @@
   const dateAccess = () => can('report_technician_work_search');
   const defaultSort = { kind: 'jobs', key: null, desc: true };
   const defaultGradeSort = {kind:'total',desc:true};
+  const workGrades = ['A','B','D'];
+  const gradeKey = grade => 'grade_' + grade.toLowerCase();
+  const gradeQuantity = (row, grade) => row[gradeKey(grade)];
+  const gradeTotal = row => workGrades.reduce((total,grade)=>total+gradeQuantity(row,grade),0);
+  const gradeLabel = grade => grade==='all' ? 'Grades A, B & D' : 'Grade '+grade;
   const gradeColumns = [
-    ['name','Technician / Department'],['grade_b','Grade B'],['grade_d','Grade D'],
-    ['total','Total'],['avg_b','Avg B / Day'],['avg_d','Avg D / Day']
+    ['name','Technician / Department'],
+    ...workGrades.map(grade=>[gradeKey(grade),gradeLabel(grade)]),
+    ['total','Total'],
+    ...workGrades.map(grade=>['avg_'+grade.toLowerCase(),'Avg '+grade+' / Day'])
   ];
   const average = new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
   const displayCompletion = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'});
@@ -32,6 +39,7 @@
   const $ = selector => root.querySelector(selector);
   const columnsFor = data => [...baseColumns, ...data.columns];
   const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validGradeCounts = row => workGrades.every(grade=>count(gradeQuantity(row,grade)));
   const columnId = (kind, key) => JSON.stringify([kind, key]);
 
   function todayUae() {
@@ -153,7 +161,7 @@
   async function readGrades(start, full = false, expected = null, detail = null) {
     const [from, to] = range;
     const {kind,desc} = detail ? defaultGradeSort : gradeSort;
-    const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v2',{
+    const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v3',{
       p_from:from,p_to:to,p_offset:start,p_sort:kind,p_desc:desc,p_export:full,p_expected:expected,
       p_grade:detail?.grade ?? null,p_employee_key:detail?.key ?? null
     });
@@ -163,20 +171,20 @@
         || data.sort!==kind || data.desc!==desc || data.export!==full
         || data.grade!==(detail?.grade ?? null) || data.employee_key!==(detail?.key ?? null)
         || !/^[a-f0-9]{32}$/.test(data.snapshot) || (expected && data.snapshot!==expected)
-        || !count(data.total) || !count(data.grade_b) || !count(data.grade_d) || !count(data.unique_phones)
-        || data.unique_phones>data.grade_b+data.grade_d || !Array.isArray(data.rows)
+        || !count(data.total) || !validGradeCounts(data) || !count(data.unique_phones)
+        || data.unique_phones>gradeTotal(data) || !Array.isArray(data.rows)
         || data.rows.length!==(full ? data.total : Math.min(pageSize,Math.max(0,data.total-start)))) {
       throw Error('The technician grade report could not be verified.');
     }
     if (detail) {
-      if (data.total!==detail.total || data.rows.some(row=>!['B','D'].includes(row.grade)
+      if (data.total!==detail.total || data.rows.some(row=>!workGrades.includes(row.grade)
           || (detail.grade!=='all' && row.grade!==detail.grade) || typeof row.name!=='string'
           || !Number.isFinite(Date.parse(row.completed_at)))) {
         throw Error('The selected grade details could not be verified.');
       }
     } else if (new Set(data.rows.map(r=>r.employee_key)).size!==data.rows.length
         || data.rows.some(r=>typeof r.employee_key!=='string' || typeof r.name!=='string'
-          || !count(r.grade_b) || !count(r.grade_d) || !count(r.total) || r.grade_b+r.grade_d!==r.total)) {
+          || !validGradeCounts(r) || !count(r.total) || gradeTotal(r)!==r.total)) {
       throw Error('The technician grade quantities could not be verified.');
     }
     return data;
@@ -186,10 +194,11 @@
     const button = (value, grade, text) => value === 0 ? text :
       '<button type="button" class="twr-credit" data-twr-credit="' + grade + '" data-twr-credit-index="' + index
         + '" data-capability="report_technician_work" data-capability-page="reports" aria-label="'
-        + esc('View ' + row.name + ' · ' + (grade === 'all' ? 'Grade B and D' : 'Grade ' + grade) + ' · ' + text) + '">' + text + '</button>';
-    return [button(row.grade_b,'B',number.format(row.grade_b)),button(row.grade_d,'D',number.format(row.grade_d)),
-      button(row.total,'all',number.format(row.total)),button(row.grade_b,'B',average.format(row.grade_b/days)),
-      button(row.grade_d,'D',average.format(row.grade_d/days))].map(value=>'<td>'+value+'</td>').join('');
+        + esc('View ' + row.name + ' · ' + gradeLabel(grade) + ' · ' + text) + '">' + text + '</button>';
+    const counts = workGrades.map(grade=>button(gradeQuantity(row,grade),grade,number.format(gradeQuantity(row,grade))));
+    const averages = workGrades.map(grade=>button(gradeQuantity(row,grade),grade,average.format(gradeQuantity(row,grade)/days)));
+    return [...counts,button(row.total,'all',number.format(row.total)),...averages]
+      .map(value=>'<td>'+value+'</td>').join('');
   }
 
   function renderGrades(data) {
@@ -208,8 +217,8 @@
     $('#twr-rows').innerHTML = data.rows.length
       ? data.rows.map((row,index)=>'<tr><td>'+(offset+index+1)+'</td><th scope="row">'+esc(row.name)
         +'</th>'+gradeCells(row,index,data.days)+'</tr>').join('')
-      : '<tr><td colspan="7">No completed Grade B or D jobs in this date range.</td></tr>';
-    const totals = {...data,total:data.grade_b+data.grade_d,name:'Total completed work'};
+      : '<tr><td colspan="9">No completed Grade A, B or D jobs in this date range.</td></tr>';
+    const totals = {...data,total:gradeTotal(data),name:'Total completed work'};
     table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Total completed work</th>' + gradeCells(totals,-1,data.days) + '</tr>';
     $('#twr-unique-phones').textContent = number.format(data.unique_phones) + ' unique ' + (data.unique_phones===1?'phone':'phones');
     $('#twr-average-days').textContent = ' · Daily average uses ' + number.format(data.days) + ' UAE calendar ' + (data.days===1?'day.':'days.');
@@ -252,11 +261,11 @@
   function openGradeDetails(button) {
     if (view!=='grades' || !report || busy || exporting || !allowed()) return;
     const index = Number(button.dataset.twrCreditIndex), grade = button.dataset.twrCredit;
-    const row = index===-1 ? {...report,total:report.grade_b+report.grade_d,name:'All technicians / departments'} : report.rows[index];
+    const row = index===-1 ? {...report,total:gradeTotal(report),name:'All technicians / departments'} : report.rows[index];
     if (!row) return;
-    const total = grade==='all' ? row.total : grade==='B' ? row.grade_b : row.grade_d;
+    const total = grade==='all' ? row.total : gradeQuantity(row,grade);
     gradeDetail = {grade,total,key:row.employee_key??null,snapshot:report.snapshot,offset:0};
-    $('#twr-grade-detail-title').textContent = row.name + ' · ' + (grade==='all'?'Grades B & D':'Grade '+grade);
+    $('#twr-grade-detail-title').textContent = row.name + ' · ' + gradeLabel(grade);
     $('#twr-grade-detail-dates').textContent = reportDates(report);
     $('#twr-grade-dialog').showModal();
     void showGradeDetails();
@@ -349,14 +358,17 @@
 
   function gradeExport(data) {
     const dayAverage = n => Math.round(n * 100 / data.days) / 100;
-    const nums = row => [row.grade_b,row.grade_d,row.total,dayAverage(row.grade_b),dayAverage(row.grade_d)];
-    const totals = nums({...data,total:data.grade_b+data.grade_d});
+    const nums = row => {
+      const counts = workGrades.map(grade=>gradeQuantity(row,grade));
+      return [...counts,row.total,...counts.map(dayAverage)];
+    };
+    const totals = nums({...data,total:gradeTotal(data)});
     return {
-      title:'Technician Work Report - Grade B & D',subtitle:reportDates(data),
+      title:'Technician Work Report - Grade A, B & D',subtitle:reportDates(data),
       summaryRows:[number.format(data.unique_phones)+' unique phones · Averages over '+data.days+' UAE calendar days'],
       headers:['S.No',...gradeColumns.map(([,label])=>label)],
       rows:data.rows.map((row,index)=>[index+1,row.name,...nums(row)]),
-      footerRow:['','Total completed work',...totals],numericColumns:[0,2,3,4,5,6],wrapWords:true
+      footerRow:['','Total completed work',...totals],numericColumns:[0,2,3,4,5,6,7,8],wrapWords:true
     };
   }
 
@@ -425,7 +437,7 @@
     root.className = 'technician-work-report';
     root.innerHTML = '<div class="twr-views" role="group" aria-label="Technician Work Report views" data-capability="report_technician_work" data-capability-page="reports">'
       + '<button type="button" class="secondary-button twr-view" data-twr-view="detail" aria-pressed="true">Detailed Report</button>'
-      + '<button type="button" class="secondary-button twr-view" data-twr-view="grades" aria-pressed="false">Grade B &amp; D Data</button></div>'
+      + '<button type="button" class="secondary-button twr-view" data-twr-view="grades" aria-pressed="false">Grade A, B &amp; D Data</button></div>'
       + '<form id="twr-dates" class="report-filters twr-dates" aria-label="Work dates" data-capability="report_technician_work_search" data-capability-page="reports">'
       + '<label>From <input type="date" id="twr-from" required></label>'
       + '<label>To <input type="date" id="twr-to" required></label>'

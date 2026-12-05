@@ -148,7 +148,7 @@
   border-color: currentColor;
 }
 .technician-work-report .twr-grade-table {
-  min-width: 39rem;
+  min-width: 50rem;
   table-layout: auto;
 }
 .technician-work-report .twr-grade-table thead .twr-sort {
