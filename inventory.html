@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-    <link rel="stylesheet" href="css/inventory.css?v=20261205-inventory-table-1">
+    <link rel="stylesheet" href="css/inventory.css?v=20261205-inventory-receipts-1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261119-parts-queue-membership-1"></script>
@@ -36,7 +36,7 @@
   <link rel="stylesheet" href="css/record-search.css?v=20261017-find-record-popup-1">
   <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
     <script defer src="js/part-notifications.js?v=20261130-rma-sidebar-badge-1"></script>
-  <script defer src="js/inventory.js?v=20261205-inventory-table-1"></script>
+  <script defer src="js/inventory.js?v=20261205-inventory-receipts-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
@@ -63,6 +63,10 @@
             <section class="inventory-stats" aria-label="Inventory summary">
               <article><span>Total part types</span><strong id="stat-part-types">0</strong></article><article><span>Total units in stock</span><strong id="stat-units">0</strong></article><article><span>Current stock value</span><strong id="stat-value">AED 0.00</strong></article><article><span>Latest receipt</span><strong id="stat-latest">—</strong></article>
             </section>
+            <nav id="inventory-details-views" class="inventory-details-views" aria-label="Inventory details views" hidden>
+              <button id="show-inventory-receipts" class="secondary-button" type="button" aria-pressed="true" aria-controls="inventory-history-panel" data-capability="view">Receipt Details</button>
+              <button id="show-inventory-stock" class="secondary-button" type="button" aria-pressed="false" aria-controls="inventory-available-panel" data-capability="view">Available Stock</button>
+            </nav>
             <section class="form-panel inventory-receipt-panel">
               <div class="form-panel-heading"><span class="section-number">01</span><div><h2>Receive parts against invoice</h2><p>Example: 1,000 cameras with total cost AED 1,000 become AED 1.00 per camera.</p></div></div>
               <form id="inventory-receipt-form" novalidate>
@@ -106,9 +110,17 @@
               <div class="form-panel-heading"><span class="section-number">02</span><div><h2>Current stock</h2><p>These exact quantities are available to the Parts issue sheet. Issued and installed parts contribute to each device’s Ready Stock cost.</p></div><button id="refresh-inventory" class="secondary-button" type="button">Refresh</button></div>
               <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Part</th><th>Total received</th><th>In stock</th><th>Used</th><th>Damaged</th><th>Faulty</th><th>Issued / pending</th><th>Average unit cost</th><th>Stock value</th><th>Latest invoice</th><th>Origin</th><th>Last received</th></tr></thead><tbody id="inventory-stock-list"></tbody></table></div>
             </section>
-            <section class="form-panel inventory-history-panel">
-              <div class="form-panel-heading"><span class="section-number">03</span><div><h2>Invoice receipt history</h2><p>Every incoming quantity and its purchase cost stays recorded.</p></div></div>
-              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Received</th><th>Receipt no.</th><th>Invoice</th><th>Part</th><th>Origin</th><th>Quantity</th><th>Total cost</th><th>Unit cost</th></tr></thead><tbody id="inventory-receipt-list"></tbody></table></div>
+            <section id="inventory-history-panel" class="form-panel inventory-history-panel">
+              <div class="inventory-available-toolbar">
+                <h2>Part receipts</h2>
+                <button id="refresh-inventory-receipts" class="secondary-button" type="button" data-capability="view">Refresh</button>
+              </div>
+              <div class="inventory-table-wrap" tabindex="0" role="region" aria-label="Part receipts table">
+                <table class="inventory-table inventory-receipts-table" aria-label="Part receipts" data-no-serial>
+                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Invoice</th><th scope="col">Origin</th><th scope="col">Received Qty</th><th scope="col">Total Cost (AED)</th><th scope="col">Unit Cost (AED)</th><th scope="col">Notes</th><th scope="col">Received · UAE</th><th scope="col">Receipt No.</th></tr></thead>
+                  <tbody id="inventory-receipt-list"><tr><td colspan="10" class="inventory-empty">Loading receipts…</td></tr></tbody>
+                </table>
+              </div>
             </section>
           </section>
         </div>

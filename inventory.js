@@ -31,7 +31,7 @@
   function api() { return (client ||= window.GREENLOOP_GET_CLIENT()); }
   function escapeHtml(value) { return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]); }
   function money(value) { return `AED ${Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
-  function dateTime(value) { return value ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", hour12: true }).format(new Date(value)) : "—"; }
+  function dateTime(value, timeZone) { return value ? new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: "medium", timeStyle: "short", hour12: true }).format(new Date(value)) : "—"; }
   function setMessage(text = "", success = false) { message.textContent = text; message.classList.toggle("is-visible", Boolean(text)); message.classList.toggle("is-success", success); }
   function showToast(text) { window.clearTimeout(toastTimer); toast.textContent = text; toast.hidden = false; toast.classList.add("is-visible"); toastTimer = window.setTimeout(() => { toast.hidden = true; toast.classList.remove("is-visible"); }, 3600); }
   function setMenu(open) { sidebar.classList.toggle("is-open", open); backdrop.hidden = !open; document.body.classList.toggle("menu-open", open); }
@@ -98,12 +98,37 @@
     document.querySelector("#stat-latest").textContent = latest ? `${latest.part_name} - ${dateTime(latest.last_received_at)}` : "—";
   }
 
-  function renderReceipts(rows) {
-    receiptList.innerHTML = rows.length
-      ? rows.map((row) => `<tr><td>${dateTime(row.received_at)}</td><td>${escapeHtml(row.receipt_number)}</td><td>${escapeHtml(row.invoice_number)}</td><td>${escapeHtml(row.part_name)}</td><td class="history-origin">${escapeHtml(row.source_origin)}</td><td>${Number(row.quantity_received).toLocaleString()}</td><td>${money(row.total_cost)}</td><td>${money(row.unit_cost)}</td></tr>`).join("")
-      : '<tr><td colspan="8" class="inventory-empty">No receipts match these filters.</td></tr>';
+  function renderReceipts(rows, offset) {
+    if (!rows.length) {
+      showReceiptTableMessage("No receipts match these filters.");
+      return;
+    }
+    receiptList.innerHTML = rows.map((row, index) => `
+      <tr>
+        <td>${offset + index + 1}</td>
+        <td class="receipt-part">${escapeHtml(row.part_name || "—")}</td>
+        <td>${escapeHtml(row.invoice_number || "—")}</td>
+        <td class="history-origin">${escapeHtml(row.source_origin || "—")}</td>
+        <td>${receiptNumber(row.quantity_received)}</td>
+        <td>${receiptNumber(row.total_cost, 2)}</td>
+        <td>${receiptNumber(row.unit_cost, 2)}</td>
+        <td class="receipt-note">${escapeHtml(row.notes || "—")}</td>
+        <td>${dateTime(row.received_at, "Asia/Dubai")}</td>
+        <td>${escapeHtml(row.receipt_number || "—")}</td>
+      </tr>
+    `).join("");
   }
 
+  function receiptNumber(value, decimals = 0) {
+    if (value == null || value === "") return "—";
+    return Number(value).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
+
+  function showReceiptTableMessage(message) {
+    receiptList.innerHTML = `<tr><td colspan="10" class="inventory-empty">${escapeHtml(message)}</td></tr>`;
+  }
+
+  const refreshAvailableStock = document.querySelector("#refresh-available-parts");
   const availableList = document.querySelector("#inventory-available-list");
   const availableMessage = document.querySelector("#inventory-available-message");
   const availableTable = document.querySelector(".inventory-available-table-wrap");
@@ -143,8 +168,8 @@
   }
 
   async function loadAvailableStock() {
-    const refresh = document.querySelector("#refresh-available-parts");
-    refresh.disabled = true;
+    if (refreshAvailableStock.disabled) return;
+    refreshAvailableStock.disabled = true;
     availableMessage.hidden = false;
     availableMessage.textContent = "Loading available stock…";
     try {
@@ -170,15 +195,15 @@
       availablePagination.hidden = true;
       availableMessage.textContent = error.message || "Available stock could not be loaded.";
     } finally {
-      refresh.disabled = false;
+      refreshAvailableStock.disabled = false;
     }
   }
 
-  const receiptFilters = entryView || detailsView ? null : window.GREENLOOP_FILTERS.remote('inventory-receipt-filters', {
-    before:receiptList.closest('.inventory-table-wrap'),source:'inventory_receipts',dateKey:'received_at',dateLabel:'Received',
+  const receiptFilters = entryView ? null : window.GREENLOOP_FILTERS.remote('inventory-receipt-filters', {
+    before:receiptList.closest('.inventory-table-wrap'),source:'inventory_receipts',dateKey:'received_at',dateLabel:'Received',placeholder:'Search part, invoice or notes',
     fields:[['part_name','Part'],['source_origin','Origin']],
-    onResult:data=>{renderReceipts(data.rows);receiptFilters.bar.querySelector('.table-filter-status').textContent=`${data.total} receipts · ${data.totals.quantity} parts · AED ${Number(data.totals.total_cost).toFixed(2)}`;},
-    onError:()=>renderReceipts([])
+    onResult:data=>{renderReceipts(data.rows,receiptFilters.offset);receiptFilters.bar.querySelector('.table-filter-status').textContent=`${data.total} receipts · ${data.totals.quantity} parts · AED ${Number(data.totals.total_cost).toFixed(2)}`;},
+    onError:error=>showReceiptTableMessage(error.message || "Part receipts could not be loaded.")
   });
   async function getStock() {
     const { data, error } = await api().rpc("get_part_inventory_breakdown");
@@ -230,6 +255,30 @@
     }
   }
 
+  function initializeInventoryDetails() {
+    const stockPanel = document.querySelector("#inventory-available-panel");
+    const historyPanel = document.querySelector("#inventory-history-panel");
+    const receiptButton = document.querySelector("#show-inventory-receipts");
+    const stockButton = document.querySelector("#show-inventory-stock");
+    document.querySelector("#inventory-details-views").hidden = false;
+    availableFilters.hidden = !can("search");
+    if (!can("search")) {
+      receiptFilters.bar.querySelector(".table-filter-search").hidden = true;
+      receiptFilters.bar.querySelector(".table-filter-actions").hidden = true;
+    }
+    function selectStock(showStock) {
+      stockPanel.hidden = !showStock;
+      historyPanel.hidden = showStock;
+      receiptButton.setAttribute("aria-pressed", String(!showStock));
+      stockButton.setAttribute("aria-pressed", String(showStock));
+      if (showStock && !availableParts) loadAvailableStock();
+    }
+    receiptButton.addEventListener("click", () => selectStock(false));
+    stockButton.addEventListener("click", () => selectStock(true));
+    selectStock(false);
+    return receiptFilters.load().catch(() => {});
+  }
+
   async function initialize() {
     if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) throw new Error("Supabase authentication is not configured.");
     const { data: session } = await api().auth.getSession();
@@ -252,11 +301,9 @@
       document.querySelector(".inventory-stock-panel").hidden = true;
       document.querySelector(".inventory-history-panel").hidden = true;
       document.querySelector(".inventory-receipt-panel").hidden = !entryView;
-      document.querySelector("#inventory-available-panel").hidden = !detailsView;
       app.hidden = false;
       if (detailsView) {
-        availableFilters.hidden = !can("search");
-        await loadAvailableStock();
+        await initializeInventoryDetails();
       } else {
         await loadPartNames();
         updateUnitCost();
@@ -274,7 +321,8 @@
   document.querySelector("#add-inventory-part-name").addEventListener("click", () => addPartName().catch((error) => setMessage(error.message || "Part name could not be added.")));
   document.querySelector("#remove-inventory-part-name").addEventListener("click", () => removePartName().catch((error) => setMessage(error.message || "Part name could not be removed.")));
   document.querySelector("#refresh-inventory").addEventListener("click", () => loadData().catch((error) => setMessage(error.message || "Inventory could not be refreshed.")));
-  document.querySelector("#refresh-available-parts").addEventListener("click", loadAvailableStock);
+  document.querySelector("#refresh-inventory-receipts").addEventListener("click", () => receiptFilters?.load().catch(() => {}));
+  refreshAvailableStock.addEventListener("click", loadAvailableStock);
   function applyAvailableFilters() {
     availableOffset = 0;
     renderAvailablePage();

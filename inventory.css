@@ -59,3 +59,16 @@
   .inventory-available-table .inventory-qty-col { width: 96px; }
   .inventory-available-pagination { padding-inline: 10px; }
 }
+
+.inventory-details-views { display: flex; flex-wrap: wrap; gap: 10px; }
+.inventory-details-views .secondary-button { width: auto; }
+.inventory-details-views .secondary-button[aria-pressed="true"] { background: var(--nm-accent-soft, #d9ece3); color: var(--nm-accent, #087651); border-color: var(--nm-accent, #087651); box-shadow: var(--nm-inset, none); }
+#inventory-history-panel { min-width: 0; padding: 0; }
+#inventory-history-panel .inventory-table-wrap { overflow-x: auto; }
+.inventory-receipts-table { min-width: 1060px; font-size: .84rem; }
+.inventory-receipts-table thead th { font-size: .69rem; letter-spacing: .02em; }
+.inventory-receipts-table tr > :first-child:not([colspan]) { width: 1%; padding-inline: 9px; font-variant-numeric: tabular-nums; }
+#inventory-history-panel .inventory-receipts-table .receipt-part { font-weight: 600; }
+#inventory-history-panel .inventory-receipts-table .receipt-note { min-width: 160px; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; text-align: left !important; }
+#inventory-history-panel .inventory-receipts-table td:nth-child(n+5):nth-child(-n+7) { font-variant-numeric: tabular-nums; }
+#inventory-history-panel .table-filter-pagination button { width: auto; }
