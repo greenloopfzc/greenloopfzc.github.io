@@ -140,62 +140,66 @@
   const availablePrevious = document.querySelector("#inventory-available-prev");
   const availableNext = document.querySelector("#inventory-available-next");
   const availablePageSize = 50;
-  let availableParts = null;
   let availableOffset = 0;
+  let stockRequest = 0;
 
-  function renderAvailablePage() {
-    if (!availableParts) return;
-    const query = availableSearch.value.trim().toLowerCase();
-    const status = availableStatus.value;
-    const matching = availableParts.filter(({ name, quantity }) =>
-      name.toLowerCase().includes(query) && (status === "all" || (status === "in" ? quantity > 0 : quantity <= 0))
-    );
-    const lastOffset = Math.floor(Math.max(0, matching.length - 1) / availablePageSize) * availablePageSize;
-    availableOffset = Math.min(availableOffset, lastOffset);
-    const end = Math.min(availableOffset + availablePageSize, matching.length);
-    availableList.innerHTML = matching.length
-      ? matching.slice(availableOffset, end).map(({ name, quantity }, index) => {
-        const rowNumber = availableOffset + index + 1;
-        const quantityClass = quantity > 0 ? "has-stock" : "no-stock";
-        return `<tr><td>${rowNumber}</td><th scope="row">${escapeHtml(name)}</th><td class="${quantityClass}">${quantity.toLocaleString()}</td></tr>`;
-      }).join("")
-      : '<tr><td colspan="3" class="inventory-empty">No parts match the current view.</td></tr>';
-    availablePagination.hidden = !matching.length;
+  function renderAvailablePage(rows, total) {
+    availableList.innerHTML = rows.length
+      ? rows.map((row, index) => `
+        <tr>
+          <td>${availableOffset + index + 1}</td>
+          <td class="receipt-part">${escapeHtml(row.part_name || "Unknown part")}</td>
+          <td>${escapeHtml(row.invoice_number || "—")}</td>
+          <td class="history-origin">${escapeHtml(row.source_origin || "—")}</td>
+          <td>${receiptNumber(row.quantity_received)}</td>
+          <td class="${row.stock_quantity > 0 ? "has-stock" : "no-stock"}">${receiptNumber(row.stock_quantity)}</td>
+          <td>${receiptNumber(row.total_cost, 2)}</td>
+          <td>${receiptNumber(row.unit_cost, 2)}</td>
+          <td class="receipt-note">${escapeHtml(row.notes || "—")}</td>
+        </tr>
+      `).join("")
+      : '<tr><td colspan="9" class="inventory-empty">No parts match the current view.</td></tr>';
+    availableTable.hidden = false;
+    availablePagination.hidden = !total;
     document.querySelector("#inventory-available-range").textContent =
-      "Showing " + (availableOffset + 1) + "–" + end + " of " + matching.length;
+      "Showing " + (availableOffset + 1) + "–" + (availableOffset + rows.length) + " of " + total;
     availablePrevious.disabled = availableOffset === 0;
-    availableNext.disabled = end === matching.length;
+    availableNext.disabled = availableOffset + rows.length >= total;
   }
 
   async function loadAvailableStock() {
-    if (refreshAvailableStock.disabled) return;
-    refreshAvailableStock.disabled = true;
+    const request = ++stockRequest;
+    refreshAvailableStock.disabled = availablePrevious.disabled = availableNext.disabled = true;
     availableMessage.hidden = false;
     availableMessage.textContent = "Loading available stock…";
     try {
-      const stock = await getStock();
-      const quantities = new Map();
-      for (const row of stock) {
-        const part = row.part_name?.trim();
-        const name = part || "Unknown part";
-        const key = part ? part.toLowerCase() : "lot:" + row.sku;
-        if (!quantities.has(key)) quantities.set(key, { name, quantity: 0 });
-        quantities.get(key).quantity += Number(row.stock_quantity || 0);
+      const { data, error } = await api().rpc("get_available_part_stock_v1", {
+        p_search: can("search") ? availableSearch.value.trim() : "",
+        p_status: can("search") ? availableStatus.value : "all",
+        p_offset: availableOffset,
+        p_limit: availablePageSize
+      });
+      if (request !== stockRequest) return;
+      if (error?.code === "PGRST202") throw new Error("Install the Available Stock receipt update to load this table.");
+      if (error) throw error;
+      if (!Number.isSafeInteger(data?.total) || data.total < 0 || !Array.isArray(data.rows)
+          || data.rows.length !== Math.min(availablePageSize, Math.max(0, data.total - availableOffset))) {
+        throw new Error("Available stock could not be verified. Refresh to try again.");
       }
-      availableParts = Array.from(quantities.values()).sort((a, b) =>
-        Number(b.quantity > 0) - Number(a.quantity > 0) || a.name.localeCompare(b.name, undefined, { numeric: true })
-      );
-      availableTable.hidden = false;
-      renderAvailablePage();
+      if (availableOffset > 0 && availableOffset >= data.total) {
+        availableOffset = Math.floor(Math.max(0, data.total - 1) / availablePageSize) * availablePageSize;
+        return loadAvailableStock();
+      }
+      renderAvailablePage(data.rows, data.total);
       availableMessage.hidden = true;
     } catch (error) {
-      availableParts = null;
+      if (request !== stockRequest) return;
       availableList.replaceChildren();
       availableTable.hidden = true;
       availablePagination.hidden = true;
       availableMessage.textContent = error.message || "Available stock could not be loaded.";
     } finally {
-      refreshAvailableStock.disabled = false;
+      if (request === stockRequest) refreshAvailableStock.disabled = false;
     }
   }
 
@@ -266,17 +270,22 @@
       receiptFilters.bar.querySelector(".table-filter-search").hidden = true;
       receiptFilters.bar.querySelector(".table-filter-actions").hidden = true;
     }
+    let receiptsRequested = false;
     function selectStock(showStock) {
       stockPanel.hidden = !showStock;
       historyPanel.hidden = showStock;
       receiptButton.setAttribute("aria-pressed", String(!showStock));
       stockButton.setAttribute("aria-pressed", String(showStock));
-      if (showStock && !availableParts) loadAvailableStock();
+      if (showStock) {
+        if (availableTable.hidden && !refreshAvailableStock.disabled) return loadAvailableStock();
+      } else if (!receiptsRequested) {
+        receiptsRequested = true;
+        return receiptFilters.load().catch(() => {});
+      }
     }
     receiptButton.addEventListener("click", () => selectStock(false));
     stockButton.addEventListener("click", () => selectStock(true));
-    selectStock(false);
-    return receiptFilters.load().catch(() => {});
+    return selectStock(true);
   }
 
   async function initialize() {
@@ -325,12 +334,14 @@
   refreshAvailableStock.addEventListener("click", loadAvailableStock);
   function applyAvailableFilters() {
     availableOffset = 0;
-    renderAvailablePage();
+    loadAvailableStock();
   }
-  availableSearch.addEventListener("input", applyAvailableFilters);
+  if (detailsView) window.GREENLOOP_FILTERS.liveSearch(availableSearch, () => {
+    if (availableSearch.getClientRects().length) applyAvailableFilters();
+  });
   availableStatus.addEventListener("change", applyAvailableFilters);
-  availablePrevious.addEventListener("click", () => { availableOffset -= availablePageSize; renderAvailablePage(); });
-  availableNext.addEventListener("click", () => { availableOffset += availablePageSize; renderAvailablePage(); });
+  availablePrevious.addEventListener("click", () => { availableOffset -= availablePageSize; loadAvailableStock(); });
+  availableNext.addEventListener("click", () => { availableOffset += availablePageSize; loadAvailableStock(); });
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));

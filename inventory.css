@@ -36,27 +36,12 @@
 #inventory-available-search { width: min(240px, 100%); }
 #inventory-available-status, .inventory-available-toolbar .secondary-button, .inventory-available-pagination .secondary-button { width: auto; }
 #inventory-available-message { margin: 0; padding: 8px 20px 16px; color: var(--nm-muted, #526b79); }
-.inventory-available-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--nm-ink, #24343b); font-size: .88rem; }
-.inventory-available-table .inventory-number-col { width: 68px; }
-.inventory-available-table .inventory-qty-col { width: 148px; }
-.inventory-available-table :is(th,td) { padding: 9px 18px; border-block-start: 1px solid var(--nm-line, #cbd9e0); }
-.inventory-available-table thead th { background: var(--nm-field, #e5edf1); color: var(--nm-muted, #526b79); font-size: .72rem; font-weight: 700; text-align: left; }
-.inventory-available-table tbody th { color: inherit; font-size: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-.inventory-available-table tbody tr:nth-child(even) { background: var(--nm-field, #edf3f5); }
-.inventory-available-table tr > :first-child:not([colspan]) { color: var(--nm-muted, #526b79); text-align: center; padding-inline: 6px; }
-#inventory-available-panel .inventory-available-table tr > :nth-child(2) { text-align: left !important; }
-#inventory-available-panel .inventory-available-table tr > :nth-child(3) { text-align: right !important; font-variant-numeric: tabular-nums; }
-.inventory-available-table .has-stock { color: var(--nm-accent, #087651); font-weight: 800; }
-.inventory-available-table .no-stock { color: var(--nm-muted, #526b79); }
 .inventory-available-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--nm-line, #cbd9e0); }
 #inventory-available-range { font-size: .8rem; text-align: center; }
 @media (max-width: 620px) {
   .inventory-available-toolbar { padding: 12px; gap: 10px; }
   .inventory-available-filters { order: 1; flex: 1 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   #inventory-available-search { width: 100%; }
-  .inventory-available-table :is(th,td) { padding-inline: 10px; }
-  .inventory-available-table .inventory-number-col { width: 44px; }
-  .inventory-available-table .inventory-qty-col { width: 96px; }
   .inventory-available-pagination { padding-inline: 10px; }
 }
 
@@ -68,7 +53,14 @@
 .inventory-receipts-table { min-width: 1060px; font-size: .84rem; }
 .inventory-receipts-table thead th { font-size: .69rem; letter-spacing: .02em; }
 .inventory-receipts-table tr > :first-child:not([colspan]) { width: 1%; padding-inline: 9px; font-variant-numeric: tabular-nums; }
-#inventory-history-panel .inventory-receipts-table .receipt-part { font-weight: 600; }
-#inventory-history-panel .inventory-receipts-table .receipt-note { min-width: 160px; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; text-align: left !important; }
+.inventory-receipts-table .receipt-part { font-weight: 600; }
+.inventory-receipts-table .receipt-note { min-width: 160px; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; text-align: left !important; }
 #inventory-history-panel .inventory-receipts-table td:nth-child(n+5):nth-child(-n+7) { font-variant-numeric: tabular-nums; }
 #inventory-history-panel .table-filter-pagination button { width: auto; }
+#inventory-available-receipt-context { margin: 0; padding: 0 20px 12px; color: var(--nm-muted, #526b79); font-size: .78rem; }
+.inventory-available-table-wrap { overflow-x: auto; }
+#inventory-available-panel .inventory-available-table { min-width: 930px; }
+#inventory-available-panel .inventory-available-table tr > :nth-child(2) { text-align: left !important; }
+#inventory-available-panel .inventory-available-table td:nth-child(6) { font-variant-numeric: tabular-nums; }
+#inventory-available-panel .inventory-available-table .has-stock { color: var(--nm-accent, #087651); font-weight: 800; }
+#inventory-available-panel .inventory-available-table .no-stock { color: var(--nm-muted, #526b79); }
