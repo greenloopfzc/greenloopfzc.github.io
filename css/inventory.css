@@ -27,3 +27,11 @@
 .inventory-empty { color: #839188; text-align: center !important; }
 @media (max-width: 1180px) { .receipt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .receipt-notes { grid-column: span 2; } }
 @media (max-width: 760px) { .inventory-stats, .receipt-grid { grid-template-columns: 1fr; } .receipt-notes { grid-column: auto; } .inventory-stats article { min-height: auto; } }
+
+#inventory-available-panel { max-width: 720px; }
+#inventory-available-panel .form-panel-heading { align-items: center; }
+#inventory-available-panel .inventory-table { min-width: 0; }
+#inventory-available-panel tbody th { font-size: inherit; letter-spacing: normal; text-transform: none; white-space: normal; }
+#inventory-available-panel th:last-child, #inventory-available-panel td:last-child { text-align: right; }
+#inventory-available-panel tbody td { font-weight: 700; font-variant-numeric: tabular-nums; }
+#inventory-available-panel .inventory-available-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }

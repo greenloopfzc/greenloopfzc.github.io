@@ -1,6 +1,11 @@
 (() => {
   "use strict";
 
+  const view = new URLSearchParams(window.location.search).get("view");
+  const entryView = view === "entry";
+  const detailsView = view === "details";
+  const can = (capability) => window.GREENLOOP_CAN(capability, "inventory");
+
   const config = window.GREENLOOP_CONFIG || {};
   const app = document.querySelector("#inventory-app");
   const permissionMessage = document.querySelector("#permission-message");
@@ -109,23 +114,72 @@
       : '<tr><td colspan="9" class="inventory-empty">No receipts match these filters.</td></tr>';
   }
 
-  const receiptFilters = window.GREENLOOP_FILTERS.remote('inventory-receipt-filters', {
+  const availableList = document.querySelector("#inventory-available-list");
+  const availableMessage = document.querySelector("#inventory-available-message");
+
+  const availablePagination = document.querySelector("#inventory-available-pagination");
+  const availablePrevious = document.querySelector("#inventory-available-prev");
+  const availableNext = document.querySelector("#inventory-available-next");
+  const availablePageSize = 50;
+  let availableParts = [];
+  let availableOffset = 0;
+
+  function renderAvailablePage() {
+    const end = Math.min(availableOffset + availablePageSize, availableParts.length);
+    availableList.innerHTML = availableParts.length
+      ? availableParts.slice(availableOffset, end).map(({ name, quantity }) =>
+        "<tr><th scope=\"row\">" + escapeHtml(name) + "</th><td>" + quantity.toLocaleString() + "</td></tr>"
+      ).join("")
+      : '<tr><td colspan="2" class="inventory-empty">No inventory parts recorded.</td></tr>';
+    availablePagination.hidden = !availableParts.length;
+    document.querySelector("#inventory-available-range").textContent =
+      "Showing " + (availableOffset + 1) + "–" + end + " of " + availableParts.length;
+    availablePrevious.disabled = availableOffset === 0;
+    availableNext.disabled = end === availableParts.length;
+  }
+
+  async function loadAvailableStock() {
+    const refresh = document.querySelector("#refresh-available-parts");
+    refresh.disabled = true;
+    availableMessage.hidden = false;
+    availableMessage.textContent = "Loading available stock…";
+    try {
+      const stock = await getStock();
+      const quantities = new Map();
+      for (const row of stock) {
+        const name = row.part_name?.trim() || row.sku || "Unknown part";
+        const key = name.toLowerCase();
+        if (!quantities.has(key)) quantities.set(key, { name, quantity: 0 });
+        quantities.get(key).quantity += Number(row.stock_quantity || 0);
+      }
+      availableParts = Array.from(quantities.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      availableOffset = Math.min(availableOffset, Math.floor(Math.max(0, availableParts.length - 1) / availablePageSize) * availablePageSize);
+      renderAvailablePage();
+      availableMessage.hidden = true;
+    } catch (error) {
+      availableList.replaceChildren();
+      availablePagination.hidden = true;
+      availableMessage.textContent = error.message || "Available stock could not be loaded.";
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  const receiptFilters = entryView || detailsView ? null : window.GREENLOOP_FILTERS.remote('inventory-receipt-filters', {
     before:receiptList.closest('.inventory-table-wrap'),source:'inventory_receipts',dateKey:'received_at',dateLabel:'Received',
     fields:[['part_name','Part'],['source_origin','Origin']],
     onResult:data=>{renderReceipts(data.rows);receiptFilters.bar.querySelector('.table-filter-status').textContent=`${data.total} receipts · ${data.totals.quantity} parts · AED ${Number(data.totals.total_cost).toFixed(2)}`;},
     onError:()=>renderReceipts([])
   });
+  async function getStock() {
+    const { data, error } = await api().rpc("get_part_inventory_breakdown");
+    if (missingInventoryFunction(error)) throw new Error("Run the latest Greenloop database update to load inventory totals.");
+    if (error) throw error;
+    return data || [];
+  }
+
   async function loadData() {
-    const [stockResponse, receiptResponse] = await Promise.all([
-      api().rpc("get_part_inventory_breakdown"),
-      Promise.resolve({data:[],error:null})
-    ]);
-    if (missingInventoryFunction(stockResponse.error) || missingInventoryFunction(receiptResponse.error)) {
-      throw new Error("Run the latest Greenloop database update first. Inventory totals are not shown from an unsafe fallback.");
-    }
-    if (stockResponse.error) throw stockResponse.error;
-    if (receiptResponse.error) throw receiptResponse.error;
-    renderStock(stockResponse.data || []);
+    renderStock(await getStock());
     await receiptFilters.load();
   }
 
@@ -184,6 +238,7 @@
     updateUnitCost();
     setMessage(`${result?.part_name || "Part"} received. ${result?.stock_quantity || 0} units are now in stock at ${money(result?.average_unit_cost)} average cost.`, true);
     showToast("Inventory receipt saved. Parts can now be issued to Laboratory jobs.");
+    if (entryView) return;
     try { await loadData(); } catch (_) { setMessage("Inventory receipt saved. The stock table could not refresh; use Refresh before continuing.", true); }
     } finally {
       savingReceipt = false;
@@ -199,6 +254,31 @@
     const { data: allowed, error } = await api().rpc("has_role", { required_roles: ["super_admin", "owner", "manager", "parts"] });
     if (error) throw error;
     if (!allowed) throw new Error("Your account does not have Inventory permission.");
+    if (entryView || detailsView) {
+      await window.GREENLOOP_ACCESS_READY;
+      if (!can("view") || (entryView && !can("entry"))) throw new Error("Your account does not have access to this inventory view.");
+      const title = entryView ? "Parts Entry" : "Inventory Details";
+      document.title = title + " | Greenloop";
+      document.querySelector("#inventory-title").textContent = title;
+      document.querySelector("#inventory-intro").hidden = true;
+      const back = document.querySelector("#inventory-back");
+      back.href = "parts.html?view=inventory";
+      back.className = "secondary-button";
+      back.textContent = "← Parts Inventory";
+      document.querySelector(".inventory-stats").hidden = true;
+      document.querySelector(".inventory-stock-panel").hidden = true;
+      document.querySelector(".inventory-history-panel").hidden = true;
+      document.querySelector(".inventory-receipt-panel").hidden = !entryView;
+      document.querySelector("#inventory-available-panel").hidden = !detailsView;
+      app.hidden = false;
+      if (detailsView) {
+        await loadAvailableStock();
+      } else {
+        await loadPartNames();
+        updateUnitCost();
+      }
+      return;
+    }
     app.hidden = false;
     await Promise.all([loadPartNames(), loadData()]);
     updateUnitCost();
@@ -210,6 +290,9 @@
   document.querySelector("#add-inventory-part-name").addEventListener("click", () => addPartName().catch((error) => setMessage(error.message || "Part name could not be added.")));
   document.querySelector("#remove-inventory-part-name").addEventListener("click", () => removePartName().catch((error) => setMessage(error.message || "Part name could not be removed.")));
   document.querySelector("#refresh-inventory").addEventListener("click", () => loadData().catch((error) => setMessage(error.message || "Inventory could not be refreshed.")));
+  document.querySelector("#refresh-available-parts").addEventListener("click", loadAvailableStock);
+  availablePrevious.addEventListener("click", () => { availableOffset -= availablePageSize; renderAvailablePage(); });
+  availableNext.addEventListener("click", () => { availableOffset += availablePageSize; renderAvailablePage(); });
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));

@@ -58,3 +58,11 @@
 
 /* Pending requirements only; issued parts retain the return workflow. */
 .pf-cancel{margin-top:8px;min-width:150px}.pf-cancel summary{cursor:pointer;color:var(--danger,#b42318);font-weight:600}.pf-cancel label{display:block;margin:8px 0;font-size:.85rem}.pf-cancel input{display:block;width:100%;margin-top:4px}.pf-cancel button{white-space:normal}
+
+.pp-inventory-views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:640px;margin-top:20px}
+.pp-inventory-views .pp-card{align-items:center;flex-direction:row;gap:12px;padding:16px;text-decoration:none}
+.pp-inventory-views .pp-icon{flex:none;padding:6px 10px;font-size:18px}
+.pp-inventory-views .pp-card strong,.pp-inventory-views .pp-card small{display:block}
+.pp-inventory-views .pp-card strong{font-size:17px}
+.pp-inventory-views .pp-card small{margin-top:2px}
+@media(max-width:480px){.pp-inventory-views{grid-template-columns:1fr}}
