@@ -7,6 +7,13 @@
   const allowed = () => can('view') && can('report_technician_work');
   const dateAccess = () => can('report_technician_work_search');
   const defaultSort = { kind: 'jobs', key: null, desc: true };
+  const defaultGradeSort = {kind:'total',desc:true};
+  const gradeColumns = [
+    ['name','Technician / Department'],['grade_b','Grade B'],['grade_d','Grade D'],
+    ['total','Total'],['avg_b','Avg B / Day'],['avg_d','Avg D / Day']
+  ];
+  const average = new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const displayCompletion = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'});
   const baseColumns = [{kind: 'name', key: null, label: 'Technician'},
     {kind: 'jobs', key: null, label: 'Completed Jobs'}];
   const number = new Intl.NumberFormat('en-GB');
@@ -20,7 +27,8 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[ch]);
   let host, root, range, report, offset = 0, epoch = 0, busy = false, exporting = false;
-  let includeZero = false, sort = defaultSort, view = 'detail';
+  let includeZero = false, sort = defaultSort, gradeSort = defaultGradeSort, view = 'detail';
+  let gradeDetail = null, detailEpoch = 0;
   const $ = selector => root.querySelector(selector);
   const columnsFor = data => [...baseColumns, ...data.columns];
   const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -43,7 +51,10 @@
   }
 
   function setRange(nextRange) {
-    if (!range || range.join() !== nextRange.join()) sort = defaultSort;
+    if (!range || range.join() !== nextRange.join()) {
+      sort = defaultSort;
+      gradeSort = defaultGradeSort;
+    }
     range = nextRange;
     offset = 0;
     $('#twr-from').value = range[0];
@@ -139,22 +150,46 @@
     });
   }
 
-  async function readGrades(start) {
+  async function readGrades(start, full = false, expected = null, detail = null) {
     const [from, to] = range;
-    const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v1',{
-      p_from:from, p_to:to, p_offset:start
+    const {kind,desc} = detail ? defaultGradeSort : gradeSort;
+    const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v2',{
+      p_from:from,p_to:to,p_offset:start,p_sort:kind,p_desc:desc,p_export:full,p_expected:expected,
+      p_grade:detail?.grade ?? null,p_employee_key:detail?.key ?? null
     });
     if (error) throw error;
-    if (!data || data.from!==from || data.to!==to || data.offset!==start
+    const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+    if (!data || data.from!==from || data.to!==to || data.offset!==start || data.days!==days
+        || data.sort!==kind || data.desc!==desc || data.export!==full
+        || data.grade!==(detail?.grade ?? null) || data.employee_key!==(detail?.key ?? null)
+        || !/^[a-f0-9]{32}$/.test(data.snapshot) || (expected && data.snapshot!==expected)
         || !count(data.total) || !count(data.grade_b) || !count(data.grade_d) || !count(data.unique_phones)
         || data.unique_phones>data.grade_b+data.grade_d || !Array.isArray(data.rows)
-        || data.rows.length!==Math.min(pageSize,Math.max(0,data.total-start))
-        || new Set(data.rows.map(r=>r.employee_key)).size!==data.rows.length
-        || data.rows.some(r=>typeof r.employee_key!=='string' || typeof r.name!=='string'
-          || !count(r.grade_b) || !count(r.grade_d) || !count(r.total) || r.grade_b+r.grade_d!==r.total)) {
+        || data.rows.length!==(full ? data.total : Math.min(pageSize,Math.max(0,data.total-start)))) {
       throw Error('The technician grade report could not be verified.');
     }
+    if (detail) {
+      if (data.total!==detail.total || data.rows.some(row=>!['B','D'].includes(row.grade)
+          || (detail.grade!=='all' && row.grade!==detail.grade) || typeof row.name!=='string'
+          || !Number.isFinite(Date.parse(row.completed_at)))) {
+        throw Error('The selected grade details could not be verified.');
+      }
+    } else if (new Set(data.rows.map(r=>r.employee_key)).size!==data.rows.length
+        || data.rows.some(r=>typeof r.employee_key!=='string' || typeof r.name!=='string'
+          || !count(r.grade_b) || !count(r.grade_d) || !count(r.total) || r.grade_b+r.grade_d!==r.total)) {
+      throw Error('The technician grade quantities could not be verified.');
+    }
     return data;
+  }
+
+  function gradeCells(row, index, days) {
+    const button = (value, grade, text) => value === 0 ? text :
+      '<button type="button" class="twr-credit" data-twr-credit="' + grade + '" data-twr-credit-index="' + index
+        + '" data-capability="report_technician_work" data-capability-page="reports" aria-label="'
+        + esc('View ' + row.name + ' · ' + (grade === 'all' ? 'Grade B and D' : 'Grade ' + grade) + ' · ' + text) + '">' + text + '</button>';
+    return [button(row.grade_b,'B',number.format(row.grade_b)),button(row.grade_d,'D',number.format(row.grade_d)),
+      button(row.total,'all',number.format(row.total)),button(row.grade_b,'B',average.format(row.grade_b/days)),
+      button(row.grade_d,'D',average.format(row.grade_d/days))].map(value=>'<td>'+value+'</td>').join('');
   }
 
   function renderGrades(data) {
@@ -162,17 +197,69 @@
     table.classList.remove('twr-has-items');
     table.classList.add('twr-grade-table');
     table.querySelectorAll('colgroup').forEach(group=>group.remove());
-    table.tHead.innerHTML = '<tr>'+['S.No','Technician / Department','Grade B','Grade D','Total']
-      .map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr>';
+    table.tHead.innerHTML = '<tr><th scope="col">S.No</th>' + gradeColumns.map(([kind,label],index)=>{
+      const active = gradeSort.kind===kind && can(sortCap);
+      const direction = active ? (gradeSort.desc ? 'descending' : 'ascending') : 'none';
+      const arrow = active ? (gradeSort.desc ? '↓' : '↑') : '↕';
+      return '<th scope="col" aria-sort="'+direction+'"><button type="button" class="twr-sort" data-twr-sort="'+index
+        +'" data-capability="'+sortCap+'" data-capability-page="reports">'+label+' <span aria-hidden="true">'+arrow
+        + '</span></button><span data-twr-label>'+label+'</span></th>';
+    }).join('')+'</tr>';
     $('#twr-rows').innerHTML = data.rows.length
       ? data.rows.map((row,index)=>'<tr><td>'+(offset+index+1)+'</td><th scope="row">'+esc(row.name)
-        +'</th><td>'+number.format(row.grade_b)+'</td><td>'+number.format(row.grade_d)
-        +'</td><td><strong>'+number.format(row.total)+'</strong></td></tr>').join('')
-      : '<tr><td colspan="5">No completed Grade B or D jobs in this date range.</td></tr>';
-    table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Total completed work</th><td>'
-      +number.format(data.grade_b)+'</td><td>'+number.format(data.grade_d)+'</td><td>'
-      +number.format(data.grade_b+data.grade_d)+'</td></tr>';
+        +'</th>'+gradeCells(row,index,data.days)+'</tr>').join('')
+      : '<tr><td colspan="7">No completed Grade B or D jobs in this date range.</td></tr>';
+    const totals = {...data,total:data.grade_b+data.grade_d,name:'Total completed work'};
+    table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Total completed work</th>' + gradeCells(totals,-1,data.days) + '</tr>';
     $('#twr-unique-phones').textContent = number.format(data.unique_phones) + ' unique ' + (data.unique_phones===1?'phone':'phones');
+    $('#twr-average-days').textContent = ' · Daily average uses ' + number.format(data.days) + ' UAE calendar ' + (data.days===1?'day.':'days.');
+    applySortVisibility();
+  }
+
+  function closeGradeDetails() {
+    detailEpoch++;
+    gradeDetail = null;
+    const dialog = root?.querySelector('#twr-grade-dialog');
+    if (dialog?.open) dialog.close();
+  }
+
+  async function showGradeDetails(start = 0) {
+    const detail = gradeDetail, token = ++detailEpoch;
+    const dialog = $('#twr-grade-dialog');
+    const current = () => detail === gradeDetail && token === detailEpoch && dialog.open && allowed();
+    const status = $('#twr-grade-detail-status'), rows = $('#twr-grade-detail-rows');
+    const previous = $('#twr-grade-detail-prev'), next = $('#twr-grade-detail-next');
+    rows.replaceChildren();
+    $('#twr-grade-detail-range').textContent = '';
+    status.textContent = 'Loading completed work…';
+    previous.disabled = next.disabled = true;
+    try {
+      const data = await readGrades(start,false,detail.snapshot,detail);
+      if (!current()) return;
+      detail.offset = start;
+      status.textContent = '';
+      rows.innerHTML = data.rows.map((row,i)=>'<tr><td>'+(start+i+1)+'</td><td>'+esc(row.identifier||'—')
+        +'</td><td>'+esc(row.model||'—')+'</td><td>'+row.grade+'</td><td>'+esc(row.name)
+        +'</td><td>'+esc(displayCompletion.format(new Date(row.completed_at)))+'</td></tr>').join('');
+      $('#twr-grade-detail-range').textContent = (start+1)+'–'+(start+data.rows.length)+' of '+number.format(data.total)+' credits';
+      previous.disabled = start === 0;
+      next.disabled = start + data.rows.length >= data.total;
+    } catch (error) {
+      if (current()) status.textContent = error.message || 'Grade details could not be loaded.';
+    }
+  }
+
+  function openGradeDetails(button) {
+    if (view!=='grades' || !report || busy || exporting || !allowed()) return;
+    const index = Number(button.dataset.twrCreditIndex), grade = button.dataset.twrCredit;
+    const row = index===-1 ? {...report,total:report.grade_b+report.grade_d,name:'All technicians / departments'} : report.rows[index];
+    if (!row) return;
+    const total = grade==='all' ? row.total : grade==='B' ? row.grade_b : row.grade_d;
+    gradeDetail = {grade,total,key:row.employee_key??null,snapshot:report.snapshot,offset:0};
+    $('#twr-grade-detail-title').textContent = row.name + ' · ' + (grade==='all'?'Grades B & D':'Grade '+grade);
+    $('#twr-grade-detail-dates').textContent = reportDates(report);
+    $('#twr-grade-dialog').showModal();
+    void showGradeDetails();
   }
 
   async function read(start, full = false, expected = null) {
@@ -220,6 +307,7 @@
     report = null;
     exporting = false;
     window.GREENLOOP_REPORT_DOWNLOADS?.close();
+    closeGradeDetails();
     busy = true;
     controls();
     $('#twr-results').hidden = true;
@@ -257,16 +345,36 @@
     }
   }
 
+  const reportDates = data => [...new Set([data.from,data.to])].map(day=>displayDay.format(new Date(day))).join(" – ")+" · UAE";
+
+  function gradeExport(data) {
+    const dayAverage = n => Math.round(n * 100 / data.days) / 100;
+    const nums = row => [row.grade_b,row.grade_d,row.total,dayAverage(row.grade_b),dayAverage(row.grade_d)];
+    const totals = nums({...data,total:data.grade_b+data.grade_d});
+    return {
+      title:'Technician Work Report - Grade B & D',subtitle:reportDates(data),
+      summaryRows:[number.format(data.unique_phones)+' unique phones · Averages over '+data.days+' UAE calendar days'],
+      headers:['S.No',...gradeColumns.map(([,label])=>label)],
+      rows:data.rows.map((row,index)=>[index+1,row.name,...nums(row)]),
+      footerRow:['','Total completed work',...totals],numericColumns:[0,2,3,4,5,6],wrapWords:true
+    };
+  }
+
   async function output(kind) {
-    if (view !== 'detail' || busy || exporting || !report?.total || !allowed() || !can(downloadCap)) return;
-    const token = epoch, snapshot = report.snapshot;
+    if (busy || exporting || !report?.total || !allowed() || !can(downloadCap)) return;
+    const token = epoch, snapshot = report.snapshot, isGradeView = view==='grades';
     const permitted = () => token === epoch && !!root?.isConnected && allowed() && can(downloadCap);
     exporting = true;
     controls();
     showStatus(kind === 'excel' ? 'Preparing Excel…' : 'Preparing PDF…');
     try {
-      const data = await read(0, true, snapshot);
+      const data = await (isGradeView ? readGrades(0,true,snapshot) : read(0,true,snapshot));
       if (!permitted()) return;
+      if (isGradeView) {
+        await window.GREENLOOP_REPORT_DOWNLOADS.output(kind, gradeExport(data), permitted, 'reports', downloadCap);
+        if (permitted()) showStatus('');
+        return;
+      }
       const partIndices = [], serviceIndices = [];
       data.columns.forEach((col, index) => (col.kind === 'part' ? partIndices : serviceIndices).push(index + 3));
       const headers = ['S.No', ...columnsFor(data).map(col => col.label)];
@@ -298,12 +406,14 @@
 
   function unmount() {
     epoch++;
+    closeGradeDetails();
     if (root) window.GREENLOOP_REPORT_DOWNLOADS?.close();
     root?.remove();
     root = host = report = range = null;
     busy = exporting = includeZero = false;
     offset = 0;
     sort = defaultSort;
+    gradeSort = defaultGradeSort;
     view = 'detail';
   }
 
@@ -323,8 +433,8 @@
       + '<div class="twr-presets"><button class="secondary-button" type="button" data-twr-cut="today">Today</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="week">Last 7 days</button>'
       + '<button class="secondary-button" type="button" data-twr-cut="month">This month</button></div></form>'
-      + '<p id="twr-grade-basis" hidden>Current GL Grade · UAE completion date. A phone completed by both Lab &amp; Glass and B-Dept counts in both rows. <strong id="twr-unique-phones"></strong></p>'
-      + '<div class="twr-options" id="twr-detailed-options"><label><input type="checkbox" id="twr-include-zero" data-capability="report_technician_work" data-capability-page="reports"> Show technicians with no work</label>'
+      + '<p id="twr-grade-basis" hidden>Current GL Grade · UAE completion date. A phone completed by both Lab &amp; Glass and B-Dept counts in both rows. <strong id="twr-unique-phones"></strong> <span id="twr-average-days"></span></p>'
+      + '<div class="twr-options"><label id="twr-detailed-options"><input type="checkbox" id="twr-include-zero" data-capability="report_technician_work" data-capability-page="reports"> Show technicians with no work</label>'
       + '<div class="twr-exports">' + ['view','pdf','excel'].map((kind,i) =>
         '<button type="button" class="secondary-button" data-twr-export="' + kind + '" data-capability="' + downloadCap
         + '" data-capability-page="reports" hidden>' + ['PDF View','Download PDF','Download Excel'][i] + '</button>').join('') + '</div></div>'
@@ -333,6 +443,13 @@
       + '<table class="report-table twr-matrix" id="twr-table" data-preserve-table-layout><thead></thead><tbody id="twr-rows"></tbody></table></div>'
       + '<div class="twr-pager" data-capability="report_technician_work" data-capability-page="reports"><button id="twr-prev" class="secondary-button" type="button">Previous</button>'
       + '<span id="twr-range" role="status"></span><button id="twr-next" class="secondary-button" type="button">Next</button></div></div>';
+    root.insertAdjacentHTML('beforeend',
+      '<dialog id="twr-grade-dialog" class="twr-grade-dialog" aria-labelledby="twr-grade-detail-title" data-capability="report_technician_work" data-capability-page="reports">'
+      + '<header><div><h2 id="twr-grade-detail-title"></h2><p id="twr-grade-detail-dates"></p></div><button type="button" class="secondary-button" id="twr-grade-detail-close">Close</button></header>'
+      + '<p id="twr-grade-detail-status" role="status"></p><div class="report-table-wrap" tabindex="0" role="region" aria-label="Completed work details">'
+      + '<table class="report-table" data-no-serial><thead><tr><th scope="col">S.No</th><th scope="col">IMEI / Serial</th><th scope="col">Model</th><th scope="col">Grade</th><th scope="col">Technician / Department</th><th scope="col">Completed · UAE</th></tr></thead><tbody id="twr-grade-detail-rows"></tbody></table></div>'
+      + '<div class="twr-pager"><button class="secondary-button" id="twr-grade-detail-prev" type="button">Previous</button><span id="twr-grade-detail-range" role="status"></span>'
+      + '<button class="secondary-button" id="twr-grade-detail-next" type="button">Next</button></div></dialog>');
     target.replaceChildren(root);
     setRange(dateRange('today'));
     root.querySelectorAll('[data-twr-view]').forEach(button => button.addEventListener('click', () => {
@@ -373,14 +490,29 @@
     });
     $('#twr-table').tHead.addEventListener('click', event => {
       const button = event.target.closest('[data-twr-sort]');
-      if (view !== 'detail' || !button || !report || busy || exporting || !can(sortCap)) return;
+      if (!button || !report || busy || exporting || !can(sortCap)) return;
       const index = Number(button.dataset.twrSort);
+      if (view === 'grades') {
+        const [kind] = gradeColumns[index];
+        gradeSort = {kind,desc:gradeSort.kind===kind?!gradeSort.desc:kind!=='name'};
+        offset = 0;
+        refresh(index);
+        return;
+      }
       const {kind, key} = columnsFor(report)[index];
       const desc = sort.kind === kind && sort.key === key ? !sort.desc : kind !== 'name';
       sort = {kind, key, desc};
       offset = 0;
       refresh(index);
     });
+    $('#twr-table').addEventListener('click', event => {
+      const button = event.target.closest('[data-twr-credit]');
+      if (button) openGradeDetails(button);
+    });
+    $('#twr-grade-detail-close').addEventListener('click', closeGradeDetails);
+    $('#twr-grade-dialog').addEventListener('cancel', event => { event.preventDefault(); closeGradeDetails(); });
+    $('#twr-grade-detail-prev').addEventListener('click', () => showGradeDetails(gradeDetail.offset-pageSize));
+    $('#twr-grade-detail-next').addEventListener('click', () => showGradeDetails(gradeDetail.offset+pageSize));
     root.querySelectorAll('[data-twr-export]').forEach(button => {
       button.addEventListener('click', () => output(button.dataset.twrExport));
     });
@@ -395,8 +527,9 @@
         if (!dateAccess() && (range[0] !== todayUae() || range[1] !== todayUae())) {
           setRange(dateRange('today'));
           refresh();
-        } else if (!can(sortCap) && sort !== defaultSort) {
+        } else if (!can(sortCap) && (sort !== defaultSort || gradeSort !== defaultGradeSort)) {
           sort = defaultSort;
+          gradeSort = defaultGradeSort;
           offset = 0;
           refresh();
         } else {

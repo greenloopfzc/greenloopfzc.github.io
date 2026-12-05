@@ -16,6 +16,7 @@
 .twr-pager { margin-top: 1rem; }
 .twr-options { margin-bottom: .85rem; }
 .twr-options label { display: inline-flex; align-items: center; gap: .45rem; }
+.twr-options .twr-exports { margin-inline-start: auto; }
 .twr-options input { accent-color: var(--nm-accent, #0f7451); }
 
 .technician-work-report .report-table-wrap {
@@ -147,10 +148,48 @@
   border-color: currentColor;
 }
 .technician-work-report .twr-grade-table {
-  min-width: 28rem;
+  min-width: 39rem;
   table-layout: auto;
+}
+.technician-work-report .twr-grade-table thead .twr-sort {
+  width: auto;
+  padding: .2rem .3rem;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 .technician-work-report .twr-grade-table tfoot :is(th,td) {
   background: var(--nm-green-bg, #e5f3ec);
   font-weight: 700;
 }
+
+.technician-work-report .twr-grade-table .twr-credit {
+  min-width: 2.25rem;
+  min-height: 1.85rem;
+  padding: .1rem .4rem;
+  border: 0;
+  border-radius: 5px;
+  background: var(--nm-green-bg, #e5f3ec);
+  color: var(--nm-green, #09674c);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: .2rem;
+  cursor: pointer;
+}
+
+.twr-grade-dialog {
+  width: min(62rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: clamp(.8rem, 2vw, 1.5rem);
+  color: var(--nm-ink, #24343b);
+  background: var(--nm-card, #f4f7fa);
+  border: 1px solid var(--nm-line, #ccd9df);
+  border-radius: 16px;
+}
+.twr-grade-dialog::backdrop { background: rgb(15 30 43 / 55%); }
+.twr-grade-dialog header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.twr-grade-dialog header :is(h2,p) { margin: 0 0 .4rem; }
+.twr-grade-dialog .secondary-button { width: auto; }
+.twr-grade-dialog .report-table { min-width: 36rem; }
