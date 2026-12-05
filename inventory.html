@@ -16,10 +16,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-    <link rel="stylesheet" href="css/inventory.css?v=20261205-available-stock-receipts-1">
+    <link rel="stylesheet" href="css/inventory.css?v=20261205-part-receipt-options-1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261119-parts-queue-membership-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261205-part-receipt-options-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <script defer src="js/imei-canonical.js?v=20261117-primary-imei-1"></script>
 <script defer src="js/imei-scan.js?v=20261118-lab-single-notice-1"></script>
@@ -36,7 +36,7 @@
   <link rel="stylesheet" href="css/record-search.css?v=20261017-find-record-popup-1">
   <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
     <script defer src="js/part-notifications.js?v=20261130-rma-sidebar-badge-1"></script>
-  <script defer src="js/inventory.js?v=20261205-available-stock-receipts-1"></script>
+  <script defer src="js/inventory.js?v=20261205-part-receipt-options-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
@@ -68,15 +68,18 @@
               <button id="show-inventory-stock" class="secondary-button" type="button" aria-pressed="true" aria-controls="inventory-available-panel" data-capability="view">Available Stock</button>
             </nav>
             <section class="form-panel inventory-receipt-panel">
-              <div class="form-panel-heading"><span class="section-number">01</span><div><h2>Receive parts against invoice</h2><p>Example: 1,000 cameras with total cost AED 1,000 become AED 1.00 per camera.</p></div></div>
+              <div class="form-panel-heading"><span class="section-number">01</span><div><h2>Receive parts against invoice</h2></div></div>
               <form id="inventory-receipt-form" novalidate>
                 <div class="receipt-grid">
                   <label>Invoice number<input id="receipt-invoice" required autocomplete="off" placeholder="Example: INV-CN-1024"></label>
                   <label>Origin<select id="receipt-origin" required><option value="local">Local</option><option value="china">China</option><option value="other">Other</option></select></label>
                   <label>Part name<div class="inventory-master-control"><select id="receipt-part-name" required><option value="">Loading part names...</option></select><button id="add-inventory-part-name" class="master-add" type="button" title="Add part name">+</button><button id="remove-inventory-part-name" class="master-remove" type="button" title="Remove selected part name">−</button></div></label>
                   <label>Received quantity<input id="receipt-quantity" type="number" min="1" step="1" required placeholder="1000"></label>
-                  <label>Total cost (AED)<input id="receipt-total-cost" type="number" min="0" step="0.01" required placeholder="1000"></label>
-                  <label>Unit cost <span id="receipt-unit-cost">AED 0.00</span></label>
+                  <label>Model <small>Optional</small><input id="receipt-part-model" maxlength="100" autocomplete="off" placeholder="Example: iPhone 15 Pro"></label>
+                  <label>Color <small>Optional</small><input id="receipt-part-color" maxlength="100" autocomplete="off" placeholder="Example: Black"></label>
+                  <label>Battery Capacity <small>Optional</small><select id="receipt-battery-capacity"><option value="">Select capacity</option><option>High Capacity</option><option>Standard Capacity</option></select></label>
+                  <label>Total Cost (AED) <small>Optional</small><input id="receipt-total-cost" type="number" min="0" max="9999999999.99" step="0.01" placeholder="1000"></label>
+                  <label>Unit Cost <span id="receipt-unit-cost">—</span></label>
                   <label class="receipt-notes">Notes <small>Optional</small><input id="receipt-notes" autocomplete="off" placeholder="Supplier, compatibility, or other details"></label>
                   <button id="save-receipt" class="primary-button" type="submit">Receive parts</button>
                 </div>
@@ -96,7 +99,7 @@
               <p id="inventory-available-receipt-context">Receipt columns show the latest receipt for each stock lot.</p>
               <div class="inventory-available-table-wrap" tabindex="0" role="region" aria-label="Available parts stock table" hidden>
                 <table class="inventory-table inventory-receipts-table inventory-available-table" aria-label="Available parts stock" aria-describedby="inventory-available-receipt-context" data-no-serial>
-                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Invoice</th><th scope="col">Origin</th><th scope="col">Received Qty</th><th scope="col">Available Qty</th><th scope="col">Total Cost (AED)</th><th scope="col">Unit Cost (AED)</th><th scope="col">Notes</th></tr></thead>
+                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Model</th><th scope="col">Color</th><th scope="col">Battery Capacity</th><th scope="col">Invoice</th><th scope="col">Origin</th><th scope="col">Received Qty</th><th scope="col">Available Qty</th><th scope="col">Total Cost (AED)</th><th scope="col">Unit Cost (AED)</th><th scope="col">Notes</th></tr></thead>
                   <tbody id="inventory-available-list"></tbody>
                 </table>
               </div>
@@ -117,8 +120,8 @@
               </div>
               <div class="inventory-table-wrap" tabindex="0" role="region" aria-label="Part receipts table">
                 <table class="inventory-table inventory-receipts-table" aria-label="Part receipts" data-no-serial>
-                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Invoice</th><th scope="col">Origin</th><th scope="col">Received Qty</th><th scope="col">Total Cost (AED)</th><th scope="col">Unit Cost (AED)</th><th scope="col">Notes</th><th scope="col">Received · UAE</th><th scope="col">Receipt No.</th></tr></thead>
-                  <tbody id="inventory-receipt-list"><tr><td colspan="10" class="inventory-empty">Loading receipts…</td></tr></tbody>
+                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Model</th><th scope="col">Color</th><th scope="col">Battery Capacity</th><th scope="col">Invoice</th><th scope="col">Origin</th><th scope="col">Received Qty</th><th scope="col">Total Cost (AED)</th><th scope="col">Unit Cost (AED)</th><th scope="col">Notes</th><th scope="col">Received · UAE</th><th scope="col">Receipt No.</th></tr></thead>
+                  <tbody id="inventory-receipt-list"><tr><td colspan="13" class="inventory-empty">Loading receipts…</td></tr></tbody>
                 </table>
               </div>
             </section>

@@ -14,6 +14,9 @@
   const invoice = document.querySelector("#receipt-invoice");
   const origin = document.querySelector("#receipt-origin");
   const partName = document.querySelector("#receipt-part-name");
+  const partModel = document.querySelector("#receipt-part-model");
+  const partColor = document.querySelector("#receipt-part-color");
+  const batteryCapacity = document.querySelector("#receipt-battery-capacity");
   const quantity = document.querySelector("#receipt-quantity");
   const totalCost = document.querySelector("#receipt-total-cost");
   const unitCost = document.querySelector("#receipt-unit-cost");
@@ -37,15 +40,9 @@
   function setMenu(open) { sidebar.classList.toggle("is-open", open); backdrop.hidden = !open; document.body.classList.toggle("menu-open", open); }
 
   function updateUnitCost() {
-    const receivedQuantity = Number(quantity.value || 0);
-    const receivedTotal = Number(totalCost.value || 0);
-    unitCost.textContent = receivedQuantity > 0 ? money(receivedTotal / receivedQuantity) : "AED 0.00";
-  }
-
-  function automaticSku() {
-    const safePart = partName.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-    const safeInvoice = invoice.value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-    return `PART-${safePart}-${safeInvoice}`;
+    const receivedQuantity = quantity.valueAsNumber;
+    const receivedTotal = totalCost.valueAsNumber;
+    unitCost.textContent = receivedQuantity > 0 && Number.isFinite(receivedTotal) ? money(receivedTotal / receivedQuantity) : "—";
   }
 
   function missingInventoryFunction(error) {
@@ -107,6 +104,7 @@
       <tr>
         <td>${offset + index + 1}</td>
         <td class="receipt-part">${escapeHtml(row.part_name || "—")}</td>
+        ${partAttributeCells(row)}
         <td>${escapeHtml(row.invoice_number || "—")}</td>
         <td class="history-origin">${escapeHtml(row.source_origin || "—")}</td>
         <td>${receiptNumber(row.quantity_received)}</td>
@@ -119,13 +117,18 @@
     `).join("");
   }
 
+  function partAttributeCells(row) {
+    return [row.part_model, row.part_color, row.battery_capacity]
+      .map(value => `<td>${escapeHtml(value || "—")}</td>`).join("");
+  }
+
   function receiptNumber(value, decimals = 0) {
     if (value == null || value === "") return "—";
     return Number(value).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   }
 
   function showReceiptTableMessage(message) {
-    receiptList.innerHTML = `<tr><td colspan="10" class="inventory-empty">${escapeHtml(message)}</td></tr>`;
+    receiptList.innerHTML = `<tr><td colspan="13" class="inventory-empty">${escapeHtml(message)}</td></tr>`;
   }
 
   const refreshAvailableStock = document.querySelector("#refresh-available-parts");
@@ -149,6 +152,7 @@
         <tr>
           <td>${availableOffset + index + 1}</td>
           <td class="receipt-part">${escapeHtml(row.part_name || "Unknown part")}</td>
+          ${partAttributeCells(row)}
           <td>${escapeHtml(row.invoice_number || "—")}</td>
           <td class="history-origin">${escapeHtml(row.source_origin || "—")}</td>
           <td>${receiptNumber(row.quantity_received)}</td>
@@ -158,7 +162,7 @@
           <td class="receipt-note">${escapeHtml(row.notes || "—")}</td>
         </tr>
       `).join("")
-      : '<tr><td colspan="9" class="inventory-empty">No parts match the current view.</td></tr>';
+      : '<tr><td colspan="12" class="inventory-empty">No parts match the current view.</td></tr>';
     availableTable.hidden = false;
     availablePagination.hidden = !total;
     document.querySelector("#inventory-available-range").textContent =
@@ -204,6 +208,7 @@
   }
 
   const receiptFilters = entryView ? null : window.GREENLOOP_FILTERS.remote('inventory-receipt-filters', {
+    client:()=>({rpc:(_name,args)=>api().rpc('get_part_inventory_receipt_details_v1',args)}),
     before:receiptList.closest('.inventory-table-wrap'),source:'inventory_receipts',dateKey:'received_at',dateLabel:'Received',placeholder:'Search part, invoice or notes',
     fields:[['part_name','Part'],['source_origin','Origin']],
     onResult:data=>{renderReceipts(data.rows,receiptFilters.offset);receiptFilters.bar.querySelector('.table-filter-status').textContent=`${data.total} receipts · ${data.totals.quantity} parts · AED ${Number(data.totals.total_cost).toFixed(2)}`;},
@@ -231,27 +236,30 @@
     button.textContent = "Receiving...";
     savingReceipt = true;
     try {
-    let data;
-    let error;
-    ({ data, error } = await api().rpc("receive_part_inventory_with_invoice", {
-      p_sku: automaticSku(),
-      p_part_name: partName.value,
-      p_invoice_number: invoice.value.trim(),
-      p_source_origin: origin.value,
-      p_quantity_received: Number(quantity.value),
-      p_total_cost: Number(totalCost.value),
-      p_notes: notes.value.trim() || null
-    }));
-    if (missingInventoryFunction(error)) error = new Error("Run the latest Greenloop database update before receiving parts.");
-    if (error) { setMessage(error.message || "Inventory receipt could not be saved."); return; }
-    const result = Array.isArray(data) ? data[0] : data;
-    form.reset();
-    origin.value = "local";
-    updateUnitCost();
-    setMessage(`${result?.part_name || "Part"} received. ${result?.stock_quantity || 0} units are now in stock at ${money(result?.average_unit_cost)} average cost.`, true);
-    showToast("Inventory receipt saved. Parts can now be issued to Laboratory jobs.");
-    if (entryView) return;
-    try { await loadData(); } catch (_) { setMessage("Inventory receipt saved. The stock table could not refresh; use Refresh before continuing.", true); }
+      const { data, error } = await api().rpc("receive_part_inventory_with_invoice_v2", {
+        p_part_name: partName.value,
+        p_invoice_number: invoice.value.trim(),
+        p_source_origin: origin.value,
+        p_quantity_received: quantity.valueAsNumber,
+        p_total_cost: totalCost.value === "" ? null : totalCost.valueAsNumber,
+        p_notes: notes.value.trim() || null,
+        p_part_model: partModel.value.trim() || null,
+        p_part_color: partColor.value.trim() || null,
+        p_battery_capacity: batteryCapacity.value || null
+      });
+      if (missingInventoryFunction(error)) throw new Error("Install the Parts Entry options update before receiving parts.");
+      if (error) throw error;
+      if (!data?.receipt_number) throw new Error("The receipt could not be verified. Check Receipt Details before retrying.");
+      form.reset();
+      updateUnitCost();
+      const cost = data.average_unit_cost == null ? "" : " at " + money(data.average_unit_cost) + " average cost";
+      setMessage(data.part_name + " received. " + data.stock_quantity + " units are now in stock" + cost + ".", true);
+      showToast("Inventory receipt saved. Parts can now be issued to Laboratory jobs.");
+      if (!entryView) {
+        try { await loadData(); } catch (_) {
+          setMessage("Inventory receipt saved. Use Refresh to update the stock table.", true);
+        }
+      }
     } finally {
       savingReceipt = false;
       button.disabled = false;

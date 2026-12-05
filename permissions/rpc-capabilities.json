@@ -855,6 +855,15 @@
       "page": "inventory",
       "capability": "entry"
     },
+    "receive_part_inventory_with_invoice_v2": {
+      "page": "inventory",
+      "capability": "entry"
+    },
+    "get_part_inventory_receipt_details_v1": {
+      "page": "inventory",
+      "capability": "view",
+      "read": true
+    },
     "receive_part_stock_lot": {
       "page": "inventory",
       "capability": "entry"
@@ -3272,6 +3281,15 @@
   "receive_part_inventory_with_invoice": {
     "page": "inventory",
     "capability": "entry"
+  },
+  "receive_part_inventory_with_invoice_v2": {
+    "page": "inventory",
+    "capability": "entry"
+  },
+  "get_part_inventory_receipt_details_v1": {
+    "page": "inventory",
+    "capability": "view",
+    "read": true
   },
   "receive_part_stock_lot": {
     "page": "inventory",

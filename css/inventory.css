@@ -8,13 +8,14 @@
 .inventory-stats article:nth-child(4) strong { font-size: .94rem; letter-spacing: 0; }
 .inventory-receipt-panel, .inventory-stock-panel, .inventory-history-panel { overflow: hidden; }
 #inventory-receipt-form { padding-top: 4px; }
-.receipt-grid { display: grid; grid-template-columns: 1.2fr .75fr 1.55fr .85fr 1fr .8fr 1.5fr auto; align-items: end; gap: 11px; }
+.receipt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 11px; }
 .receipt-grid > label { display: grid; gap: 6px; color: #405348; font-size: .71rem; font-weight: 800; }
 .receipt-grid label small { color: #8a9b91; font-size: .59rem; font-weight: 700; text-transform: uppercase; }
 .receipt-grid input, .receipt-grid select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #d4e2d9; border-radius: 8px; padding: 0 10px; color: #273e31; background: #fff; font: inherit; font-size: .76rem; }
 .inventory-master-control { display: grid; grid-template-columns: minmax(0, 1fr) 31px 31px; gap: 4px; }
 .inventory-master-control .master-add, .inventory-master-control .master-remove { min-width: 0; min-height: 42px; padding: 0; font-size: 1rem; }
 #receipt-unit-cost { display: flex; min-height: 42px; align-items: center; border: 1px solid #d5e8dc; border-radius: 8px; padding: 0 10px; color: #126848; background: #f2faf5; font-size: .78rem; }
+.receipt-notes { grid-column: span 2; }
 .receipt-grid > .primary-button { min-height: 42px; white-space: nowrap; }
 .inventory-stock-panel .form-panel-heading, .inventory-history-panel .form-panel-heading { align-items: center; }
 .inventory-table-wrap { overflow-x: auto; }
@@ -50,17 +51,17 @@
 .inventory-details-views .secondary-button[aria-pressed="true"] { background: var(--nm-accent-soft, #d9ece3); color: var(--nm-accent, #087651); border-color: var(--nm-accent, #087651); box-shadow: var(--nm-inset, none); }
 #inventory-history-panel { min-width: 0; padding: 0; }
 #inventory-history-panel .inventory-table-wrap { overflow-x: auto; }
-.inventory-receipts-table { min-width: 1060px; font-size: .84rem; }
+.inventory-receipts-table { min-width: 1340px; font-size: .84rem; }
 .inventory-receipts-table thead th { font-size: .69rem; letter-spacing: .02em; }
 .inventory-receipts-table tr > :first-child:not([colspan]) { width: 1%; padding-inline: 9px; font-variant-numeric: tabular-nums; }
 .inventory-receipts-table .receipt-part { font-weight: 600; }
 .inventory-receipts-table .receipt-note { min-width: 160px; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400; text-align: left !important; }
-#inventory-history-panel .inventory-receipts-table td:nth-child(n+5):nth-child(-n+7) { font-variant-numeric: tabular-nums; }
+#inventory-history-panel .inventory-receipts-table td:nth-child(n+8):nth-child(-n+10) { font-variant-numeric: tabular-nums; }
 #inventory-history-panel .table-filter-pagination button { width: auto; }
 #inventory-available-receipt-context { margin: 0; padding: 0 20px 12px; color: var(--nm-muted, #526b79); font-size: .78rem; }
 .inventory-available-table-wrap { overflow-x: auto; }
-#inventory-available-panel .inventory-available-table { min-width: 930px; }
+#inventory-available-panel .inventory-available-table { min-width: 1220px; }
 #inventory-available-panel .inventory-available-table tr > :nth-child(2) { text-align: left !important; }
-#inventory-available-panel .inventory-available-table td:nth-child(6) { font-variant-numeric: tabular-nums; }
+#inventory-available-panel .inventory-available-table td:nth-child(9) { font-variant-numeric: tabular-nums; }
 #inventory-available-panel .inventory-available-table .has-stock { color: var(--nm-accent, #087651); font-weight: 800; }
 #inventory-available-panel .inventory-available-table .no-stock { color: var(--nm-muted, #526b79); }
