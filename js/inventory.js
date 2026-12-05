@@ -8,11 +8,11 @@
 
   const config = window.GREENLOOP_CONFIG || {};
   const app = document.querySelector("#inventory-app");
+  if (entryView || detailsView) app.dataset.inventoryView = view;
   const permissionMessage = document.querySelector("#permission-message");
   const form = document.querySelector("#inventory-receipt-form");
   const invoice = document.querySelector("#receipt-invoice");
   const origin = document.querySelector("#receipt-origin");
-  const sku = document.querySelector("#receipt-sku");
   const partName = document.querySelector("#receipt-part-name");
   const quantity = document.querySelector("#receipt-quantity");
   const totalCost = document.querySelector("#receipt-total-cost");
@@ -53,16 +53,6 @@
     return error?.code === "PGRST202" || (text.includes("could not find the function public.") && text.includes("part_inventory"));
   }
 
-  function legacyReceiptDetails(row) {
-    const notesText = String(row.notes || "");
-    const invoiceMatch = notesText.match(/\[Inventory invoice:\s*([^|\]]+)/i);
-    const originMatch = notesText.match(/\|\s*Origin:\s*([^\]]+)/i);
-    return {
-      invoice: invoiceMatch?.[1]?.trim() || "--",
-      origin: originMatch?.[1]?.trim() || "--"
-    };
-  }
-
   async function loadPartNames(selected = partName.value) {
     const { data, error } = await api().rpc("get_entry_options", { p_option_group: "part_name" });
     if (error) throw error;
@@ -97,10 +87,10 @@
   }
 
   function renderStock(sourceRows) {
-    const rows = window.GREENLOOP_FILTERS.use('inventory-stock-filters', sourceRows, {before:stockList.closest('.inventory-table-wrap'),fields:[['part_name','Part'],['last_origin','Origin']],onChange:()=>renderStock(sourceRows),searchFields:['sku','part_name','last_invoice_number','last_origin']});
+    const rows = window.GREENLOOP_FILTERS.use('inventory-stock-filters', sourceRows, {before:stockList.closest('.inventory-table-wrap'),fields:[['part_name','Part'],['last_origin','Origin']],onChange:()=>renderStock(sourceRows),searchFields:['part_name','last_invoice_number','last_origin']});
     stockList.innerHTML = rows.length
-      ? rows.map((row) => `<tr><td>${escapeHtml(row.sku)}</td><td><strong>${escapeHtml(row.part_name)}</strong></td><td>${Number(row.total_received||0).toLocaleString()}</td><td>${Number(row.stock_quantity||0).toLocaleString()}</td><td>${Number(row.used_in_phones||0).toLocaleString()}</td><td>${Number(row.damaged_quantity||0).toLocaleString()}</td><td>${Number(row.faulty_quantity||0).toLocaleString()}</td><td>${Number(row.issued_pending||0).toLocaleString()}</td><td>${money(row.unit_cost)}</td><td>${money(row.stock_value)}</td><td>${escapeHtml(row.last_invoice_number||"—")}</td><td class="history-origin">${escapeHtml(row.last_origin||"—")}</td><td>${dateTime(row.last_received_at)}</td></tr>`).join("")
-      : '<tr><td colspan="13" class="inventory-empty">No parts match these filters.</td></tr>';
+      ? rows.map((row) => `<tr><td><strong>${escapeHtml(row.part_name)}</strong></td><td>${Number(row.total_received||0).toLocaleString()}</td><td>${Number(row.stock_quantity||0).toLocaleString()}</td><td>${Number(row.used_in_phones||0).toLocaleString()}</td><td>${Number(row.damaged_quantity||0).toLocaleString()}</td><td>${Number(row.faulty_quantity||0).toLocaleString()}</td><td>${Number(row.issued_pending||0).toLocaleString()}</td><td>${money(row.unit_cost)}</td><td>${money(row.stock_value)}</td><td>${escapeHtml(row.last_invoice_number||"—")}</td><td class="history-origin">${escapeHtml(row.last_origin||"—")}</td><td>${dateTime(row.last_received_at)}</td></tr>`).join("")
+      : '<tr><td colspan="12" class="inventory-empty">No parts match these filters.</td></tr>';
     document.querySelector("#stat-part-types").textContent = rows.length.toLocaleString();
     document.querySelector("#stat-units").textContent = rows.reduce((total, row) => total + Number(row.stock_quantity || 0), 0).toLocaleString();
     document.querySelector("#stat-value").textContent = money(rows.reduce((total, row) => total + Number(row.stock_value || 0), 0));
@@ -110,32 +100,46 @@
 
   function renderReceipts(rows) {
     receiptList.innerHTML = rows.length
-      ? rows.map((row) => `<tr><td>${dateTime(row.received_at)}</td><td>${escapeHtml(row.receipt_number)}</td><td>${escapeHtml(row.invoice_number)}</td><td>${escapeHtml(row.sku)}</td><td>${escapeHtml(row.part_name)}</td><td class="history-origin">${escapeHtml(row.source_origin)}</td><td>${Number(row.quantity_received).toLocaleString()}</td><td>${money(row.total_cost)}</td><td>${money(row.unit_cost)}</td></tr>`).join("")
-      : '<tr><td colspan="9" class="inventory-empty">No receipts match these filters.</td></tr>';
+      ? rows.map((row) => `<tr><td>${dateTime(row.received_at)}</td><td>${escapeHtml(row.receipt_number)}</td><td>${escapeHtml(row.invoice_number)}</td><td>${escapeHtml(row.part_name)}</td><td class="history-origin">${escapeHtml(row.source_origin)}</td><td>${Number(row.quantity_received).toLocaleString()}</td><td>${money(row.total_cost)}</td><td>${money(row.unit_cost)}</td></tr>`).join("")
+      : '<tr><td colspan="8" class="inventory-empty">No receipts match these filters.</td></tr>';
   }
 
   const availableList = document.querySelector("#inventory-available-list");
   const availableMessage = document.querySelector("#inventory-available-message");
+  const availableTable = document.querySelector(".inventory-available-table-wrap");
+  const availableFilters = document.querySelector(".inventory-available-filters");
+  const availableSearch = document.querySelector("#inventory-available-search");
+  const availableStatus = document.querySelector("#inventory-available-status");
 
   const availablePagination = document.querySelector("#inventory-available-pagination");
   const availablePrevious = document.querySelector("#inventory-available-prev");
   const availableNext = document.querySelector("#inventory-available-next");
   const availablePageSize = 50;
-  let availableParts = [];
+  let availableParts = null;
   let availableOffset = 0;
 
   function renderAvailablePage() {
-    const end = Math.min(availableOffset + availablePageSize, availableParts.length);
-    availableList.innerHTML = availableParts.length
-      ? availableParts.slice(availableOffset, end).map(({ name, quantity }) =>
-        "<tr><th scope=\"row\">" + escapeHtml(name) + "</th><td>" + quantity.toLocaleString() + "</td></tr>"
-      ).join("")
-      : '<tr><td colspan="2" class="inventory-empty">No inventory parts recorded.</td></tr>';
-    availablePagination.hidden = !availableParts.length;
+    if (!availableParts) return;
+    const query = availableSearch.value.trim().toLowerCase();
+    const status = availableStatus.value;
+    const matching = availableParts.filter(({ name, quantity }) =>
+      name.toLowerCase().includes(query) && (status === "all" || (status === "in" ? quantity > 0 : quantity <= 0))
+    );
+    const lastOffset = Math.floor(Math.max(0, matching.length - 1) / availablePageSize) * availablePageSize;
+    availableOffset = Math.min(availableOffset, lastOffset);
+    const end = Math.min(availableOffset + availablePageSize, matching.length);
+    availableList.innerHTML = matching.length
+      ? matching.slice(availableOffset, end).map(({ name, quantity }, index) => {
+        const rowNumber = availableOffset + index + 1;
+        const quantityClass = quantity > 0 ? "has-stock" : "no-stock";
+        return `<tr><td>${rowNumber}</td><th scope="row">${escapeHtml(name)}</th><td class="${quantityClass}">${quantity.toLocaleString()}</td></tr>`;
+      }).join("")
+      : '<tr><td colspan="3" class="inventory-empty">No parts match the current view.</td></tr>';
+    availablePagination.hidden = !matching.length;
     document.querySelector("#inventory-available-range").textContent =
-      "Showing " + (availableOffset + 1) + "–" + end + " of " + availableParts.length;
+      "Showing " + (availableOffset + 1) + "–" + end + " of " + matching.length;
     availablePrevious.disabled = availableOffset === 0;
-    availableNext.disabled = end === availableParts.length;
+    availableNext.disabled = end === matching.length;
   }
 
   async function loadAvailableStock() {
@@ -147,17 +151,22 @@
       const stock = await getStock();
       const quantities = new Map();
       for (const row of stock) {
-        const name = row.part_name?.trim() || row.sku || "Unknown part";
-        const key = name.toLowerCase();
+        const part = row.part_name?.trim();
+        const name = part || "Unknown part";
+        const key = part ? part.toLowerCase() : "lot:" + row.sku;
         if (!quantities.has(key)) quantities.set(key, { name, quantity: 0 });
         quantities.get(key).quantity += Number(row.stock_quantity || 0);
       }
-      availableParts = Array.from(quantities.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      availableOffset = Math.min(availableOffset, Math.floor(Math.max(0, availableParts.length - 1) / availablePageSize) * availablePageSize);
+      availableParts = Array.from(quantities.values()).sort((a, b) =>
+        Number(b.quantity > 0) - Number(a.quantity > 0) || a.name.localeCompare(b.name, undefined, { numeric: true })
+      );
+      availableTable.hidden = false;
       renderAvailablePage();
       availableMessage.hidden = true;
     } catch (error) {
+      availableParts = null;
       availableList.replaceChildren();
+      availableTable.hidden = true;
       availablePagination.hidden = true;
       availableMessage.textContent = error.message || "Available stock could not be loaded.";
     } finally {
@@ -183,32 +192,6 @@
     await receiptFilters.load();
   }
 
-  async function saveThroughExistingParts() {
-    const safeSku = (sku.value.trim() || automaticSku()).toUpperCase();
-    const receivedQuantity = Number(quantity.value);
-    const receivedTotal = Number(totalCost.value);
-    const { data: currentRows, error: currentError } = await api()
-      .from("part_inventory")
-      .select("stock_quantity, unit_cost")
-      .eq("sku", safeSku)
-      .limit(1);
-    if (currentError) throw currentError;
-    const current = currentRows?.[0];
-    const averageUnitCost = current
-      ? ((Number(current.stock_quantity || 0) * Number(current.unit_cost || 0)) + receivedTotal) / (Number(current.stock_quantity || 0) + receivedQuantity)
-      : receivedTotal / receivedQuantity;
-    const noteText = `[Inventory invoice: ${invoice.value.trim()} | Origin: ${origin.value}]${notes.value.trim() ? ` ${notes.value.trim()}` : ""}`;
-    const { error } = await api().rpc("add_part_inventory", {
-      p_sku: safeSku,
-      p_part_name: partName.value,
-      p_stock_quantity: receivedQuantity,
-      p_unit_cost: averageUnitCost,
-      p_notes: noteText
-    });
-    if (error) throw error;
-    return { part_name: partName.value, stock_quantity: Number(current?.stock_quantity || 0) + receivedQuantity, average_unit_cost: averageUnitCost };
-  }
-
   async function saveReceipt(event) {
     event.preventDefault();
     if (savingReceipt) return;
@@ -222,7 +205,7 @@
     let data;
     let error;
     ({ data, error } = await api().rpc("receive_part_inventory_with_invoice", {
-      p_sku: sku.value.trim() || automaticSku(),
+      p_sku: automaticSku(),
       p_part_name: partName.value,
       p_invoice_number: invoice.value.trim(),
       p_source_origin: origin.value,
@@ -272,6 +255,7 @@
       document.querySelector("#inventory-available-panel").hidden = !detailsView;
       app.hidden = false;
       if (detailsView) {
+        availableFilters.hidden = !can("search");
         await loadAvailableStock();
       } else {
         await loadPartNames();
@@ -291,6 +275,12 @@
   document.querySelector("#remove-inventory-part-name").addEventListener("click", () => removePartName().catch((error) => setMessage(error.message || "Part name could not be removed.")));
   document.querySelector("#refresh-inventory").addEventListener("click", () => loadData().catch((error) => setMessage(error.message || "Inventory could not be refreshed.")));
   document.querySelector("#refresh-available-parts").addEventListener("click", loadAvailableStock);
+  function applyAvailableFilters() {
+    availableOffset = 0;
+    renderAvailablePage();
+  }
+  availableSearch.addEventListener("input", applyAvailableFilters);
+  availableStatus.addEventListener("change", applyAvailableFilters);
   availablePrevious.addEventListener("click", () => { availableOffset -= availablePageSize; renderAvailablePage(); });
   availableNext.addEventListener("click", () => { availableOffset += availablePageSize; renderAvailablePage(); });
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));

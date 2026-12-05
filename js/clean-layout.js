@@ -150,7 +150,7 @@
   }
   function inventory() {
     const app = document.getElementById('inventory-app');
-    if (!app || app.dataset.cleanTabs) return;
+    if (!app || app.dataset.inventoryView || app.dataset.cleanTabs) return;
     const panes = [
       ['stock', 'Current Stock', app.querySelector('.inventory-stock-panel')],
       ['receive', 'Receive Parts', app.querySelector('.inventory-receipt-panel')],

@@ -8,7 +8,7 @@
 .inventory-stats article:nth-child(4) strong { font-size: .94rem; letter-spacing: 0; }
 .inventory-receipt-panel, .inventory-stock-panel, .inventory-history-panel { overflow: hidden; }
 #inventory-receipt-form { padding-top: 4px; }
-.receipt-grid { display: grid; grid-template-columns: 1.2fr .75fr 1fr 1.55fr .85fr 1fr .8fr 1.5fr auto; align-items: end; gap: 11px; }
+.receipt-grid { display: grid; grid-template-columns: 1.2fr .75fr 1.55fr .85fr 1fr .8fr 1.5fr auto; align-items: end; gap: 11px; }
 .receipt-grid > label { display: grid; gap: 6px; color: #405348; font-size: .71rem; font-weight: 800; }
 .receipt-grid label small { color: #8a9b91; font-size: .59rem; font-weight: 700; text-transform: uppercase; }
 .receipt-grid input, .receipt-grid select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid #d4e2d9; border-radius: 8px; padding: 0 10px; color: #273e31; background: #fff; font: inherit; font-size: .76rem; }
@@ -28,10 +28,34 @@
 @media (max-width: 1180px) { .receipt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .receipt-notes { grid-column: span 2; } }
 @media (max-width: 760px) { .inventory-stats, .receipt-grid { grid-template-columns: 1fr; } .receipt-notes { grid-column: auto; } .inventory-stats article { min-height: auto; } }
 
-#inventory-available-panel { max-width: 720px; }
-#inventory-available-panel .form-panel-heading { align-items: center; }
-#inventory-available-panel .inventory-table { min-width: 0; }
-#inventory-available-panel tbody th { font-size: inherit; letter-spacing: normal; text-transform: none; white-space: normal; }
-#inventory-available-panel th:last-child, #inventory-available-panel td:last-child { text-align: right; }
-#inventory-available-panel tbody td { font-weight: 700; font-variant-numeric: tabular-nums; }
-#inventory-available-panel .inventory-available-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
+#inventory-available-panel { width: 100%; min-width: 0; align-self: start; padding: 0; overflow: hidden; }
+.inventory-available-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 20px; }
+.inventory-available-toolbar h2 { margin: 0 auto 0 0; font-size: 1.05rem; }
+.inventory-available-filters { display: flex; gap: 10px; }
+.inventory-available-filters :is(input,select) { min-width: 0; min-height: 42px; padding: 0 12px; font: inherit; font-size: .86rem; }
+#inventory-available-search { width: min(240px, 100%); }
+#inventory-available-status, .inventory-available-toolbar .secondary-button, .inventory-available-pagination .secondary-button { width: auto; }
+#inventory-available-message { margin: 0; padding: 8px 20px 16px; color: var(--nm-muted, #526b79); }
+.inventory-available-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--nm-ink, #24343b); font-size: .88rem; }
+.inventory-available-table .inventory-number-col { width: 68px; }
+.inventory-available-table .inventory-qty-col { width: 148px; }
+.inventory-available-table :is(th,td) { padding: 9px 18px; border-block-start: 1px solid var(--nm-line, #cbd9e0); }
+.inventory-available-table thead th { background: var(--nm-field, #e5edf1); color: var(--nm-muted, #526b79); font-size: .72rem; font-weight: 700; text-align: left; }
+.inventory-available-table tbody th { color: inherit; font-size: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.inventory-available-table tbody tr:nth-child(even) { background: var(--nm-field, #edf3f5); }
+.inventory-available-table tr > :first-child:not([colspan]) { color: var(--nm-muted, #526b79); text-align: center; padding-inline: 6px; }
+#inventory-available-panel .inventory-available-table tr > :nth-child(2) { text-align: left !important; }
+#inventory-available-panel .inventory-available-table tr > :nth-child(3) { text-align: right !important; font-variant-numeric: tabular-nums; }
+.inventory-available-table .has-stock { color: var(--nm-accent, #087651); font-weight: 800; }
+.inventory-available-table .no-stock { color: var(--nm-muted, #526b79); }
+.inventory-available-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--nm-line, #cbd9e0); }
+#inventory-available-range { font-size: .8rem; text-align: center; }
+@media (max-width: 620px) {
+  .inventory-available-toolbar { padding: 12px; gap: 10px; }
+  .inventory-available-filters { order: 1; flex: 1 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #inventory-available-search { width: 100%; }
+  .inventory-available-table :is(th,td) { padding-inline: 10px; }
+  .inventory-available-table .inventory-number-col { width: 44px; }
+  .inventory-available-table .inventory-qty-col { width: 96px; }
+  .inventory-available-pagination { padding-inline: 10px; }
+}

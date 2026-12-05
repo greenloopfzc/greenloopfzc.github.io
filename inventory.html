@@ -16,7 +16,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-    <link rel="stylesheet" href="css/inventory.css?v=20261205-parts-inventory-1">
+    <link rel="stylesheet" href="css/inventory.css?v=20261205-inventory-table-1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261119-parts-queue-membership-1"></script>
@@ -36,13 +36,13 @@
   <link rel="stylesheet" href="css/record-search.css?v=20261017-find-record-popup-1">
   <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
     <script defer src="js/part-notifications.js?v=20261130-rma-sidebar-badge-1"></script>
-  <script defer src="js/inventory.js?v=20261205-parts-inventory-1"></script>
+  <script defer src="js/inventory.js?v=20261205-inventory-table-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <link rel="stylesheet" href="css/clean-layout.css?v=20261118-remove-workflow-help-2">
-  <script defer src="js/clean-layout.js?v=20261118-remove-workflow-help-2"></script>
+  <script defer src="js/clean-layout.js?v=20261205-inventory-table-1"></script>
   <script defer src="js/suspicious-badge.js?v=20261117-reader-battery-performance-1"></script>
 <link rel="stylesheet" href="css/imei-stage-notice.css?v=20261102-imei-scan-location-1">
 </head>
@@ -69,7 +69,6 @@
                 <div class="receipt-grid">
                   <label>Invoice number<input id="receipt-invoice" required autocomplete="off" placeholder="Example: INV-CN-1024"></label>
                   <label>Origin<select id="receipt-origin" required><option value="local">Local</option><option value="china">China</option><option value="other">Other</option></select></label>
-                  <label>SKU <small>Optional: automatic invoice lot</small><input id="receipt-sku" autocomplete="off" placeholder="Leave blank for invoice-specific SKU"></label>
                   <label>Part name<div class="inventory-master-control"><select id="receipt-part-name" required><option value="">Loading part names...</option></select><button id="add-inventory-part-name" class="master-add" type="button" title="Add part name">+</button><button id="remove-inventory-part-name" class="master-remove" type="button" title="Remove selected part name">−</button></div></label>
                   <label>Received quantity<input id="receipt-quantity" type="number" min="1" step="1" required placeholder="1000"></label>
                   <label>Total cost (AED)<input id="receipt-total-cost" type="number" min="0" step="0.01" required placeholder="1000"></label>
@@ -81,9 +80,22 @@
               <p id="receipt-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
             </section>
             <section id="inventory-available-panel" class="form-panel" hidden>
-              <div class="form-panel-heading"><div><h2>Available stock</h2></div><button id="refresh-available-parts" class="secondary-button" type="button" data-capability="view">Refresh</button></div>
+              <div class="inventory-available-toolbar">
+                <h2>Available stock</h2>
+                <div class="inventory-available-filters" hidden>
+                  <input id="inventory-available-search" type="search" aria-label="Search parts" placeholder="Search parts" autocomplete="off" data-capability="search">
+                  <select id="inventory-available-status" aria-label="Stock availability" data-capability="search"><option value="all">All parts</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
+                </div>
+                <button id="refresh-available-parts" class="secondary-button" type="button" data-capability="view">Refresh</button>
+              </div>
               <p id="inventory-available-message" role="status" hidden></p>
-              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th scope="col">Part</th><th scope="col">Available Qty</th></tr></thead><tbody id="inventory-available-list"></tbody></table></div>
+              <div class="inventory-available-table-wrap" hidden>
+                <table class="inventory-available-table" aria-label="Available parts stock" data-no-serial>
+                  <colgroup><col class="inventory-number-col"><col><col class="inventory-qty-col"></colgroup>
+                  <thead><tr><th scope="col">S.No</th><th scope="col">Part</th><th scope="col">Available Qty</th></tr></thead>
+                  <tbody id="inventory-available-list"></tbody>
+                </table>
+              </div>
               <div id="inventory-available-pagination" class="inventory-available-pagination" hidden>
                 <button id="inventory-available-prev" class="secondary-button" type="button" data-capability="view">Previous</button>
                 <span id="inventory-available-range" role="status"></span>
@@ -92,11 +104,11 @@
             </section>
             <section class="form-panel inventory-stock-panel">
               <div class="form-panel-heading"><span class="section-number">02</span><div><h2>Current stock</h2><p>These exact quantities are available to the Parts issue sheet. Issued and installed parts contribute to each device’s Ready Stock cost.</p></div><button id="refresh-inventory" class="secondary-button" type="button">Refresh</button></div>
-              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>SKU</th><th>Part</th><th>Total received</th><th>In stock</th><th>Used</th><th>Damaged</th><th>Faulty</th><th>Issued / pending</th><th>Average unit cost</th><th>Stock value</th><th>Latest invoice</th><th>Origin</th><th>Last received</th></tr></thead><tbody id="inventory-stock-list"></tbody></table></div>
+              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Part</th><th>Total received</th><th>In stock</th><th>Used</th><th>Damaged</th><th>Faulty</th><th>Issued / pending</th><th>Average unit cost</th><th>Stock value</th><th>Latest invoice</th><th>Origin</th><th>Last received</th></tr></thead><tbody id="inventory-stock-list"></tbody></table></div>
             </section>
             <section class="form-panel inventory-history-panel">
               <div class="form-panel-heading"><span class="section-number">03</span><div><h2>Invoice receipt history</h2><p>Every incoming quantity and its purchase cost stays recorded.</p></div></div>
-              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Received</th><th>Receipt no.</th><th>Invoice</th><th>SKU</th><th>Part</th><th>Origin</th><th>Quantity</th><th>Total cost</th><th>Unit cost</th></tr></thead><tbody id="inventory-receipt-list"></tbody></table></div>
+              <div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Received</th><th>Receipt no.</th><th>Invoice</th><th>Part</th><th>Origin</th><th>Quantity</th><th>Total cost</th><th>Unit cost</th></tr></thead><tbody id="inventory-receipt-list"></tbody></table></div>
             </section>
           </section>
         </div>
