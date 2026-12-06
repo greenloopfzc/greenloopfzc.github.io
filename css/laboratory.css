@@ -231,8 +231,9 @@ html[data-mode=dark] #technician-work-rows .lab-phone-row .lab-phone-card.is-act
 
 /* Compact B-DEPT work tray. Lab phone cards retain their separate layout. */
 body.app-page.frame-mode #frame-pending-panel .technician-lines-scroll{overflow-x:auto!important;max-width:100%}
-body.app-page.frame-mode #frame-pending-panel table.technician-lines-table{table-layout:auto!important;width:max-content!important;min-width:min(100%,64rem)!important;max-width:none!important;border-collapse:collapse!important;border-spacing:0!important;font-size:12px;line-height:1.25}
+body.app-page.frame-mode #frame-pending-panel table.technician-lines-table{table-layout:auto!important;width:100%!important;min-width:100%!important;max-width:none!important;border-collapse:collapse!important;border-spacing:0!important;font-size:12px;line-height:1.25}
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tr>:is(th,td){width:auto!important;min-width:0!important;height:auto!important;padding:6px 5px!important;vertical-align:middle;white-space:nowrap!important;overflow-wrap:normal!important;border:1px solid var(--nm-line,#d3dee5)!important}
+body.app-page.frame-mode #frame-pending-panel .technician-lines-table button.table-sort-heading{white-space:nowrap}
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tbody td{background:var(--nm-card,#f4f8fb)!important}
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tr>.gl-serial{width:34px!important;min-width:34px!important;max-width:34px!important;padding-inline:4px!important;text-align:center}
 body.app-page.frame-mode #frame-pending-panel :is(select,.line-save,.frame-pass-check,.frame-fail-check){box-sizing:border-box;min-height:32px!important;height:32px!important;margin:0!important;border-radius:8px;font-size:12px!important;line-height:1.2}

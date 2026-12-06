@@ -206,7 +206,7 @@
     frameScan=window.GREENLOOP_B_DEPT_SCAN.mount({host:framePendingPanel,getRows:()=>technicianRows,reload:()=>loadFrameRows(true),render:renderFrameLines,start:()=>workFilters.clear(),resetDrafts:()=>{frameDrafts.clear();technicianWorkRows.replaceChildren();},allowed:canSaveFrame,blocked:()=>frameSaving});
     linesKicker.hidden = true;
     technicianLinesTitle.textContent = "Pending work";
-    technicianLinesHelp.textContent = "Scan or select completed phones, then send them to Final QC together.";
+    technicianLinesHelp.textContent = "Tick a row to select visible phones below it, then complete the selection to send them to Final QC.";
     refreshFrameButton.hidden = false;
     saveFrameAllButton.hidden = false;
     const frameTable = linesHead.closest("table");
@@ -426,9 +426,29 @@
     }).join("");
   }
 
+  function visibleFrameCheckboxes() {
+    return [...technicianWorkRows.querySelectorAll('tr[data-step-id]:not([data-saved="yes"]) [data-frame-complete]')]
+      .filter(checkbox => {
+        const row = checkbox.closest('tr');
+        return !row.hidden && row.style.display !== 'none';
+      });
+  }
+
   function frameRowsToSave() {
-    return [...technicianWorkRows.querySelectorAll('tr[data-step-id]:not([data-saved="yes"])')]
-      .filter(row => !row.hidden && row.style.display !== 'none' && row.querySelector('[data-frame-complete]:checked'));
+    return visibleFrameCheckboxes().filter(checkbox => checkbox.checked).map(checkbox => checkbox.closest('tr'));
+  }
+
+  function selectFrameRowsBelow(checkbox) {
+    if (checkbox.checked) {
+      const visible = visibleFrameCheckboxes();
+      const index = visible.indexOf(checkbox);
+      if (index !== -1) {
+        for (const next of visible.slice(index + 1)) {
+          if (!next.disabled) next.checked = true;
+        }
+      }
+    }
+    syncFrameSaveAll();
   }
 
   function syncFrameSaveAll() {
@@ -1094,7 +1114,9 @@
       markLineChanged(row);
       return;
     }
-    if(event.target.matches("[data-frame-complete]")) syncFrameSaveAll();
+    if (event.target.matches("[data-frame-complete]") && canSaveFrame() && !frameSaving) {
+      selectFrameRowsBelow(event.target);
+    }
 
   });
   document.querySelector('#open-lab-bulk')?.addEventListener('click',event=>{
