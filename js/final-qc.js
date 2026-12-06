@@ -172,15 +172,28 @@
   }
 
   function syncFailureFields(row) {
+    const step=rowSteps.get(row.dataset.rowId);
+    const fromBDept=step?.qcVisit?.source==="b_dept";
+    const passingToLab=resultValue(row)==="frame"&&fromBDept;
     const fail=resultValue(row)==='fail'&&rowSteps.has(row.dataset.rowId), fields=row.querySelector('[data-failure-fields]');if(!fields)return;
-    fields.hidden=!fail;row.classList.toggle('is-qc-failed',fail);
+    fields.hidden=!fail&&!passingToLab;row.classList.toggle('is-qc-failed',fail||passingToLab);
     window.requestAnimationFrame(syncHorizontalScrollWidth);
     const completed=row.dataset.completed==='yes'||row.dataset.saving==='yes';
-    row.querySelectorAll('[data-failure-reason],[data-failure-technician]').forEach(c=>c.disabled=!fail||completed||!window.GREENLOOP_CAN?.('entry','final_qc'));
+    const edit=!completed&&window.GREENLOOP_CAN?.("entry","final_qc");
+    const showTechnician=passingToLab||(fail&&!fromBDept);
+    const reason=row.querySelector("[data-failure-reason]");
+    const technician=row.querySelector("[data-failure-technician]");
+    reason.closest(".final-failure-field").hidden=!fail;
+    technician.closest(".final-failure-field").hidden=!showTechnician;
+    technician.closest(".final-failure-field").querySelector("label").textContent=passingToLab?"Lab & Glass Technician":"Return Technician";
+    technician.setAttribute("aria-label",passingToLab?"Lab & Glass Technician":"Return Technician");
+    reason.disabled=!fail||!edit;
+    technician.disabled=!showTechnician||!edit;
+    row.querySelector("[data-rework-part]").closest(".final-failure-field").hidden=!fail||fromBDept;
     row.querySelectorAll('[data-add-failure-reason],[data-remove-failure-reason]').forEach(c=>c.disabled=!fail||completed||!window.GREENLOOP_CAN?.('manage_options','final_qc'));
-    syncReworkPartControls(row,fail&&!completed&&window.GREENLOOP_CAN?.('entry','final_qc'));
+    syncReworkPartControls(row,fail&&!fromBDept&&edit);
     const context=rowSteps.get(row.dataset.rowId)?.failureReturnContext;
-    row.querySelector('[data-failure-hint]').textContent=context?`IMEI ${getDevice(rowSteps.get(row.dataset.rowId))?.imei_1||''} · Return to ${context.department==='glass'?'Glass':'Laboratory'} · Previous: ${context.technician_name||'Unassigned'}`:'Scan a phone with completed Lab / Glass work before returning it.';
+    row.querySelector('[data-failure-hint]').textContent=passingToLab?"Pass · assign this phone to Lab & Glass":fromBDept?"Fail · return this phone to B-DEPT":context?`IMEI ${getDevice(rowSteps.get(row.dataset.rowId))?.imei_1||''} · Return to ${context.department==='glass'?'Glass':'Laboratory'} · Previous: ${context.technician_name||'Unassigned'}`:'Scan a phone with completed Lab / Glass work before returning it.';
   }
   async function loadFailureOptions(preferredRow,preferredReason) {
     const {data,error}=await getClient().rpc('get_final_qc_failure_options_v1',{});if(error)throw error;
@@ -221,12 +234,14 @@
 
   function syncFinalGradeRule(row) {
     syncFailureFields(row);
-    const isFrame = resultValue(row) === "frame";
-    const gradeSelect = row.querySelector("[data-final-grade]");
-    if (isFrame && gradeSelect) gradeSelect.value = "";
-    row.querySelectorAll("[data-final-grade], [data-add-grade], [data-remove-grade]").forEach((control) => {
-      control.disabled = isFrame;
-      control.title = isFrame ? "B-DEPT will decide the Final Grade" : control.dataset.originalTitle || control.title;
+    const result=resultValue(row);
+    const step=rowSteps.get(row.dataset.rowId);
+    const source=step?.qcVisit?.source;
+    row.querySelector("[data-qc-next-department]").textContent=source==="b_dept"?"Lab & Glass":"B-DEPT";
+    row.querySelector("[data-qc-source]").textContent=step?(source==="b_dept"?"From B-DEPT":source==="lab_glass"?"From Lab & Glass":"Other intake"):"";
+    const noRelease=result==="frame"||result==="fail";
+    row.querySelectorAll("[data-final-grade], [data-add-grade], [data-remove-grade]").forEach(control=>{
+      control.disabled=noRelease||row.dataset.completed==="yes"||row.dataset.saving==="yes";
     });
   }
 
@@ -258,7 +273,7 @@
     rowSequence += 1;
     const rowId = `final-qc-row-${rowSequence}`;
     return `<tr data-row-id="${rowId}">
-      <td class="final-imei-cell"><input class="final-row-imei" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan IMEI"><small data-row-state aria-live="polite" hidden></small></td>
+      <td class="final-imei-cell"><input class="final-row-imei" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan IMEI"><small data-qc-source></small><small data-row-state aria-live="polite" hidden></small></td>
       <td class="final-auto-cell" data-auto="model">-</td>
       <td class="final-auto-cell" data-auto="storage">-</td>
       <td class="final-auto-cell" data-auto="color">-</td>
@@ -268,8 +283,8 @@
       <td class="final-auto-cell" data-auto="supplier-grade">-</td>
       <td class="final-auto-cell" data-auto="initial-grade">-</td>
       <td class="final-grade-cell"><div class="final-grade-control"><select data-final-grade>${gradeOptions()}</select><button type="button" data-add-grade title="Add final grade">+</button><button type="button" class="remove" data-remove-grade title="Remove final grade">−</button></div></td>
-      <td class="final-result-cell pass"><label><input type="checkbox" data-result="pass"><span>Pass</span></label></td>
-      <td class="final-result-cell frame"><label><input type="checkbox" data-result="frame"><span>B-DEPT</span></label></td>
+      <td class="final-result-cell pass"><label><input type="checkbox" data-result="pass"><span>Ready Stock</span></label></td>
+      <td class="final-result-cell frame"><label><input type="checkbox" data-result="frame"><span data-qc-next-department>B-DEPT</span></label></td>
       <td class="final-result-cell fail"><label><input type="checkbox" data-result="fail"><span>Fail</span></label></td>
       <td class="final-save-cell">
         <button type="button" class="final-row-save" data-save-row>Save</button>
@@ -326,7 +341,7 @@
     rowSteps.delete(row.dataset.rowId);
     row.querySelector("[data-rework-part]").value = "";
     row.querySelector("[data-rework-parts]").replaceChildren();
-    row.querySelector("[data-failure-reason]").value="";row.querySelector("[data-failure-technician]").value="";syncFailureFields(row);
+    row.querySelector("[data-failure-reason]").value="";row.querySelector("[data-failure-technician]").value="";syncFinalGradeRule(row);
     row.querySelector("[data-battery-unavailable]").checked = false;
     syncBatteryAvailability(row);
     setRowState(row, "");
@@ -464,13 +479,14 @@
       return;
     }
     const step=snapshot.item;
+    if(!step.qcVisit?.token) throw new Error("Final QC visit could not be verified. Refresh and scan again.");
     verifiedBatteryDefaults([step.id],[step.batteryDefault]);
     const job = getJob(step) || {};
     const device = getDevice(step) || {};
     const supplier = getSupplier(job) || {};
     rowSteps.set(row.dataset.rowId, step);
-    row.querySelector("[data-failure-technician]").value=step.failureReturnContext?.technician_id||"";syncFailureFields(row);
-    if (resultValue(row) === "fail") void loadReworkPartOptions();
+    row.querySelector("[data-failure-technician]").value=step.failureReturnContext?.technician_id||"";syncFinalGradeRule(row);
+    if (resultValue(row) === "fail" && step.qcVisit.source!=="b_dept") void loadReworkPartOptions();
     row.querySelector('[data-auto="model"]').textContent = device.model || "-";
     row.querySelector('[data-auto="storage"]').textContent = device.storage_gb ? `${device.storage_gb} GB` : "-";
     row.querySelector('[data-auto="color"]').textContent = device.color || "-";
@@ -744,13 +760,15 @@
       return { ok: false, error: errorText };
     }
     const result = resultValue(row);
+    const fromBDept=step.qcVisit.source==="b_dept";
+    const route=result==="pass"?"ready_stock":result==="frame"?(fromBDept?"lab_glass":"b_dept"):result;
     const finalGrade = row.querySelector("[data-final-grade]").value;
     const finalBatteryInput = row.querySelector("[data-final-battery]");
     const finalBatteryText = finalBatteryInput.value.trim();
     const batteryUnavailable = getDevice(step)?.device_platform === "android" && row.querySelector("[data-battery-unavailable]").checked;
     const finalBattery = batteryUnavailable || finalBatteryText === "" ? null : Number(finalBatteryText);
     if (!result) {
-      const errorText = "Tick Pass, B-DEPT, or Fail.";
+      const errorText = "Choose a pass destination or Fail.";
       row.classList.add("is-error");
       setRowState(row, errorText, "is-error");
       return { ok: false, error: errorText };
@@ -780,9 +798,12 @@
     const failureReason=row.querySelector('[data-failure-reason]').value;
     const returnTechnician=row.querySelector('[data-failure-technician]').value;
     const parts = [];
-    if(result==='fail'){
-      const error=!step.failureReturnContext?'This phone has no completed Lab / Glass work to return to. Refresh the queue.':!failureReasons.some(r=>r.id===failureReason)?'Select a failure reason before returning this phone.':!failureTechnicians.some(t=>t.id===returnTechnician)?'Select an active return technician.':'';
-      if(error){setRowState(row,error,'is-error');return {ok:false,error};}
+    const assignmentNeeded=route==="lab_glass"||(route==="fail"&&!fromBDept);
+    const validation=route==="fail"&&!failureReasons.some(r=>r.id===failureReason)?"Select a failure reason before returning this phone.":
+      route==="fail"&&!fromBDept&&(!step.failureReturnContext||step.qcVisit.source!=="lab_glass")?"The previous workshop could not be verified. Refresh and scan again.":
+      assignmentNeeded&&!failureTechnicians.some(t=>t.id===returnTechnician)?"Select an active Lab & Glass technician.":"";
+    if(validation){setRowState(row,validation,"is-error");return {ok:false,error:validation};}
+    if(route==="fail"&&!fromBDept){
       for (const item of row.querySelector("[data-rework-parts]").children) {
         const input = item.querySelector("input");
         const quantity = input.valueAsNumber;
@@ -805,32 +826,12 @@
     try {
     setSubmitting(rowButton, true, "Saving...");
     setRowState(row, progressText, "is-loading");
-    const rpcResponse = result === "fail"
-      ? await getClient().rpc(parts.length ? "return_final_qc_with_parts_v1" : "return_final_qc_with_technician_v1", {
-        p_final_step_id:step.id, p_reason_id:failureReason, p_technician_id:returnTechnician,
-        p_context_token:step.failureReturnContext.context_token, p_final_battery_health:finalBattery,
-        p_battery_health_unavailable:batteryUnavailable, ...(parts.length ? {p_parts:parts} : {})
-      })
-      : result === "frame"
-      ? await getClient().rpc("route_final_qc_pass_to_frame_v3", {
-        p_job_id: getJob(step).id,
-        p_final_grade: null,
-        p_final_battery_health: finalBattery,
-        p_battery_health_unavailable: batteryUnavailable,
-        p_notes: "Final QC routed to B-DEPT for required work"
-      })
-      : await getClient().rpc("complete_final_qc_with_final_grade_v2", {
-        p_job_id: getJob(step).id,
-        p_result: result,
-        p_final_grade: result === "pass" ? finalGrade : null,
-        p_final_battery_health: finalBattery,
-        p_battery_health_unavailable: batteryUnavailable,
-        p_notes: result === "pass" ? "Final QC passed" : "Final QC failed",
-        p_failure_department: null,
-        p_failure_reason: null,
-        p_checks: []
-      });
-    const { data, error } = rpcResponse;
+    const {data,error}=await getClient().rpc("save_final_qc_route_v1",{
+      p_step_id:step.id,p_token:step.qcVisit.token,p_route:route,p_grade:route==="ready_stock"?finalGrade:null,
+      p_bh:finalBattery,p_bh_unavailable:batteryUnavailable,p_reason_id:route==="fail"?failureReason:null,
+      p_technician_id:assignmentNeeded?returnTechnician:null,p_parts:parts,
+      p_lab_context:step.failureReturnContext?.context_token||null
+    });
     row.dataset.saving = "";
     if (error) {
       setSubmitting(rowButton, false);
@@ -845,12 +846,14 @@
     row.classList.add("is-completed");
     row.querySelectorAll("input, select, button").forEach((control) => { control.disabled = true; });
     rowButton.textContent = "Saved";
-    setRowState(row, result === "pass"
-      ? `Passed - Attempt ${response?.attempt_number || "-"}`
-      : result === "frame" ? "Sent to B-DEPT - Grade pending" : `Failed - ${response?.technician_name||"Lab / Glass rework"} · ${response?.failure_reason||""}${parts.length ? " · Parts requested" : ""}`, "is-completed");
+    const destination=route==="ready_stock"?"Ready Stock":route==="b_dept"?"B-DEPT":route==="lab_glass"?"Lab & Glass":fromBDept?"B-DEPT":(response?.technician_name||"Lab & Glass");
+    const description=(route==="fail"?"Failed · returned to ":"Passed · sent to ")+destination+
+      (response?.attempt_number?" · Attempt "+response.attempt_number:"")+
+      (response?.failure_reason?" · "+response.failure_reason:"")+(parts.length?" · Parts requested":"");
+    setRowState(row,description,"is-completed");
     queueSteps = queueSteps.filter((candidate) => candidate.id !== step.id);
     scheduleQueueRefresh();
-    return { ok: true, result };
+    return { ok: true, route, description };
     } catch (error) {
       setRowState(row, error.message || "Could not save", "is-error");
       return { ok: false, error: error.message || "Could not save" };
@@ -871,11 +874,7 @@
       return;
     }
     if(!pendingModal.hidden)renderPendingJobs(pendingSearch.value);
-    showToast(result.result === "pass"
-      ? "Final QC passed. Phone sent to Ready Stock."
-      : result.result === "frame"
-        ? "Phone sent to B-DEPT. A B-DEPT Pass will send it to Ready Stock."
-        : "Final QC failed. Phone returned for Lab / Glass rework.");
+    showToast(result.description);
     focusNextInspection(row);
   }
 
@@ -894,20 +893,22 @@
     setSubmitting(button, true, "Saving Final QC...");
     let passed = 0;
     let framed = 0;
+    let lab = 0;
     let failed = 0;
     const errors = [];
     const results=await window.GREENLOOP_QC_FAST.saveRows(app,rows,(row,index)=>saveOneRow(row,`Saving ${index+1}/${rows.length}...`));
     results.forEach((result,index)=>{
       if(!result.ok)errors.push(`Line ${[...tableBody.rows].indexOf(rows[index])+1}: ${result.error}`);
-      else if(result.result==='pass')passed++;
-      else if(result.result==='frame')framed++;
+      else if(result.route==='ready_stock')passed++;
+      else if(result.route==='b_dept')framed++;
+      else if(result.route==="lab_glass")lab++;
       else failed++;
     });
     setSubmitting(button, false);
     if(!pendingModal.hidden)renderPendingJobs(pendingSearch.value);
-    if (passed + framed + failed) showToast(`${passed} ready, ${framed} sent to B-DEPT, and ${failed} failed.`);
-    if (errors.length) setMessage(`${passed + framed + failed} completed. ${errors.length} row(s) need correction. ${errors[0]}`);
-    else setMessage(`${passed + framed + failed} scanned Final QC row(s) completed successfully.`, true);
+    if (passed + framed + lab + failed) showToast(`${passed} ready, ${framed} sent to B-DEPT, ${lab} sent to Lab & Glass, and ${failed} failed.`);
+    if (errors.length) setMessage(`${passed + framed + lab + failed} completed. ${errors.length} row(s) need correction. ${errors[0]}`);
+    else setMessage(`${passed + framed + lab + failed} scanned Final QC row(s) completed successfully.`, true);
   }
 
   function resetTray() {
@@ -1032,7 +1033,7 @@
     if (event.target.matches("[data-result]")) {
       applyResultRules(row, event.target);
       row.dataset.manualResult = "yes";
-      if (resultValue(row) === "fail" && rowSteps.has(row.dataset.rowId)) void loadReworkPartOptions();
+      if (resultValue(row) === "fail" && rowSteps.get(row.dataset.rowId)?.qcVisit?.source==="lab_glass") void loadReworkPartOptions();
       if (event.target.dataset.result !== "fail") carryResult(row);
     }
   });
@@ -1069,7 +1070,7 @@
   autoPickButton.addEventListener("click", () => { if (!stockScope?.busy) void autoPickAllPending(); });
   document.querySelector("#refresh-queue").addEventListener("click", () => Promise.all([
     loadQueue(),loadFailureOptions(),
-    reworkPartError || reworkPartOptions || tableBody.querySelector("tr.is-qc-failed:not([data-completed='yes'])")
+    reworkPartError || reworkPartOptions || tableBody.querySelector("tr:not([data-completed='yes']) [data-result='fail']:checked")
       ? loadReworkPartOptions(true) : null
   ]).then(() => showToast("Final QC queue refreshed.")).catch((error) => setMessage(error.message || "Queue could not be refreshed.")));
   queueCount.addEventListener("click", () => {

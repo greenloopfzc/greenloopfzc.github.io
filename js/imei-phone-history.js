@@ -77,6 +77,11 @@
         (/^laboratory completed\s*[-–—]\s*sent to final qc$/i.test(reason) || tiedActions.includes("verified_lab_send"))) {
       return {name:"Sent from Lab & Glass to Final QC",stage:"Lab & Glass",bundle:"final-qc-send",direction:"send"};
     }
+    if (type==="b_dept_work_completed" || kind==="movement" && from==="B-DEPT" && to==="Final QC" && /B-DEPT completed and sent to Final QC/i.test(reason)) {
+      return {name:"Sent from B-DEPT to Final QC",stage:"B-DEPT",bundle:"b-dept-qc-send",direction:"send"};
+    }
+    if (type==="final_qc_failed_returned_to_b_dept") return {name:"Final QC failed · returned to B-DEPT",stage:"Final QC",tone:"damage",result:get(row,"Reason")};
+    if (type==="final_qc_passed_to_lab") return {name:"Final QC passed · sent to Lab & Glass",stage:"Final QC",result:technician && "Assigned to "+technician};
     if (type==="final_qc_received" || /^(?:phone received at final qc|final qc received)$/i.test(title)) {
       return {name:"Received at Final QC",stage:"Final QC",direction:"receive"};
     }

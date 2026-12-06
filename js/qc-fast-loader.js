@@ -1,7 +1,7 @@
 /* One confirmed QC snapshot per scan; bounded batches for explicit trays. */
 (function(root){
   'use strict';
-  const pageRpcs={initial_qc:'get_initial_qc_fast_rows_v1',final_qc:'receive_final_qc_fast_rows_v1',qc_issuance:'get_qc_issuance_rows_v1'};
+  const pageRpcs={initial_qc:'get_initial_qc_fast_rows_v1',final_qc:'receive_final_qc_routing_rows_v1',qc_issuance:'get_qc_issuance_rows_v1'};
   let live=true,epoch=0;
   const queues=new Map();
   const permitted=page=>live&&root.GREENLOOP_PAGE_ACCESS?.pageKey===page&&root.GREENLOOP_CAN?.(page==='final_qc'?'entry':'view',page)===true;

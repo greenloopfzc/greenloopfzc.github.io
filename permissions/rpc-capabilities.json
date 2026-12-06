@@ -4543,5 +4543,25 @@
   "save_rma_receipt_phone_v1": {
     "page": "stock_received",
     "capability": "entry"
+  },
+  "get_b_dept_completion_rows_v1": {
+    "page": "frame_department",
+    "capability": "view",
+    "read": true
+  },
+  "complete_b_dept_to_final_qc_v1": {
+    "page": "frame_department",
+    "capability": "entry"
+  },
+  "receive_final_qc_routing_rows_v1": {
+    "page": "final_qc",
+    "capability": "entry"
+  },
+  "save_final_qc_route_v1": {
+    "page": "final_qc",
+    "capability": "entry"
+  },
+  "get_bdept_final_qc_routing_version": {
+    "read": true
   }
 }

@@ -70,13 +70,10 @@
   const usageCounts = {part: new Map(), service: new Map()};
   function rankChoices(kind, options) { return [...options].sort((a,b) => (usageCounts[kind].get(normalise(b)) || 0) - (usageCounts[kind].get(normalise(a)) || 0) || (normalise(a) < normalise(b) ? -1 : normalise(a) > normalise(b) ? 1 : 0)); }
   let manualLabPartsMode = false;
-  let frameGradeItems = [];
   let frameScan=null;
   let frameStockScope=null;
   const frameDrafts=new Map();
-  const frameSaveErrors = new Map();
-  let frameSaving = false, frameReads = 0;
-  let frameLabTechnicians = [], frameLabDefaults = new Map();
+  let frameSaving = false, frameReads = 0, frameRequest = null;
   const lineDrafts = new Map();
   const workbenchReads = new Map();
   let boardRead = null;
@@ -206,13 +203,13 @@
     frameReportPanel.setAttribute('role', 'tabpanel');
     frameReportPanel.setAttribute('aria-labelledby', 'frame-history-tab');
     showFrameView('pending');
-    frameScan=window.GREENLOOP_B_DEPT_SCAN.mount({host:framePendingPanel,getRows:()=>technicianRows,reload:()=>loadFrameRows(true),render:renderFrameLines,start:()=>workFilters.clear(),resetDrafts:()=>{frameDrafts.clear();frameSaveErrors.clear();technicianWorkRows.replaceChildren();},allowed:canSaveFrame,blocked:()=>frameSaving});
+    frameScan=window.GREENLOOP_B_DEPT_SCAN.mount({host:framePendingPanel,getRows:()=>technicianRows,reload:()=>loadFrameRows(true),render:renderFrameLines,start:()=>workFilters.clear(),resetDrafts:()=>{frameDrafts.clear();technicianWorkRows.replaceChildren();},allowed:canSaveFrame,blocked:()=>frameSaving});
     linesKicker.hidden = true;
     technicianLinesTitle.textContent = "Pending work";
-    technicianLinesHelp.textContent = "Choose Pass or Fail and review each destination. Save All applies to visible rows with a result.";
+    technicianLinesHelp.textContent = "Scan or select completed phones, then send them to Final QC together.";
     refreshFrameButton.hidden = false;
     saveFrameAllButton.hidden = false;
-    linesHead.innerHTML = "<th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Initial BH</th><th>Final BH</th><th>Supplier code</th><th>Supplier grade</th><th>Initial grade</th><th>Final grade</th><th>Pass</th><th>Fail</th><th>Destination / Save</th>";
+    linesHead.innerHTML = "<th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Initial BH</th><th>Supplier code</th><th>Supplier grade</th><th>Initial grade</th><th>Select</th><th>Complete</th>";
   }
 
   function showFrameView(view, moveFocus = false) {
@@ -260,7 +257,6 @@
   }
 
   function optionsMarkup(options, placeholder) { return `<option value="">${escapeHtml(placeholder)}</option>${options.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("")}`; }
-  function frameGradeMarkup() { return optionsMarkup(frameGradeItems.map((item) => item.option_value), "Select final grade"); }
   function initialNames(items, requiredOnly = false) { return unique(asList(items).filter((item) => !requiredOnly || item.lab_decision !== "not_required").map((item) => item.name)); }
   function isInitialQcService(name) { return initialQcServices.has(normalise(name)); }
   function isReturnedPartRequest(item, row) {
@@ -424,76 +420,33 @@
     }).join("");
   }
 
-  function frameLabMarkup(selected='') {
-    return '<option value="">Choose Lab technician</option>'+frameLabTechnicians.map(t=>`<option value="${escapeHtml(t.id)}" ${String(t.id)===String(selected)?'selected':''}>${escapeHtml(String(t.name).toUpperCase())}</option>`).join('');
-  }
-  function setFrameLabOptions(data) {
-    if(!Array.isArray(data?.technicians)||!Array.isArray(data?.defaults)||!Array.isArray(data?.parts)||!Array.isArray(data?.services))throw Error('Lab technician choices could not be verified. Refresh B-DEPT.');
-    frameLabTechnicians=data.technicians;frameLabDefaults=new Map(data.defaults.map(x=>[String(x.step_id),String(x.technician_id)]));
-  }
-  const frameDestinationNames = {
-    ready_stock: 'Ready Stock', lab_glass: 'Lab & Glass', final_qc: 'Final QC',
-    initial_qc: 'Initial QC', issuance: 'Lab & Glass Issuance'
-  };
-
-  function carryFrameSelection(control) {
-    if (!editable() || !window.GREENLOOP_CAN?.('entry', 'frame_department') || control.disabled) return;
-    const source = control.closest('tr[data-step-id]');
-    if (!source) return;
-    const result = control.dataset.frameResult;
-    const selector = ['[data-frame-result]', '[data-frame-final-grade]', '[data-frame-destination]', '[data-frame-lab-technician]'].find(key => control.matches(key));
-    for (let row = source; row; row = row.nextElementSibling) {
-      if (!row.dataset.stepId || row.dataset.busy === 'yes' || row.dataset.saved === 'yes' ||
-          row.hidden || row.style.display === 'none') continue;
-      frameSaveErrors.delete(row.dataset.stepId);
-      if (result) {
-        for (const box of row.querySelectorAll(selector)) {
-          if (box.dataset.frameResult === result) box.checked = control.checked;
-          else if (control.checked) box.checked = false;
-        }
-      } else {
-        const field = row.querySelector(selector);
-        if (field && (selector !== '[data-frame-lab-technician]' || !field.disabled)) field.value = control.value;
-      }
-      updateFrameRoute(row);
-    }
-    syncFrameSaveAll();
-  }
-
   function frameRowsToSave() {
     return [...technicianWorkRows.querySelectorAll('tr[data-step-id]:not([data-saved="yes"])')]
-      .filter(row => !row.hidden && row.style.display !== 'none' && row.querySelector('[data-frame-result]:checked'));
+      .filter(row => !row.hidden && row.style.display !== 'none' && row.querySelector('[data-frame-complete]:checked'));
   }
 
   function syncFrameSaveAll() {
     if (frameSaving) return;
     const count = frameRowsToSave().length;
-    saveFrameAllButton.textContent = count ? `Save All (${count})` : "Save All";
+    saveFrameAllButton.textContent = count ? `Complete selected (${count})` : "Complete selected";
     saveFrameAllButton.disabled = !count || frameReads > 0 || !canSaveFrame();
   }
 
-  function updateFrameRoute(row) {
-    const result=row.querySelector('[data-frame-result]:checked')?.dataset.frameResult||'',route=row.querySelector('[data-frame-destination]'),lab=result==='pass'&&route.value==='lab_glass';
-    route.disabled=result!=='pass'||!editable();row.querySelector('[data-frame-lab-wrap]').hidden=!lab;row.querySelector('[data-frame-lab-technician]').disabled=!lab||!editable();
-    row.querySelector('[data-frame-final-grade]').disabled=route.value!=='ready_stock'||!editable();row.querySelector('[data-complete-frame]').disabled=!result||!editable();
-    const status = row.querySelector('.line-status');
-    const error = frameSaveErrors.get(row.dataset.stepId);
-    status.classList.toggle("error", Boolean(error));
-    status.textContent=error||(result==='pass'?(lab?'Choose technician, then transfer to Lab & Glass':route.value==='ready_stock'?'Select Final Grade, then move to Ready Stock':'Transfer to '+frameDestinationNames[route.value]):result==='fail'?'Will stay in B-DEPT':'Select Pass or Fail');
+  for(const event of ["greenloop:office-locked","greenloop:signed-out","pagehide"]) {
+    window.addEventListener(event,()=>{frameDrafts.clear();frameRequest=null;});
   }
-  for(const event of ['greenloop:office-locked','greenloop:signed-out'])window.addEventListener(event,()=>{frameDrafts.clear();frameSaveErrors.clear();});
   function captureFrameDrafts(){
-    for(const row of technicianWorkRows.querySelectorAll('tr[data-step-id]')){
-      if(row.dataset.saved==='yes')continue;
-      const values={};for(const key of ['data-b-dept-bh','data-b-dept-unavailable','data-frame-final-grade','data-frame-destination','data-frame-lab-technician']){const el=row.querySelector('['+key+']');if(el)values[key]=el.type==='checkbox'?el.checked:el.value;}
-      values.result=row.querySelector('[data-frame-result]:checked')?.dataset.frameResult||'';frameDrafts.set(String(row.dataset.stepId),values);
+    for(const row of technicianWorkRows.querySelectorAll("tr[data-step-id]:not([data-saved])")){
+      const checkbox=row.querySelector("[data-frame-complete]");
+      if(checkbox) frameDrafts.set(row.dataset.stepId,{revision:row.dataset.completionRevision,checked:checkbox.checked});
     }
   }
   function restoreFrameDrafts(){
-    for(const row of technicianWorkRows.querySelectorAll('tr[data-step-id]')){
-      const values=frameDrafts.get(String(row.dataset.stepId));if(values){for(const [key,value]of Object.entries(values)){if(key==='result'){const el=row.querySelector('[data-frame-result="'+value+'"]');if(el)el.checked=true;}else{const el=row.querySelector('['+key+']');if(el){if(el.type==='checkbox')el.checked=value;else el.value=value;}}}}
-      updateFrameRoute(row);const bh=row.querySelector('[data-b-dept-bh]');bh.disabled=!editable()||row.querySelector('[data-b-dept-unavailable]').checked;
+    for(const row of technicianWorkRows.querySelectorAll("tr[data-step-id]")){
+      const draft=frameDrafts.get(row.dataset.stepId);
+      if(draft) row.querySelector("[data-frame-complete]").checked=draft.revision===row.dataset.completionRevision&&draft.checked;
     }
+    syncFrameSaveAll();
   }
   function renderFrameLines() {
     captureFrameDrafts();
@@ -501,7 +454,7 @@
     document.querySelector("#frame-pending-tab-count").textContent = technicianRows.length;
     const visible=frameScan?frameScan.select(technicianRows):technicianRows;
     if (!visible.length) {
-      technicianWorkRows.innerHTML = '<tr><td colspan="13" class="technician-lines-empty">No phones are waiting in B-DEPT.</td></tr>';
+      technicianWorkRows.innerHTML = '<tr><td colspan="10" class="technician-lines-empty">No phones are waiting in B-DEPT.</td></tr>';
       return;
     }
     technicianWorkRows.innerHTML = visible.map((row) => {
@@ -509,20 +462,17 @@
       const supplier = typeof window.GREENLOOP_SUPPLIER_RECEIPT_LABEL === "function"
         ? GREENLOOP_RECEIPTS.label(isFrameMode?"frame_department":"lab_glass",row.imei,row.supplier_code,row.planned_quantity,row.supplier_name,"—")
         : (row.supplier_code || "—");
-      return `<tr data-step-id="${escapeHtml(row.step_id)}">
+      return `<tr data-step-id="${escapeHtml(row.step_id)}" data-completion-revision="${escapeHtml(row.completion_revision)}">
         <td><strong class="line-imei">${escapeHtml(row.imei || "—")}</strong></td>
         <td>${escapeHtml(row.model || "—")}</td>
         <td>${escapeHtml(row.storage_gb == null ? "—" : `${row.storage_gb} GB`)}</td>
         <td>${escapeHtml(row.color || "—")}</td>
         <td>${escapeHtml(row.battery_health == null ? "—" : `${row.battery_health}%`)}</td>
-        <td class="b-dept-final-bh"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-b-dept-bh aria-label="Final Battery Health" placeholder="BH %" value="${escapeHtml(row.final_battery_health == null ? "" : row.final_battery_health)}" ${row.final_battery_health_unavailable?'disabled':''}><label ${row.device_platform==='android'?'':'hidden'}><input type="checkbox" data-b-dept-unavailable aria-label="Final Battery Health not available" ${row.final_battery_health_unavailable?'checked':''}>Not available</label><small>${escapeHtml(row.battery_source || 'Initial BH')}</small></td>
         <td class="frame-supplier">${escapeHtml(supplier)}</td>
         <td>${escapeHtml(row.supplier_grade || "—")}</td>
         <td>${escapeHtml(row.initial_grade || "—")}</td>
-        <td><select class="frame-final-grade" data-frame-final-grade aria-label="Final Grade">${frameGradeMarkup()}</select></td>
-        <td><label class="frame-pass-check"><input type="checkbox" data-frame-result="pass"><span>Pass</span></label></td>
-        <td><label class="frame-fail-check"><input type="checkbox" data-frame-result="fail"><span>Fail</span></label></td>
-        <td class="b-dept-route-cell"><label class="b-dept-route">After Pass<select data-frame-destination aria-label="Pass destination" data-capability="entry" data-capability-page="frame_department" disabled><option value="ready_stock">Ready Stock</option><option value="lab_glass">Lab &amp; Glass</option><option value="final_qc">Final QC</option><option value="initial_qc">Initial QC</option><option value="issuance">Lab &amp; Glass Issuance</option></select></label><label class="b-dept-route" data-frame-lab-wrap hidden>Lab technician<select data-frame-lab-technician aria-label="Lab technician" data-capability="entry" data-capability-page="frame_department" disabled>${frameLabMarkup(frameLabDefaults.get(String(row.step_id)))}</select></label><button class="line-save frame-ready" type="button" data-complete-frame="${escapeHtml(row.step_id)}" disabled>Save</button><small class="line-status">Select Pass or Fail</small></td>
+        <td><input type="checkbox" data-frame-complete aria-label="Select ${escapeHtml(row.imei)} for completion" data-capability="entry" data-capability-page="frame_department" ${row.scan_line&&canSaveFrame()?"checked":""} ${canSaveFrame()?"":"disabled"}></td>
+        <td><button class="line-save frame-ready" type="button" data-complete-frame="${escapeHtml(row.step_id)}" ${canSaveFrame()?"":"disabled"}>Complete</button><small class="line-status"></small></td>
       </tr>`;
     }).join("");
     restoreFrameDrafts();
@@ -549,14 +499,10 @@
   function applyWorkOptions(data){const fingerprint=JSON.stringify(data);if(fingerprint===workOptionsFingerprint)return;workOptionsFingerprint=fingerprint;for(const [kind,list] of [['part',data.parts],['service',data.services]])usageCounts[kind]=new Map(list.map(o=>[normalise(o.name),Number(o.usage_count)||0]));partOptions=data.parts.map(o=>o.name);standardServices=data.services.map(o=>o.name);initialQcServices.clear();for(const service of data.services)if(service.initial_qc)initialQcServices.add(normalise(service.name));
     for(const holder of technicianWorkRows.querySelectorAll('[data-choice]')){const select=holder.querySelector('select');if(!select)continue;const value=select.value;select.innerHTML=optionsMarkup([],holder.dataset.choice==='part'?'Select part':'Select service');select.dataset.labOptionsDeferred='';if(value&&![...select.options].some(o=>o.value===value))select.insertAdjacentHTML('beforeend',`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`);select.value=value;}
   }
-  async function loadFrameGrades() {
-    const { data, error } = await getClient().rpc("get_entry_options", { p_option_group: "grade" });
-    if (error) throw error;
-    frameGradeItems = data || [];
-  }
   async function labRead(promise){
     let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Phone data is taking too long. Check the connection and refresh.')),12000);})]);}finally{clearTimeout(timer);}
   }
+
   function validateWorkbench(data){
     const rows=data?.rows,parts=data?.work_options?.parts,services=data?.work_options?.services;
     if(data?.damage_version!=='20261117-parts-request-damage-1'||!Array.isArray(rows)||
@@ -665,15 +611,13 @@
     syncFrameSaveAll();
     try {
       if (!frameSaving) setBoardMessage();
-      const [{ data, error }, choices] = await Promise.all([getClient().rpc("get_b_dept_rows_v1"),getClient().rpc("get_b_dept_lab_options_v1")]);
+      const {data,error} = await getClient().rpc("get_b_dept_completion_rows_v1");
       const canApply = () => !labStopped && app.isConnected && window.GREENLOOP_PAGE_ACCESS?.pageKey === "frame_department" && window.GREENLOOP_CAN?.("view","frame_department") === true;
       if (!canApply()) return;
-      if (choices.error) throw choices.error;
       if (error) throw error;
-      if (!Array.isArray(data)) throw Error("Pending B-DEPT phones could not be verified. Select Refresh to retry.");
+      if (!Array.isArray(data)||data.some(row=>!row.step_id||!/^[0-9]+$/.test(row.completion_revision))) throw Error("Pending B-DEPT phones could not be verified. Select Refresh to retry.");
       await GREENLOOP_RECEIPTS.load("frame_department",data.map(r=>r.imei));
       if (!canApply()) return;
-      setFrameLabOptions(choices.data);
       technicianRows = data;
       frameScan?.refresh();
       renderFrameLines();
@@ -939,112 +883,43 @@
       mainScanReads--;if(ticket===imeiLookupVersion){pendingImei='';technicianImeiScanWrap.removeAttribute('aria-busy');checkTechnicianImei.textContent='Open phone';}
     }
   }
-  function frameSaveRequest(row) {
-    const result = row.querySelector("[data-frame-result]:checked")?.dataset.frameResult || "";
-    const finalGrade = row.querySelector("[data-frame-final-grade]")?.value || "";
-    const destination = row.querySelector("[data-frame-destination]").value;
-    const labTechnician = row.querySelector("[data-frame-lab-technician]").value;
-    if (result === "pass" && destination === "lab_glass" && !labTechnician) {
-      return { error:"Select the Lab technician before transferring this phone.", field:row.querySelector("[data-frame-lab-technician]") };
-    }
-    if (result === "pass" && destination === "ready_stock" && !finalGrade) {
-      return { error:"Select the Final Grade before passing to Ready Stock.", field:row.querySelector("[data-frame-final-grade]") };
-    }
-    const bhInput = row.querySelector('[data-b-dept-bh]');
-    const unavailable = row.querySelector('[data-b-dept-unavailable]').checked;
-    const bhText = bhInput.value.trim(), bh = bhText === "" ? null : Number(bhText);
-    if ((!unavailable && result === "pass" && bh === null) || bhInput.validity.badInput || bh !== null && (!Number.isInteger(bh) || bh < 0 || bh > 100)) {
-      return { error:"Enter Final Battery Health as a whole number from 0 to 100.", field:bhInput };
-    }
-    return { row, imei:row.querySelector(".line-imei").textContent.trim(), args:{
-      p_work_order_step_id: row.dataset.stepId,
-      p_result: result,
-      p_final_grade: result === "pass" && destination === "ready_stock" ? finalGrade : null,
-      p_final_battery_health: unavailable ? null : bh,
-      p_battery_health_unavailable: unavailable,
-      p_notes: result === "pass" ? "B-DEPT work passed" : "B-DEPT work failed; remains pending",
-      p_destination: result === "pass" ? destination : "ready_stock",
-      p_technician_roster_id: result === "pass" && destination === "lab_glass" ? labTechnician : null,
-      p_parts: [],
-      p_services: []
-    } };
-  }
-
   async function saveFrameRows(rows) {
     if (frameSaving || !canSaveFrame() || !rows.length) return;
     if (frameReads || frameScan?.busy || frameStockScope?.busy) {
-      setBoardMessage("Wait for the pending phones to finish loading, then save again.");
+      setBoardMessage("Wait for the pending phones to finish loading, then try again.");
       return;
     }
-    const requests = [];
-    const issues = [];
-    for (const row of rows) {
-      const request = frameSaveRequest(row);
-      frameSaveErrors.delete(row.dataset.stepId);
-      if (request.error) {
-        frameSaveErrors.set(row.dataset.stepId, request.error);
-        issues.push(request);
-      } else requests.push(request);
-      updateFrameRoute(row);
-    }
-    if (!requests.length) {
-      setBoardMessage(issues[0].error);
-      issues[0].field.focus();
-      return;
-    }
-
-    frameSaving = true;
-    const controls = [...framePendingPanel.querySelectorAll("input, select, button")].map(control => [control, control.disabled]);
-    controls.forEach(([control]) => { control.disabled = true; });
-    const rowButton = rows.length === 1 ? rows[0].querySelector("[data-complete-frame]") : null;
-    if (rowButton) rowButton.textContent = "Saving…";
-    let saved = 0, attempted = 0, stopped = "", refreshError = "";
+    const items=rows.map(row=>({step_id:row.dataset.stepId,revision:row.dataset.completionRevision}));
+    const selection=JSON.stringify(items);
+    if(frameRequest?.selection!==selection) frameRequest={selection,id:crypto.randomUUID()};
+    frameSaving=true;
+    const controls=[...framePendingPanel.querySelectorAll("input,select,button")].map(control=>[control,control.disabled]);
+    controls.forEach(([control])=>{control.disabled=true;});
+    saveFrameAllButton.textContent="Sending to Final QC…";
+    let saved=false;
     try {
-      // These per-phone writes share a database lock. Send one at a time.
-      for (const { row, imei, args } of requests) {
-        if (!canSaveFrame()) { stopped = "Access changed. Save stopped."; break; }
-        saveFrameAllButton.textContent = `Saving ${++attempted} of ${requests.length}…`;
-        let error;
-        try { ({ error } = await getClient().rpc("record_b_dept_result_v2", args)); }
-        catch (failure) { error = failure; }
-        if (error) {
-          const message = error.message || "This phone could not be saved.";
-          frameSaveErrors.set(row.dataset.stepId, message);
-          issues.push({error:message});
-          if (!/^[0-9A-Z]{5}$/.test(error.code || "") || /^(08|42501)/.test(error.code)) {
-            stopped = "Save stopped. Check History and refresh before retrying.";
-            break;
-          }
-          continue;
-        }
-        saved++;
-        row.dataset.saved = "yes";
-        frameDrafts.delete(row.dataset.stepId);
-        const passed = args.p_result === "pass";
-        const label = passed ? "Passed · sent to " + frameDestinationNames[args.p_destination] : "Fail recorded · remains in B-DEPT";
-        row.querySelector(".line-status").textContent = label;
-        if (passed) frameScan?.complete(imei, label);
+      const {data,error}=await getClient().rpc("complete_b_dept_to_final_qc_v1",{p_items:items,p_request_id:frameRequest.id});
+      if(error) throw error;
+      if(data?.count!==items.length||!Array.isArray(data.completed)||
+        items.some(item=>!data.completed.some(phone=>phone.step_id===item.step_id))) throw Error("Completion could not be confirmed. Retry the same selection.");
+      saved=true;frameRequest=null;
+      if(!canSaveFrame()) return;
+      for(const row of rows){
+        row.dataset.saved="yes";frameDrafts.delete(row.dataset.stepId);
+        frameScan?.complete(row.querySelector(".line-imei").textContent.trim(),"Completed · sent to Final QC");
+        row.querySelector(".line-status").textContent="Sent to Final QC";
       }
-      if (saved && !labStopped && window.GREENLOOP_CAN?.("view", "frame_department")) {
-        document.dispatchEvent(new CustomEvent("greenloop:notifications-changed"));
-        try { await refreshAll(); }
-        catch { refreshError = "The list could not refresh. Select Refresh to update the queue."; }
-      }
+      document.dispatchEvent(new CustomEvent("greenloop:notifications-changed"));
+      await refreshAll();
+      showToast(data.count+" phone(s) sent to Final QC.");
+    } catch(error){
+      if(!canSaveFrame()) return;
+      setBoardMessage(saved?"Phones were sent. Select Refresh to update the queue.":error.message||"Could not confirm completion. Retry the same selection.");
     } finally {
-      frameSaving = false;
-      controls.forEach(([control, disabled]) => {
-        if (control.isConnected) control.disabled = disabled || control.closest("tr")?.dataset.saved === "yes";
-      });
-      if (rowButton) rowButton.textContent = "Save";
-      for (const row of rows) if (row.isConnected && row.dataset.saved !== "yes") updateFrameRoute(row);
-      frameScan?.sync();
-      syncFrameSaveAll();
-      window.GREENLOOP_LOCK_VIEW_ONLY_CONTROLS?.(framePendingPanel);
+      frameSaving=false;
+      controls.forEach(([control,disabled])=>{if(control.isConnected)control.disabled=disabled||control.closest("tr")?.dataset.saved==="yes";});
+      frameScan?.sync();syncFrameSaveAll();window.GREENLOOP_LOCK_VIEW_ONLY_CONTROLS?.(framePendingPanel);
     }
-    if (labStopped) return;
-    const status = [`${saved} of ${rows.length} saved.`, issues.length ? `${issues.length} need checking. ${issues[0].error}` : "", stopped, refreshError].filter(Boolean).join(" ");
-    setBoardMessage(status, saved === rows.length && !refreshError);
-    if (saved === rows.length) showToast(`${saved} B-DEPT result${saved === 1 ? "" : "s"} saved.`);
   }
 
   function scheduleBackgroundRefresh(){
@@ -1096,7 +971,6 @@
       frameStockScope=window.GREENLOOP_QC_STOCK_SCOPE.attach({
         host:frameScan.panel,stage:'frame_department',client:getClient(),load:loadFrameStock,blocked:frameStockBlocked
       });
-      await loadFrameGrades();
       await refreshAll();
     }
     if (!isFrameMode) {
@@ -1214,18 +1088,7 @@
       markLineChanged(row);
       return;
     }
-    if (event.target.matches('[data-frame-destination], [data-frame-final-grade], [data-frame-result], [data-frame-lab-technician]')) {
-      carryFrameSelection(event.target);
-      return;
-    }
-    if (event.target.matches('[data-b-dept-unavailable]')) {
-      const row = event.target.closest('tr');
-      const input = row.querySelector('[data-b-dept-bh]');
-      input.disabled = event.target.checked; if (event.target.checked) input.value = "";
-      frameSaveErrors.delete(row.dataset.stepId);
-      updateFrameRoute(row);
-      return;
-    }
+    if(event.target.matches("[data-frame-complete]")) syncFrameSaveAll();
 
   });
   document.querySelector('#open-lab-bulk')?.addEventListener('click',event=>{

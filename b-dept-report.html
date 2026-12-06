@@ -44,7 +44,7 @@
 
 <link rel="stylesheet" href="css/b-dept-report.css?v=20261101-b-dept-report-visibility-1">
 <script defer src="js/b-dept-report-exports.js?v=20261112-report-downloads-1"></script>
-<script defer src="js/b-dept-report.js?v=20261112-report-downloads-1"></script>
+<script defer src="js/b-dept-report.js?v=20261206-bdept-qc-1"></script>
 </head>
 <body class="app-page">
     <div class="app-shell">
@@ -56,14 +56,14 @@
       <div id="menu-backdrop" class="menu-backdrop" hidden></div>
       <main class="app-main">
         <header class="topbar"><button id="open-menu" class="icon-button menu-button" type="button" aria-label="Open menu">☰</button><div class="breadcrumb"><a href="dashboard.html">Dashboard</a><span>/</span><strong>B-DEPT Performance Report</strong></div><div class="topbar-actions"><span class="live-chip">Live database</span></div></header>
-        <div class="page-content bdr-content"><section class="page-heading"><div><p class="eyebrow">B-DEPT / Performance</p><h1>B-DEPT Performance Report</h1><p>Phone times and recorded Pass / Fail history.</p></div><a class="secondary-button" href="laboratory.html#frame">← Back to B-DEPT</a></section>
+        <div class="page-content bdr-content"><section class="page-heading"><div><p class="eyebrow">B-DEPT / Performance</p><h1>B-DEPT Performance Report</h1><p>Completion times and historical B-DEPT checks.</p></div><a class="secondary-button" href="laboratory.html#frame">← Back to B-DEPT</a></section>
 <p id="permission-message" class="access-message" role="status" hidden></p>
 <section id="bdr-app" hidden>
 <div class="bdr-summary" id="bdr-summary" aria-label="Filtered report totals"></div>
 <section class="bdr-panel"><div class="bdr-toolbar"><div class="bdr-search" data-capability="search" data-capability-page="frame_department"><label for="bdr-search">Find phone</label><input id="bdr-search" type="search" placeholder="IMEI, model, color or supplier code" autocomplete="off" data-search-read-only></div><div class="bdr-actions"><button id="bdr-filters-toggle" class="secondary-button" type="button" aria-expanded="false" aria-controls="bdr-filters" data-capability="search" data-capability-page="frame_department" data-search-read-only>Filters</button><button id="bdr-refresh" class="secondary-button" type="button" data-search-read-only data-capability="view" data-capability-page="frame_department">Refresh</button><button type="button" class="secondary-button" data-bdr-export="view" data-capability="download" data-capability-page="frame_department">PDF View</button><button type="button" class="secondary-button" data-bdr-export="pdf" data-capability="download" data-capability-page="frame_department">Download PDF</button><button type="button" class="secondary-button" data-bdr-export="excel" data-capability="download" data-capability-page="frame_department">Download Excel</button></div></div>
 <form id="bdr-filters" class="bdr-filters" hidden data-capability="search" data-capability-page="frame_department">
 <label>Date basis<select data-filter="date_basis" data-search-read-only><option value="arrival">First arrival in B-DEPT</option><option value="result">Latest result date</option></select></label><label>From<input type="date" data-filter="from" data-search-read-only></label><label>To<input type="date" data-filter="to" data-search-read-only></label>
-<label>Status<select data-filter="status" data-search-read-only><option value="">All statuses</option><option>Pending</option><option>Passed</option><option value="Has Fail">Has Fail history</option><option>Supplier Return</option><option>Transferred</option></select></label>
+<label>Status<select data-filter="status" data-search-read-only><option value="">All statuses</option><option>Pending</option><option>Completed</option><option>Passed</option><option value="Has Fail">Has Fail history</option><option>Supplier Return</option><option>Transferred</option></select></label>
 <label>Model<select data-filter="model" data-search-read-only><option value="">All models</option></select></label><label>GB<select data-filter="storage_gb" data-search-read-only><option value="">All storage</option></select></label><label>Color<select data-filter="color" data-search-read-only><option value="">All colors</option></select></label><label>Supplier code<select data-filter="supplier_code" data-search-read-only><option value="">All codes</option></select></label><label>Last recorded by<select data-filter="reviewed_by" data-search-read-only><option value="">All staff</option></select></label>
 <label>Pending age<select data-filter="overdue" data-search-read-only><option value="">All ages</option><option value="true">48+ hours in B-DEPT</option></select></label><button id="bdr-clear" class="secondary-button" type="button" data-search-read-only>Clear filters</button></form>
 <p id="bdr-selection" class="bdr-selection"></p><p id="bdr-message" class="bdr-message" role="status" aria-live="polite"></p>
