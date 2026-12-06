@@ -235,6 +235,10 @@ body.app-page.frame-mode #frame-pending-panel table.technician-lines-table{table
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tr>:is(th,td){width:auto!important;min-width:0!important;height:auto!important;padding:6px 5px!important;vertical-align:middle;white-space:nowrap!important;overflow-wrap:normal!important;border:1px solid var(--nm-line,#d3dee5)!important}
 body.app-page.frame-mode #frame-pending-panel .technician-lines-table button.table-sort-heading{white-space:nowrap}
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tbody td{background:var(--nm-card,#f4f8fb)!important}
+body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tr.is-completed>td{background:var(--nm-green-bg,#dceee2)!important}
+body.app-page.frame-mode #frame-pending-panel tr.is-completed :is(.line-imei,.line-status){color:var(--nm-green,#20543b)}
+body.app-page.frame-mode #frame-pending-panel tr.is-completed .line-save:disabled{background:transparent!important;color:var(--nm-green,#20543b)!important;box-shadow:none!important;opacity:1;cursor:default}
+body.app-page.frame-mode #frame-pending-panel tr.is-completed .line-status{display:block;margin:0 0 4px;text-align:center;font-size:.72rem}
 body.app-page.frame-mode #frame-pending-panel table.technician-lines-table tr>.gl-serial{width:34px!important;min-width:34px!important;max-width:34px!important;padding-inline:4px!important;text-align:center}
 body.app-page.frame-mode #frame-pending-panel :is(select,.line-save,.frame-pass-check,.frame-fail-check){box-sizing:border-box;min-height:32px!important;height:32px!important;margin:0!important;border-radius:8px;font-size:12px!important;line-height:1.2}
 body.app-page.frame-mode #frame-pending-panel select{width:auto!important;min-width:0!important;max-width:none!important;padding:4px 25px 4px 8px!important;field-sizing:content}

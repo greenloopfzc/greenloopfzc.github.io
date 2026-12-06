@@ -178,7 +178,8 @@
   function applyWorkFilters(){
     const elements=[...technicianWorkRows.querySelectorAll('tr[data-step-id]')];
     const byId=new Map(technicianRows.map(row=>[String(row.step_id),row]));
-    const rows=elements.map(el=>byId.get(el.dataset.stepId)||{});
+    const completedById=new Map((frameScan?.completedRows()||[]).map(row=>[String(row.step_id),row]));
+    const rows=elements.map(el=>(el.dataset.saved==="yes"&&isFrameMode?completedById:byId).get(el.dataset.stepId)||{});
     workFilters.bind(rows,elements);
     if (isFrameMode) syncFrameSaveAll();
   }
@@ -488,7 +489,9 @@
       const supplier = typeof window.GREENLOOP_SUPPLIER_RECEIPT_LABEL === "function"
         ? GREENLOOP_RECEIPTS.label(isFrameMode?"frame_department":"lab_glass",row.imei,row.supplier_code,row.planned_quantity,row.supplier_name,"—")
         : (row.supplier_code || "—");
-      return `<tr data-step-id="${escapeHtml(row.step_id)}" data-completion-revision="${escapeHtml(row.completion_revision)}">
+      const completed=row.scan_completed===true;
+      const canComplete=!completed&&canSaveFrame();
+      return `<tr data-step-id="${escapeHtml(row.step_id)}" data-completion-revision="${escapeHtml(row.completion_revision)}"${completed?' class="is-completed" data-saved="yes"':''}>
         <td><strong class="line-imei">${escapeHtml(row.imei || "—")}</strong></td>
         <td>${escapeHtml(row.model || "—")}</td>
         <td>${escapeHtml(row.storage_gb == null ? "—" : `${row.storage_gb} GB`)}</td>
@@ -497,8 +500,8 @@
         <td class="frame-supplier">${escapeHtml(supplier)}</td>
         <td>${escapeHtml(row.supplier_grade || "—")}</td>
         <td>${escapeHtml(row.initial_grade || "—")}</td>
-        <td><input type="checkbox" data-frame-complete aria-label="Select ${escapeHtml(row.imei)} for completion" data-capability="entry" data-capability-page="frame_department" ${row.scan_line&&canSaveFrame()?"checked":""} ${canSaveFrame()?"":"disabled"}></td>
-        <td><button class="line-save frame-ready" type="button" data-complete-frame="${escapeHtml(row.step_id)}" ${canSaveFrame()?"":"disabled"}>Complete</button><small class="line-status"></small></td>
+        <td><input type="checkbox" data-frame-complete aria-label="Select ${escapeHtml(row.imei)} for completion" data-capability="entry" data-capability-page="frame_department" ${completed||row.scan_line&&canComplete?"checked":""} ${canComplete?"":"disabled"}></td>
+        <td><button class="line-save frame-ready" type="button" data-complete-frame="${escapeHtml(row.step_id)}" ${canComplete?"":"disabled"}>${completed?"Completed":"Complete"}</button><small class="line-status">${completed?"Sent to Final QC":""}</small></td>
       </tr>`;
     }).join("");
     restoreFrameDrafts();
@@ -916,6 +919,12 @@
       return;
     }
     const items=rows.map(row=>({step_id:row.dataset.stepId,revision:row.dataset.completionRevision}));
+    const pendingById=new Map(technicianRows.map(row=>[String(row.step_id),row]));
+    const displayed=items.map(item=>pendingById.get(item.step_id));
+    if (items.some((item,i)=>displayed[i]?.completion_revision!==item.revision)) {
+      setBoardMessage("The selected phones changed. Refresh B-DEPT before completing.");
+      return;
+    }
     const selection=JSON.stringify(items);
     if(frameRequest?.selection!==selection) frameRequest={selection,id:crypto.randomUUID()};
     frameSaving=true;
@@ -930,11 +939,15 @@
         items.some(item=>!data.completed.some(phone=>phone.step_id===item.step_id))) throw Error("Completion could not be confirmed. Retry the same selection.");
       saved=true;frameRequest=null;
       if(!canSaveFrame()) return;
-      for(const row of rows){
-        row.dataset.saved="yes";frameDrafts.delete(row.dataset.stepId);
-        frameScan?.complete(row.querySelector(".line-imei").textContent.trim(),"Completed · sent to Final QC");
+      rows.forEach((row,index)=>{
+        row.dataset.saved="yes";
+        row.classList.add("is-completed");
+        row.querySelector("[data-frame-complete]").checked=true;
+        row.querySelector("[data-complete-frame]").textContent="Completed";
         row.querySelector(".line-status").textContent="Sent to Final QC";
-      }
+        frameDrafts.delete(row.dataset.stepId);
+        frameScan?.complete(displayed[index]);
+      });
       document.dispatchEvent(new CustomEvent("greenloop:notifications-changed"));
       await refreshAll();
       showToast(data.count+" phone(s) sent to Final QC.");
@@ -1091,7 +1104,7 @@
     const order = event.target.closest("[data-order-parts]"); if (order && !order.disabled) runLineAction(order, orderParts).catch((error) => setBoardMessage(error.message));
     const completeLabButton = event.target.closest("[data-complete-lab]"); if (completeLabButton) runLineAction(completeLabButton, completeLab).catch((error) => setBoardMessage(error.message));
     const completeFrameButton = event.target.closest("[data-complete-frame]");
-    if (completeFrameButton && !completeFrameButton.disabled) void saveFrameRows([completeFrameButton.closest("tr")]).catch(error => setBoardMessage(error.message));
+    if (completeFrameButton && !completeFrameButton.disabled && completeFrameButton.closest('tr').dataset.saved!=='yes') void saveFrameRows([completeFrameButton.closest("tr")]).catch(error => setBoardMessage(error.message));
   });
   technicianWorkRows.addEventListener('input',event=>{if(editable()&&event.target.matches('[data-part-damage-reason]')){rememberLineDraft(event.target.closest('tr'),'part');markLineChanged(event.target.closest('tr'),'part');}});
   technicianWorkRows.addEventListener("change", (event) => {
