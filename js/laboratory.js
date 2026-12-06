@@ -209,7 +209,13 @@
     technicianLinesHelp.textContent = "Scan or select completed phones, then send them to Final QC together.";
     refreshFrameButton.hidden = false;
     saveFrameAllButton.hidden = false;
-    linesHead.innerHTML = "<th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Initial BH</th><th>Supplier code</th><th>Supplier grade</th><th>Initial grade</th><th>Select</th><th>Complete</th>";
+    const frameTable = linesHead.closest("table");
+    frameTable.setAttribute("data-preserve-table-layout", "");
+    const scrollRegion = frameTable.parentElement;
+    scrollRegion.tabIndex = 0;
+    scrollRegion.setAttribute("role", "region");
+    scrollRegion.setAttribute("aria-label", "B-DEPT pending phones");
+    linesHead.innerHTML = '<th>IMEI</th><th class="frame-compact-column">Model</th><th class="frame-compact-column">GB</th><th>Color</th><th class="frame-compact-column">Initial BH</th><th>Supplier code</th><th class="frame-compact-column">Supplier grade</th><th class="frame-compact-column">Initial grade</th><th class="frame-compact-column">Select</th><th class="frame-compact-column">Complete</th>';
   }
 
   function showFrameView(view, moveFocus = false) {
