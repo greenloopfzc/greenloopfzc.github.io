@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const loads=new Map(),clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+  const loads=new Map(),clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const date=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'Not recorded';
   function library(name,path){if(root[name])return Promise.resolve(root[name]);if(!loads.has(name))loads.set(name,new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=path;s.onload=()=>root[name]?resolve(root[name]):reject(Error('Export library unavailable.'));s.onerror=()=>{loads.delete(name);s.remove();reject(Error('Export library could not load. Retry.'));};document.head.append(s);}));return loads.get(name);}
   function check(allowed){if(!allowed())throw Error('Report access or selection changed. Reload and retry.');}
@@ -29,7 +29,7 @@
     if(!sections.length)sections.push({label:'',indices:r.headers.map((_,i)=>i)});
     const singlePage=r.pdfSinglePage===true&&sections.length===1;
     let size=singlePage?8.6:7,line=singlePage?9.2:10;
-    doc.setTitle(r.title);doc.setAuthor('Greenloop FZC');
+    doc.setTitle(clean(r.title));doc.setAuthor('Greenloop FZC');
     function measure(s,n=size){if(r.wrapWords){try{return Math.max(font.widthOfTextAtSize(s,n),bold.widthOfTextAtSize(s,n));}catch(_){}}ctx.font=n+'px Arial';return ctx.measureText(s).width;}
     function wrap(v,w,n=size){if(r.wrapWords){const result=[];for(const para of clean(v).split('\n')){let current='';for(const word of para.split(/\s+/)){if(measure(word,n)>w){if(current){result.push(current);current='';}for(const ch of word){if(current&&measure(current+ch,n)>w){result.push(current);current='';}current+=ch;}}else if(current&&measure(current+' '+word,n)>w){result.push(current);current=word;}else current+=(current?' ':'')+word;}result.push(current);}return result;}const lines=[];for(const para of clean(v).split('\n')){let s='';for(const ch of para){if(s&&measure(s+ch,n)>w){lines.push(s);s='';}s+=ch;}lines.push(s);}return lines;}
     function text(v,x,top,n=size,heavy=false,color=lib.rgb(.14,.23,.25)){const s=clean(v).replace(/[–—‑]/g,'-'),face=heavy?bold:font;try{face.encodeText(s);page.drawText(s,{x,y:top-n,size:n,font:face,color});}catch(_){canvas.width=Math.ceil(measure(s,n)*2+4);canvas.height=Math.ceil(n*3);ctx.font=(heavy?'bold ':'')+(n*2)+'px Arial';ctx.fillStyle='#233b40';ctx.textBaseline='top';ctx.fillText(s,0,0);pages.push({page,data:canvas.toDataURL('image/png'),x,y:top-n*1.5,width:canvas.width/2,height:canvas.height/2});}}
@@ -94,7 +94,7 @@
     }
     for(const item of pages){const image=await doc.embedPng(item.data);item.page.drawImage(image,item);}const all=doc.getPages();all.forEach((p,i)=>{page=p;text('Page '+(i+1)+' of '+all.length,M,22,8);});return {bytes:await doc.save(),filename:filename(r,'pdf')};
   }
-  const filename=(r,ext)=>'Greenloop-'+r.title.replace(/[^a-z0-9_-]+/gi,'-')+'.'+ext;
+  const filename=(r,ext)=>'Greenloop-'+clean(r.title).replace(/[^a-z0-9_-]+/gi,'-')+'.'+ext;
   async function excel(r){
     validate(r);const Zip=await library('JSZip','js/vendor/jszip-3.10.1.min.js'),zip=new Zip(),ns='http://schemas.openxmlformats.org/',letter=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
     const summaryRows=r.summaryRows||[],headerRow=4+summaryRows.length,lastColumn=letter(r.headers.length-1);

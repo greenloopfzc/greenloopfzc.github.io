@@ -15,7 +15,7 @@
     box_recheck: "Box Re-check", export: "Export", export_history: "Export",
     imei_details: "Device details", device: "Device details", chaman: "Chaman Shop"
   };
-  const stageName = value => stages[text(value).toLowerCase().replace(/[\s-]+/g, "_")] || text(value);
+  const stageName = value => stages[text(value).toLowerCase().replace(/[\s-]+/g, "_")] || (root.GREENLOOP_DEPT_NAME?.(text(value)) ?? text(value));
   const stageOf = row => stageName(row.history?.stage || get(row,"Department")) ||
     (Object.hasOwn(stages, row.stage) ? stages[row.stage] : "");
   const join = (...values) => values.filter(Boolean).join(" · ");
@@ -91,7 +91,7 @@
     };
     const correction = row.report_correction || row.stage==="correction";
     const qcResult = /^(pass|fail)$/i.test(text(row.status)) ? (/^pass$/i.test(row.status) ? "Passed" : "Failed") : "";
-    return {name:title || "Saved activity",stage:stage || "Stage not recorded",result:qcResult,
+    return {name:(root.GREENLOOP_B_DEPT_LABEL?.(title) ?? title) || "Saved activity",stage:stage || "Stage not recorded",result:qcResult,
       tone:correction ? "correction" : qcResult==="Failed" ? "damage" : ""};
   }
 

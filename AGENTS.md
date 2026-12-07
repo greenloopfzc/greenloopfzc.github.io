@@ -53,6 +53,10 @@ names or to delete, reset, or otherwise change business records.
 - Allowed copy/capture actions do not create Suspicious Activity alerts. Browser-observed restricted attempts retain the existing bounded, self-attributed alert behavior. Screenshot completion/prevention by operating-system tools is not observable or guaranteed by a website.
 - Saved or disabled identifier fields stay locked. Expose their value for selection/copy without enabling an entry control or changing its value.
 
+## Department display names
+
+- The public name for the department backed by the legacy frame identifiers is **B-DEPT**. Use B-DEPT in all headings, controls, errors, reports, exports and historical renderers. Keep persisted workflow identifiers, physical frame parts, and original audit records intact. Translate historic public aliases at the display boundary.
+
 ## Compact work trays and serial numbers
 
 - Initial QC, Lab & Glass Issuance, Final QC and B-DEPT use compact desktop rows with small controls and content-aware column widths. Generic report layout changes must not expand these work trays into desktop cards. Retain the raised design, same-row editing and all workflow behavior.

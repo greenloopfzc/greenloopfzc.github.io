@@ -89,7 +89,7 @@
       modal.querySelector("[data-notice-imei]").textContent = record.primary_imei;
     }
     modal.querySelector("[data-notice-stage]").textContent = record?.found && record.current_stage
-      ? record.current_stage.replace(/â€”|â€“|—|–/g,' - ').replace(/Frame Department/gi,'B-DEPT') : record?.found===false ? "Not found in software" : "Current stage could not be checked. Please try again.";
+      ? (window.GREENLOOP_DEPT_NAME?.(record.current_stage) ?? record.current_stage).replace(/â€”|â€“|—|–/g,' - ') : record?.found===false ? "Not found in software" : "Current stage could not be checked. Please try again.";
     const destination=record?.found&&window.GREENLOOP_IMEI_SCAN?.target(record.current_stage);
     const mayOpen=()=>destination&&window.GREENLOOP_CAN?.('view',destination.page);
     if(mayOpen()){

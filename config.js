@@ -1,4 +1,4 @@
-window.GREENLOOP_DEPT_NAME = value => String(value ?? "").replace(/^\s*production(?:[ _-]+(?:pending|completed|department))?\s*$/i, "Ready Stock").replace(/^\s*laboratory\s*$/i, "Lab & Glass").replace(/^Laboratory(?=\s)/i, "Lab & Glass").replace(/Lab & Glass\s*(?:—|-)\s*(?:Laboratory|Glass)/gi, "Lab & Glass").replace(/\bframe(?:[ -]+department)?\b/gi, "B-DEPT");
+window.GREENLOOP_DEPT_NAME = value => (window.GREENLOOP_B_DEPT_LABEL?.(value) ?? String(value ?? "")).replace(/^\s*production(?:[ _-]+(?:pending|completed|department))?\s*$/i, "Ready Stock").replace(/^\s*laboratory\s*$/i, "Lab & Glass").replace(/^Laboratory(?=\s)/i, "Lab & Glass").replace(/Lab & Glass\s*(?:—|-)\s*(?:Laboratory|Glass)/gi, "Lab & Glass").replace(/\bframe(?:[ -]+department)?\b/gi, "B-DEPT");
 // GreenLoop audit release: 20260918-audit-2
 window.GREENLOOP_CONFIG = Object.freeze({
   supabaseUrl: "https://prypklagfznpdlleldll.supabase.co",
@@ -186,6 +186,11 @@ window.GREENLOOP_CONFIG = Object.freeze({
             const scanned=args[0]?.p_imei || args[0]?.p_imei_1 || args[0]?.p_identifier || '';
             void window.GREENLOOP_IMEI_STAGE_NOTICE?.show({imei:scanned,knownRecord:{found:true,matched_type:'secondary',primary_imei:detail.primary_imei,current_stage:null}});
           }
+        }
+        // Map public wording after any structured error handling, without editing RPC data or identifiers.
+        if (response?.error?.message && window.GREENLOOP_B_DEPT_LABEL) {
+          const message=window.GREENLOOP_B_DEPT_LABEL(response.error.message);
+          if(message!==response.error.message) response.error.message=message;
         }
         const rule = window.GREENLOOP_RPC_RULE?.(name) || window.GREENLOOP_RPC_CAPABILITIES?.[name];
         const readOnly=r=>r?.read===true||(Array.isArray(r?.any)&&r.any.length>0&&r.any.every(readOnly));

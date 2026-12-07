@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  let libraryPromise;
- const clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[–—‑]/g,'-');
+ const clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[–—‑]/g,'-');
   const display=v=>clean(root.GREENLOOP_BATCH_TEXT?root.GREENLOOP_BATCH_TEXT(v):v);
  function library(){if(root.PDFLib)return Promise.resolve(root.PDFLib);if(!libraryPromise)libraryPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='js/vendor/pdf-lib-1.17.1.min.js';s.onload=()=>root.PDFLib?resolve(root.PDFLib):(libraryPromise=null,reject(Error('PDF library unavailable. Retry.')));s.onerror=()=>{libraryPromise=null;s.remove();reject(Error('PDF library could not load. Check the connection and retry.'));};document.head.append(s);});return libraryPromise;}
  async function create(r){

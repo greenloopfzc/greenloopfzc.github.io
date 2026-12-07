@@ -4,7 +4,7 @@
   const version='20261118-lab-transfer-readiness-1',labStates=['laboratory_pending','laboratory_in_progress','glass_pending','glass_in_progress'];
   let dialog,finish,stamp=0,opened=0;
   const allowed=()=>window.GREENLOOP_PAGE_ACCESS?.pageKey==='lab_glass'&&window.GREENLOOP_CAN?.('view','lab_glass')===true;
-  const stage=value=>String(value||'Not verified').replace(/â€”|â€“|—|–/g,' - ').replace(/Frame Department/gi,'B-DEPT').replace(/^Shop stock$/i,'Chaman Shop').replace(/^Chaman transfer.*awaiting Greenloop receiving$/i,'Chaman status not verified');
+  const stage=value=>(window.GREENLOOP_DEPT_NAME?.(value||'Not verified')??String(value||'Not verified')).replace(/â€”|â€“|—|–/g,' - ').replace(/^Shop stock$/i,'Chaman Shop').replace(/^Chaman transfer.*awaiting Greenloop receiving$/i,'Chaman status not verified');
   function shortReason(value){
     const text=String(value||'Check failed. Retry.'),labels=[];
     if(/Chaman transfer|outside Greenloop|receive.*back at Greenloop/i.test(text))return 'Phone is outside Greenloop';

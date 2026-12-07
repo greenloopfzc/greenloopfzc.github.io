@@ -107,7 +107,7 @@ function buildStageSections(sortedRows) {
     if (/^(?:lab|laboratory|glass|lab & glass|lab and glass)$/.test(name)) return "lab_glass";
     if (/^(?:initial qc|initial[ -]?qc department)$/.test(name)) return "initial_qc";
     if (/^(?:final[ -]?qc|final qc department)$/.test(name)) return "final_qc";
-    if (/^(?:frame|frame department)$/.test(name)) return "frame";
+    if (/^(?:frame(?:[ _-]+department)?)$/.test(name)) return "frame";
     if (/^(?:ready stock|ready-stock|production)$/.test(name)) return "ready_stock";
     if (/^(?:parts|parts department)$/.test(name)) return "parts";
     if (/^(?:receiving|stock received)$/.test(name)) return "stock_received";
@@ -143,7 +143,7 @@ function buildStageSections(sortedRows) {
     if (/^(?:imei entry|intake|job created)$/.test(stage)) return "imei_entry";
     if (stage === "initial qc") return "initial_qc";
     if (stage === "final qc" && /(?:pass|fail|inspection|received|sent|routed)/.test(title)) return "final_qc";
-    if (/^(?:frame|frame department)$/.test(stage) && /(?:pass|fail|inspection|work|received)/.test(title)) return "frame";
+    if (/^(?:frame(?:[ _-]+department)?)$/.test(stage) && /(?:pass|fail|inspection|work|received)/.test(title)) return "frame";
     if (/^(?:laboratory|glass|lab glass|laboratory work)$/.test(stage) && /(?:work|repair|part|service|technician|complet|start|pause|resume)/.test(title)) return "lab_glass";
     if (/^(?:parts|part request|part issue|part installation|manual part|part return)$/.test(stage) && (Array.isArray(row.parts) && row.parts.length || /(?:part|request|issue|install|return)/.test(title))) return "parts";
     if (/^(?:export|export box)$/.test(stage) && /(?:export|dispatch|shipped|box)/.test(title)) return "export";

@@ -1,6 +1,6 @@
 (function(root) {
   'use strict';
-  const loads=new Map(),clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[–—‑]/g,'-');
+  const loads=new Map(),clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[–—‑]/g,'-');
   const display=v=>clean(root.GREENLOOP_BATCH_TEXT?root.GREENLOOP_BATCH_TEXT(v):v);
   const xml=v=>display(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const date=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'Not recorded';

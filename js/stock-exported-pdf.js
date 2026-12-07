@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  const W=595.276,H=841.89,M=22,BODY=W-2*M;
- const clean=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[–—‑]/g,'-').replace(/\s+/g,' ').trim();
+ const clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/[–—‑]/g,'-').replace(/\s+/g,' ').trim();
  const label=v=>clean(v)||'-';
  const columns=[['S.NO','serial_no',22],['IMEI','imei',64],['MODEL','model',40],['GB','storage_gb',24],['GRADE','final_grade',30],['COLOR','color',45],['SUPPLIER','supplier_name',36],['SUPPLIER CODE','supplier_code',46],['STOCK RECEIVED · UAE','received_at',64],['INVOICE','invoice_number',54],['STOCK/BATCH NO','batch_number',84]];
  let libraryPromise;

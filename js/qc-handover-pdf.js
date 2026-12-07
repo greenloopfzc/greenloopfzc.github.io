@@ -34,7 +34,7 @@
   const compare=new Intl.Collator('en',{numeric:true,sensitivity:'base'}).compare;
   const colorSpecificPart=/\bhousing\b|\b(?:back|rear)[\s-]+(?:glass|cover)\b/i;
   const emphasis=col=>col===1||col===5||col===6;
-  const clean=value=>String(value??'').replace(/[\u2010-\u2015]/g,'-');
+  const clean=value=> (root.GREENLOOP_B_DEPT_LABEL?.(value) ?? String(value??'')).replace(/[\u2010-\u2015]/g,'-');
 
   function batchQty(row){
     const quantity=row.batchQuantity??String(row.batch??'').match(/-\((\d+)\)$/)?.[1];

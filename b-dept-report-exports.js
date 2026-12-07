@@ -1,6 +1,6 @@
 (function(root){
  'use strict';
- const loads=new Map(),clean=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ const loads=new Map(),clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
  const date=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'Not recorded';
  const time=n=>{if(n===null||n===undefined)return 'Time not recorded';const m=Math.floor(Number(n)/60);return m<1?'Less than 1 min':[Math.floor(m/1440)?Math.floor(m/1440)+'d':'',Math.floor(m%1440/60)?Math.floor(m%1440/60)+'h':'',m%60?m%60+'m':''].filter(Boolean).join(' ');};
  function library(name,file){if(root[name])return Promise.resolve(root[name]);if(!loads.has(name))loads.set(name,new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=file;s.onload=()=>{if(root[name])resolve(root[name]);else{loads.delete(name);s.remove();reject(new Error('Export library unavailable. Retry.'));}};s.onerror=()=>{loads.delete(name);s.remove();reject(new Error('The export library could not load. Check the connection and retry.'));};document.head.append(s);}));return loads.get(name);}
