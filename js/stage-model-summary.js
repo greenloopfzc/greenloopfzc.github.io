@@ -30,11 +30,11 @@
       </div>
     </header>
     <p class="stage-model-status" role="status" hidden></p>
-    <div class="stage-model-scroll" role="region" aria-label="Pending phones by model and storage" tabindex="0" hidden>
+    <div class="stage-model-scroll" role="region" aria-label="Pending phones by model, storage and supplier" tabindex="0" hidden>
       <table data-no-table-filters data-preserve-table-layout data-no-serial>
-        <thead><tr><th scope="col">S.No</th><th scope="col">Model</th><th scope="col">GB</th><th scope="col">Quantity</th></tr></thead>
+        <thead><tr><th scope="col">S.No</th><th scope="col">Model</th><th scope="col">GB</th><th scope="col">Supplier</th><th scope="col">Quantity</th></tr></thead>
         <tbody></tbody>
-        <tfoot><tr><th scope="row" colspan="3">Total</th><td></td></tr></tfoot>
+        <tfoot><tr><th scope="row" colspan="4">Total</th><td></td></tr></tfoot>
       </table>
     </div>
     <nav class="stage-model-pages" aria-label="Model summary pages" hidden>
@@ -123,12 +123,23 @@
   function renderModelSummary(lastPage) {
     body.replaceChildren();
     const { offset, rows } = summary;
-    rows.forEach(({model, storage_gb, quantity}, index) => {
+    rows.forEach(({model, storage_gb, quantity, supplier_code, supplier_name, received_quantity, batch_number}, index) => {
       const line = body.insertRow();
       for (const value of [offset + index + 1, model || "Not recorded",
-        storage_gb == null ? "Not recorded" : amount(storage_gb) + " GB", amount(quantity)]) {
+        storage_gb == null ? "Not recorded" : amount(storage_gb) + " GB"]) {
         line.insertCell().textContent = value;
       }
+      const supplier = line.insertCell();
+      supplier.className = "stage-model-supplier";
+      supplier.textContent = window.GREENLOOP_SUPPLIER_RECEIPT_LABEL(supplier_code, received_quantity, supplier_name, "Not recorded");
+      if (batch_number) {
+        const stock = document.createElement("small");
+        stock.textContent = window.GREENLOOP_BATCH_LABEL?.(batch_number, {
+          batch_number, receipt_quantity: received_quantity
+        }) ?? batch_number;
+        supplier.append(stock);
+      }
+      line.insertCell().textContent = amount(quantity);
     });
     totalCell.textContent = amount(summary.total);
     scroll.hidden = false;
@@ -202,22 +213,30 @@
     }
   }
 
+  function validSupplier(row) {
+    return [row.supplier_code, row.supplier_name, row.batch_number].every(value =>
+      value === null || typeof value === "string") &&
+      (row.received_quantity === null || (Number.isSafeInteger(row.received_quantity) && row.received_quantity >= 0));
+  }
+
   function isValid(data, expectedStage, offset) {
     return data?.stage === expectedStage && data.offset === offset &&
       Number.isSafeInteger(data.group_count) && data.group_count >= 0 &&
       Number.isSafeInteger(data.total) && data.total >= data.group_count && Array.isArray(data.rows) &&
-      (!isTechnicianStock(expectedStage) || (typeof data.snapshot === "string" && /^[a-f0-9]{32}$/.test(data.snapshot))) &&
+      (isTechnicianStock(expectedStage)
+        ? typeof data.snapshot === "string" && /^[a-f0-9]{32}$/.test(data.snapshot)
+        : data.version === "20261207-model-summary-suppliers-1") &&
       data.rows.length === Math.min(pageSize, Math.max(0, data.group_count - offset)) &&
       data.rows.every(row => row && (row.model === null || typeof row.model === "string") &&
         (row.storage_gb === null || (Number.isSafeInteger(row.storage_gb) && row.storage_gb >= 0)) &&
         Number.isSafeInteger(row.quantity) && row.quantity > 0 &&
-        (!isTechnicianStock(expectedStage) ||
+        (isTechnicianStock(expectedStage) ?
           (typeof row.technician_id === "string" && row.technician_id &&
             typeof row.technician === "string" && row.technician.trim() &&
             Number.isSafeInteger(row.technician_total) && row.technician_total >= row.quantity &&
             row.technician_total <= data.total &&
             validBreakdown(row.grade_breakdown, row.quantity) &&
-            validBreakdown(row.technician_grade_breakdown, row.technician_total)))) &&
+            validBreakdown(row.technician_grade_breakdown, row.technician_total)) : validSupplier(row))) &&
       (data.group_count <= pageSize && offset === 0
         ? data.rows.reduce((sum, row) => sum + row.quantity, 0) === data.total
         : data.rows.reduce((sum, row) => sum + row.quantity, 0) <= data.total);
@@ -239,7 +258,7 @@
       const client = window.GREENLOOP_GET_CLIENT();
       const result = technicianStock
         ? await client.rpc("get_lab_technician_stock_summary_v1", { p_offset: offset })
-        : await client.rpc("get_pending_model_summary_v1", { p_stage: activeStage, p_offset: offset });
+        : await client.rpc("get_pending_model_summary_v2", { p_stage: activeStage, p_offset: offset });
       if (!current()) return;
       if (result.error || !isValid(result.data, activeStage, offset)) throw new Error("Pending model summary could not be verified.");
       if (append && (result.data.group_count !== summary.group_count || result.data.total !== summary.total ||
@@ -279,10 +298,10 @@
       dialog.toggleAttribute("data-technician-stock", technicianStock);
       scroll.setAttribute("aria-label", technicianStock
         ? "Pending phones by technician, model, storage and GL grade"
-        : "Pending phones by model and storage");
+        : "Pending phones by model, storage and supplier");
       const headings = technicianStock
         ? ["S.No", "Technician", "Model", "GB", "Grade Breakdown", "Quantity", "Tech Total"]
-        : ["S.No", "Model", "GB", "Quantity"];
+        : ["S.No", "Model", "GB", "Supplier", "Quantity"];
       const header = table.tHead.rows[0];
       header.replaceChildren(...headings.map(label => {
         const column = document.createElement("th");
