@@ -7,7 +7,7 @@
     ["ready_stock", "Ready · Unboxed"], ["box_entry", "Box Entry"], ["accounts", "Accounts"],
     ["return_pending", "Return Pending"], ["other", "Other"]
   ];
-  const columns = [...stages, ["quantity", "In Company"], ["ready_total", "Ready Stock Total"]];
+  const columns = [...stages, ["returned", "Returned"], ["quantity", "In Company"], ["ready_total", "Ready Stock Total"]];
   const pageSize = 50;
   const downloadCap = "stock_progress_download";
   const count = value => Number.isSafeInteger(value) && value >= 0;
@@ -120,7 +120,7 @@
         <colgroup><col class="stock-progress-number"><col class="stock-progress-model"><col class="stock-progress-gb"><col span="${columns.length}"></colgroup>
         <thead><tr><th scope="col">S.No</th><th scope="col">Model</th><th scope="col">GB</th>
         ${columns.map(([, label]) => `<th scope="col">${escape(label)}</th>`).join("")}</tr></thead>
-        <tbody>${rows || `<tr><td colspan="${3 + columns.length}" class="report-empty">No company phones match these filters.</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="${3 + columns.length}" class="report-empty">No stock progress records match these filters.</td></tr>`}</tbody>
         <tfoot><tr><th colspan="3" scope="row">Filtered total</th>${cells(data.totals)}</tr></tfoot></table>`;
       badge.textContent = `${format.format(data.totals.quantity)} in company`;
       status.textContent = checked(data);
@@ -141,6 +141,9 @@
         p_expected: snapshot
       });
       if (error) throw error;
+      if (data?.totals && !Object.hasOwn(data.totals, "returned")) {
+        throw new Error("Install the Stock Progress returns update to load confirmed returns.");
+      }
       if (!data || data.offset !== page || data.export !== full || !count(data.row_count) ||
           !/^[a-f0-9]{32}$/.test(data.snapshot) || (snapshot && snapshot !== data.snapshot) ||
           !data.filters || !Object.keys(scope).every(key => data.filters[key] === scope[key]) ||
