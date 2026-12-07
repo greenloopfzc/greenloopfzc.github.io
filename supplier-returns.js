@@ -59,7 +59,7 @@
       modalBusy = false;
       await done(result);
     } catch (e) { feedback(`${e.message} If the connection was interrupted, retry the same action to check its saved result.`, true); }
-    finally { modalBusy = false; controls.forEach(([el, disabled]) => { if (el.isConnected) el.disabled = disabled; }); if (reportRoot?.isConnected) reportRoot.querySelector("[data-sr-refresh]").disabled = false; if (externalRefreshPending) queueCurrentRefresh(); }
+    finally { modalBusy = false; controls.forEach(([el, disabled]) => { if (el.isConnected) el.disabled = disabled; }); if (reportRoot?.isConnected) reportRoot.querySelector("[data-sr-refresh]").disabled = false; }
   }
   function recordFields(r) {
     return fields([["Return ID",r.return_number],["Status",statusLabel(r)],["IMEI",imei(r)],["Serial",r.serial_number],["Model",r.model],["Supplier",supplier(r)],["Batch",r.batch_number],["Reason",label(r.reason)],["Notes",r.notes],["Handover reference",r.slip_reference],["Settlement",r.settlement_type ? label(r.settlement_type) : "Open"],["Settlement reference",r.settlement_reference],["Amount",r.settlement_amount],...(r.archived_at ? [["Archived after authorized data deletion",date(r.archived_at)]] : [])]);
@@ -108,21 +108,6 @@
   }
   let simpleOffset=0,simpleTotal=0;
   let simpleContext = null, simpleRows = [], simpleGeneration = 0, lastSaved = "";
-  let externalRefreshPending = false, externalRefreshTimer, closeStaleDetails = false;
-  function queueCurrentRefresh(deletion = false) {
-    externalRefreshPending = true;
-    closeStaleDetails ||= deletion;
-    window.clearTimeout(externalRefreshTimer);
-    if (!reportRoot?.isConnected || document.visibilityState === "hidden" || modalBusy) return;
-    externalRefreshTimer = window.setTimeout(() => {
-      if (!reportRoot?.isConnected || document.visibilityState === "hidden" || modalBusy) return;
-      externalRefreshPending = false;
-      lastSaved = "";
-      if (closeStaleDetails && dialog?.open) dialog.close();
-      closeStaleDetails = false;
-      refreshReport();
-    }, 80);
-  }
   const showDate = value => value ? new Date(value).toLocaleDateString([], {day:"2-digit",month:"short",year:"numeric"}) : "—";
   const receiptLabel = r => {const qty=r.received_quantity;const batch=String(r.batch_number || '').replace(/-\(\d+\)$/,'')+(r.batch_number&&qty!==null&&qty!==undefined&&qty!==''&&Number.isSafeInteger(Number(qty))&&Number(qty)>=0?'-('+Number(qty)+')':'');return [r.invoice_number,batch,showDate(r.received_at)].filter(Boolean).join(' · ');};
   function simpleMessage(message, error = false) {
@@ -382,7 +367,6 @@
         controls.forEach(([el,disabled]) => { if (el.isConnected) el.disabled = disabled; });
         if (form.isConnected) { get("batch").disabled = !(simpleContext?.receipts || []).some(r => r.supplier_id === get("supplier").value); }
         if (reportRoot?.isConnected) reportRoot.querySelector("[data-sr-refresh]").disabled = false;
-        if (externalRefreshPending) queueCurrentRefresh();
       }
     };
   }
@@ -403,15 +387,13 @@
     });
     refreshReport();
   }
-  function unmount() { returnPickerClose?.();returnPickerClose=null;returnSearchWidget?.destroy();returnSearchWidget=null; reportRoot = null; simpleContext = null; simpleRows = []; ++simpleGeneration; window.clearTimeout(externalRefreshTimer); externalRefreshPending = false; closeStaleDetails = false; }
+  function unmount() { returnPickerClose?.();returnPickerClose=null;returnSearchWidget?.destroy();returnSearchWidget=null; reportRoot = null; simpleContext = null; simpleRows = []; ++simpleGeneration; }
   window.GREENLOOP_SUPPLIER_RETURNS = {mount,unmount};
   const root = document.querySelector("#stock-return-app");
   if (root) {
     window.addEventListener("storage", event => {
-      if (event.key === "greenloop-operational-data-change" && event.newValue) queueCurrentRefresh(true);
+      if (event.key === "greenloop-operational-data-change" && event.newValue && dialog?.open && !modalBusy) dialog.close();
     });
-    window.addEventListener("focus", () => { if (reportRoot) queueCurrentRefresh(); });
-    document.addEventListener("visibilitychange", () => { if (reportRoot && document.visibilityState === "visible") queueCurrentRefresh(); });
     const sidebar = document.querySelector("#sidebar"), backdrop = document.querySelector("#menu-backdrop");
     const setMenu = open => { sidebar?.classList.toggle("is-open", open); if (backdrop) backdrop.hidden = !open; document.body.classList.toggle("menu-open", open); };
     document.querySelector("#open-menu")?.addEventListener("click", () => setMenu(true));

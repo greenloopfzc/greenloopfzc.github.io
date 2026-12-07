@@ -46,7 +46,6 @@
   let reportGeneration = 0;
   let correctionSearchGeneration = 0;
   let reportMutationPending = false;
-  let externalRefreshPending = false, externalRefreshTimer;
   function invalidatePendingReportRead() {
     reportGeneration += 1;
     const submit = document.querySelector("#apply-report-filter");
@@ -58,19 +57,6 @@
     reportData.stock_returns = null;
     reportData.stock_return_receipt_totals = null;
     if (!app.hidden && activeReport === "stock_returns") renderStockReturns();
-  }
-  function queueExternalReportRefresh() {
-    externalRefreshPending = true;
-    window.clearTimeout(externalRefreshTimer);
-    if (app.hidden || document.visibilityState === "hidden" || deletionBusy || reportMutationPending || (window.GREENLOOP_FULL_IMEI_CORRECTION?.isBusy()||window.GREENLOOP_BULK_IMEI_CORRECTION?.isBusy())) return;
-    externalRefreshTimer = window.setTimeout(() => {
-      if (app.hidden || document.visibilityState === "hidden" || deletionBusy || reportMutationPending || (window.GREENLOOP_FULL_IMEI_CORRECTION?.isBusy()||window.GREENLOOP_BULK_IMEI_CORRECTION?.isBusy())) return;
-      externalRefreshPending = false;
-      resetDeletionPreview();
-      correctionRecord = null;
-      correctionSearchGeneration += 1;
-      loadReports();
-    }, 80);
   }
   const summaryKeys = ["stock_received", "initial_qc_pending", "parts_pending", "laboratory_pending", "final_qc_pending"];
 
@@ -96,7 +82,6 @@
     finally {
       reportMutationPending = false;
       if (control?.isConnected) { control.disabled = false; control.textContent = label; }
-      if (externalRefreshPending) queueExternalReportRefresh();
     }
   }
 
@@ -577,7 +562,6 @@
     reportContent.querySelectorAll(".restricted-workspace input, .restricted-workspace textarea, .restricted-workspace button").forEach((control) => { control.disabled = busy; });
     tabs.querySelectorAll("button").forEach((control) => { control.disabled = busy || reportMutationPending; });
     reportContent.querySelector(".restricted-workspace")?.setAttribute("aria-busy", String(busy));
-    if (!busy && externalRefreshPending) queueExternalReportRefresh();
   }
 
   async function reviewDeletion(form) {
@@ -1148,7 +1132,6 @@
     app.hidden = false;
     renderActiveReport();
     if(activeReport==='supplier_progress')await loadSupplierProgress();else if(activeReport&&!selfLoadedReports.has(activeReport))await loadReports();
-    if (externalRefreshPending) queueExternalReportRefresh();
   }
 
   window.addEventListener('greenloop:permissions-changed',()=>{
@@ -1159,11 +1142,8 @@
   window.addEventListener("storage", event => {
     if (event.key === "greenloop-operational-data-change" && event.newValue) {
       invalidateStockReturnData();
-      queueExternalReportRefresh();
     }
   });
-  window.addEventListener("focus", () => { if (!app.hidden && (activeReport === "stock_returns" || externalRefreshPending)) queueExternalReportRefresh(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !app.hidden && (activeReport === "stock_returns" || externalRefreshPending)) queueExternalReportRefresh(); });
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));

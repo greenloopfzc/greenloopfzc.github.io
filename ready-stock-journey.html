@@ -30,24 +30,24 @@
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
 <link rel="stylesheet" href="css/stock-consistency.css?v=20261114-imei-transfer-desk-1">
 <script defer src="js/bulk-imei.js?v=20261118-lab-transfer-readiness-1"></script>
-<script defer src="js/stock-consistency.js?v=20261118-operational-loading-1"></script>
+<script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
 <script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
 <script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
   <script defer src="js/config.js?v=20261207-bdept-name-1"></script>
 <link rel="stylesheet" href="css/cable-workspace.css?v=20261111-replacement-cable-1">
 <script defer src="js/cable-workspace.js?v=20261112-silent-cable-cards-1"></script>
 
-  <script defer src="js/login-activity.js?v=20261013-search-tv-1"></script>
+  <script defer src="js/login-activity.js?v=20261207-manual-refresh-1"></script>
   <link rel="stylesheet" href="css/record-search.css?v=20261017-find-record-popup-1">
   <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
     <script defer src="js/reader-connection.js?v=20261106-reader-port-fallback-1"></script>
     <script defer src="js/device-reader.js?v=20261124-cable-reader-latency-1"></script>
     <link rel="stylesheet" href="css/cable-reader-setup.css?v=20261023-cable-setup-1">
     <script defer src="js/cable-reader-setup.js?v=20261204-ipad-color-save-1"></script>
-    <script defer src="js/part-notifications.js?v=20261130-rma-sidebar-badge-1"></script>
+    <script defer src="js/part-notifications.js?v=20261207-manual-refresh-1"></script>
     <script defer src="js/stock-journey-summary.js?v=20261119-activity-time-1"></script>
-    <script defer src="js/lab-delay.js?v=20261024-lab-delay-1"></script>
-  <script defer src="js/ready-stock-journey.js?v=20261207-bdept-name-1"></script>
+    <script defer src="js/lab-delay.js?v=20261207-manual-refresh-1"></script>
+  <script defer src="js/ready-stock-journey.js?v=20261207-manual-refresh-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
@@ -55,7 +55,7 @@
   <link rel="stylesheet" href="css/global-search.css?v=20261017-find-record-popup-1">
   <link rel="stylesheet" href="css/clean-layout.css?v=20261118-remove-workflow-help-2">
   <script defer src="js/clean-layout.js?v=20261118-remove-workflow-help-2"></script>
-  <script defer src="js/suspicious-badge.js?v=20261117-reader-battery-performance-1"></script>
+  <script defer src="js/suspicious-badge.js?v=20261207-manual-refresh-1"></script>
 <link rel="stylesheet" href="css/imei-stage-notice.css?v=20261102-imei-scan-location-1">
   <link rel="stylesheet" href="css/lab-delay.css?v=20261024-lab-delay-1">
 </head>
@@ -75,7 +75,7 @@
           <section id="journey-app" hidden>
             <section class="ready-stock-filters" aria-label="Stock Journey date range"><div class="ready-stock-filter-heading"><strong>IMEI entry date range</strong><span>All saved phones are shown by default. Use these dates to filter when their IMEI was first entered.</span></div><label>From<input id="journey-from" type="date"></label><label>To<input id="journey-to" type="date"></label><button id="apply-journey-range" class="primary-button" type="button">Apply range</button><button id="clear-journey-range" class="secondary-button" type="button">View all</button></section>
             <form id="journey-search-form" class="journey-search-form"><label for="journey-search">Find a phone</label><div><input id="journey-search" type="search" maxlength="120" placeholder="IMEI, device number, invoice, model or supplier code" autocomplete="off"><button class="secondary-button" type="submit">Search</button></div></form>
-            <p id="journey-live-status" class="journey-live-status" role="status">Updates every 30 seconds.</p>
+            <p id="journey-live-status" class="journey-live-status" role="status">Select Refresh for current data.</p>
             <section class="journey-summary"><span>Devices shown</span><strong id="journey-total">0</strong><small id="journey-range-label">All stages · Latest IMEI entry first.</small></section>
             <section class="journey-cable-card"><div><p class="panel-kicker">Existing phone details</p><h2>Fill missing Serial Number and Region</h2><p id="journey-cable-status">Connect one saved phone by cable. Its IMEI, Serial Number and Region will be read automatically.</p></div><div class="journey-cable-values"><span>IMEI <strong id="journey-cable-imei">Waiting for phone</strong></span><span>Serial Number <strong id="journey-cable-serial">-</strong></span><span>Region <strong id="journey-cable-region">-</strong></span><button id="save-journey-cable-details" class="primary-button" type="button" disabled>Save to this IMEI</button></div></section>
             <section class="journey-panel"><div class="journey-table-wrap"><table class="journey-table"><thead><tr><th>IMEI / Journey</th><th>Current stage</th><th>IMEI entered</th><th>Model · GB · Color · Region</th><th>Date received</th><th>Latest Ready Stock date</th><th>Stock channel</th><th>Invoice</th><th>Supplier company</th><th>Quantity received</th><th>Supplier code</th><th>Stock/Batch No</th><th>Initial BH / Final BH</th><th>Supplier grade</th><th>Company initial grade</th><th>Company final grade</th><th>Parts issued</th><th>Parts cost (AED)</th><th>Service done</th><th>Technician name</th><th>Box number</th><th>Export date</th><th>Customer name</th></tr></thead><tbody id="journey-body"></tbody></table></div></section><nav class="journey-pagination" aria-label="Stock Journey pages"><button id="journey-prev" class="secondary-button" type="button" disabled>Previous</button><span id="journey-page-label">0 phones</span><button id="journey-next" class="secondary-button" type="button" disabled>Next</button></nav>

@@ -70,7 +70,7 @@
   const range = host.querySelector("[data-box-data-range]");
   const prev = host.querySelector("[data-box-data-prev]");
   const next = host.querySelector("[data-box-data-next]");
-  let request, refreshTimer, applied = blank(), offset = 0, total = 0;
+  let request, applied = blank(), offset = 0, total = 0;
 
   function sync() {
     refresh.disabled = Boolean(request) || !allowed("view");
@@ -80,7 +80,6 @@
   }
 
   function close() {
-    clearTimeout(refreshTimer);
     request?.abort();
     request = null;
     panel.hidden = true;
@@ -184,11 +183,6 @@
   prev.addEventListener("click", () => { if (!request && offset > 0) void load(offset - pageSize); });
   next.addEventListener("click", () => { if (!request && offset + pageSize < total) void load(offset + pageSize); });
   document.addEventListener("greenloop:accounts-section", event => { if (pending && event.detail?.view !== "verify") close(); });
-  document.addEventListener("greenloop:workflow-committed", () => {
-    if (panel.hidden) return;
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => void load(offset), 200);
-  });
   for (const event of ["greenloop:office-locked", "greenloop:signed-out", "greenloop:permissions-changed", "pagehide"]) {
     window.addEventListener(event, close);
   }

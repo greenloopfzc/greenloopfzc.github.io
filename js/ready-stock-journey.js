@@ -22,7 +22,7 @@
   let connectedDevice = null;
   let savingCableDetails = false;
   let journeyGeneration = 0;
-  let offset = 0, rowCount = 0, loading = false, selectedDevice = null, detailGeneration = 0, refreshTimer;
+  let offset = 0, rowCount = 0, loading = false, selectedDevice = null, detailGeneration = 0;
   const pageSize = 50;
   const search = document.querySelector('#journey-search');
   const liveStatus = document.querySelector('#journey-live-status');
@@ -137,7 +137,7 @@
       rowCount = Number(data.total);
       if (offset && offset >= rowCount) { offset = Math.max(0, Math.floor((rowCount - 1) / pageSize) * pageSize); return await loadJourney(quiet); }
       render(data.rows);
-      liveStatus.textContent = `Updated ${formatDateTime(new Date())} · Refreshes every 30 seconds.`;
+      liveStatus.textContent = `Updated ${formatDateTime(new Date())}`;
       liveStatus.removeAttribute('data-error');
       if (detail.open && selectedDevice) await loadDetail(selectedDevice);
     } catch (error) {
@@ -218,7 +218,6 @@
     rangeFrom.value = "";
     rangeTo.value = "";
     await loadJourney();
-    refreshTimer = window.setInterval(() => { if (!document.hidden && !loading) loadJourney(true).catch(() => {}); }, 30000);
     const currentDevice = window.GREENLOOP_GET_CONNECTED_DEVICE?.();
     if (currentDevice) applyConnectedDevice(currentDevice);
   }
@@ -238,7 +237,5 @@
   body.addEventListener('click', event => { const button = event.target.closest('[data-device-id]'); if (button) openJourney(button.dataset.deviceId); });
   document.querySelector('#journey-detail-close').addEventListener('click', () => detail.close());
   detail.addEventListener('close', () => { selectedDevice = null; detailGeneration++; detailBody.replaceChildren(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !app.hidden && !loading) loadJourney(true).catch(() => {}); });
-  window.addEventListener('pagehide', () => window.clearInterval(refreshTimer));
   initialize().catch((error) => { permissionMessage.textContent = error.message || "Device journey could not be loaded."; permissionMessage.hidden = false; });
 })();

@@ -8,6 +8,7 @@
     var login = get("tv-login"), board = get("tv-board"), form = get("tv-login-form");
     var username = get("tv-username"), password = get("tv-password"), submit = get("tv-sign-in");
     var active = false, loading = false, busy = false, generation = 0, theme = "light";
+    var nextDamageRefresh = 0, damageRefreshMs = 60000;
     function historySize() { var height = window.innerHeight || document.documentElement.clientHeight; return height <= 650 ? 3 : height <= 800 ? 4 : 6; }
     var rowSize = historySize(), employees = [], rosterRequest = 0, selection = 0, detail = null;
     var autoView = false, autoTimer = null, view = "all", rotation = null;
@@ -117,7 +118,7 @@
       text("tv-clock", clockLabel(date, true) + " UAE");
     }
     function connection(state) {
-      get("tv-connection").className = "tv-live-label" + (state === "Live · 30 sec refresh" ? "" : " tv-connection-stale");
+      get("tv-connection").className = "tv-live-label" + ((state === "Live · 60 sec refresh" || state === "Updated") ? "" : " tv-connection-stale");
       get("tv-connection").innerHTML = '<i></i>' + escape(state);
     }
     function initials(name) {
@@ -288,6 +289,7 @@
     }
     function refresh(retried) {
       if (!active || loading || (detail && detail.loading) || (rotation && !rotation.isDamageView())) return;
+      nextDamageRefresh = Date.now() + damageRefreshMs;
       var ticket = generation, request = ++rosterRequest, collected = [], seen = {}, first = null;
       loading = true; controls();
       function current() { return ticket === generation && request === rosterRequest && active; }
@@ -313,7 +315,7 @@
         }
         renderActivity(first.activity);
         text("damage-today", count(first.today_count)); text("damage-month", count(first.month_count)); text("damage-total", count(first.total_count));
-        boardValues(first); connection("Live · 30 sec refresh"); renderEmployees(); text("tv-last-updated", stamp()); message("tv-board-message", warning || "");
+        boardValues(first); connection("Live · 60 sec refresh"); renderEmployees(); text("tv-last-updated", stamp()); message("tv-board-message", warning || "");
         if (summaries) summaries.refresh();
       }
       function finish() {
@@ -421,7 +423,7 @@
       showLogin("This page did not finish loading. Reload the page and check the TV internet connection."); submit.disabled = true; return;
     }
     summaries = window.GREENLOOP_DAMAGE_SUMMARY(api, {onOpen:showAll, expired:expired, date:uaeDate, onExpired:function(error){showLogin(error.message || "Please sign in again.");username.focus();}});
-    rotation=window.GREENLOOP_TV_ROTATION(api,{damage:function(){showAll();refresh();},refreshDamage:refresh,clearDamage:function(){generation++;loading=false;clear();},damageReading:function(){return (view==="detail"&&!autoView)||(summaries&&summaries.isOpen());},resumeDamage:showAll,pauseDamage:pauseAuto,live:function(){connection("Live · 30 sec refresh");clock();},date:uaeDate,expired:function(error){showLogin(error&&error.message||"Please sign in again.");username.focus();}});
+    rotation=window.GREENLOOP_TV_ROTATION(api,{damage:function(){showAll();if(Date.now()>=nextDamageRefresh)refresh();},refreshDamage:refresh,clearDamage:function(){generation++;nextDamageRefresh=0;loading=false;clear();},damageReading:function(){return (view==="detail"&&!autoView)||(summaries&&summaries.isOpen());},resumeDamage:showAll,pauseDamage:pauseAuto,live:function(){connection("Updated");clock();},date:uaeDate,expired:function(error){showLogin(error&&error.message||"Please sign in again.");username.focus();}});
     api.onSessionInvalidated = function (error) { showLogin(error && error.message || "Please sign in again."); username.focus(); };
     get("tv-show-password").onclick = function () {
       var show = password.type === "password"; password.type = show ? "text" : "password";
@@ -491,16 +493,19 @@
       event.preventDefault(); controlsList[next].focus();
     });
     get("damage-updates-toggle").onclick = function () { updatesPaused = !updatesPaused; tickerState(); };
-    window.addEventListener("resize", function () { sizeTicker(); var nextSize = historySize(); if (rowSize !== nextSize) { rowSize = nextSize; refresh(); } });
+    window.addEventListener("resize", function () { sizeTicker(); var nextSize = historySize(); rowSize = nextSize; });
     document.addEventListener("mousemove", wakeControls);
     document.addEventListener("touchstart", wakeControls);
     document.addEventListener("focusin", wakeControls);
     window.addEventListener("offline", function () { if (active) connection("Offline · saved display"); });
-    window.setInterval(function () { if (active && !document.hidden) { clock(); autoProgress(); } }, 100);
+    window.setInterval(function () {
+      if (active && !document.hidden) {
+        clock(); autoProgress();
+        if (rotation.isDamageView() && Date.now() >= nextDamageRefresh) refresh();
+      }
+    }, 100);
     clock();
-    window.setInterval(function () { if (!document.hidden) rotation.refresh(); }, 30000);
-    document.addEventListener("visibilitychange", function () { stopTimer(); tickerState(); wakeControls(); if (!document.hidden) { scheduleAuto(); rotation.refresh(); } });
-    window.addEventListener("online", function () { rotation.refresh(); });
+    document.addEventListener("visibilitychange", function () { stopTimer(); tickerState(); wakeControls(); if (!document.hidden) scheduleAuto(); });
     window.addEventListener("greenloop:office-locked",function(){active=false;loading=false;generation++;stopTimer();});
     var restoreTicket = generation;
     api.restore(function (error, result) {

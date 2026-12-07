@@ -60,7 +60,5 @@
  }
  function unmount(){generation++;clearTimeout(timer);if(root)root.remove();host=null;root=null;data=null;loading=false;stock=null;device=null;sortKey='';filters={};}
  window.addEventListener('greenloop:office-locked',unmount);
- window.addEventListener('focus',()=>{if(root?.isConnected&&document.visibilityState!=='hidden')load();});
- document.addEventListener('visibilitychange',()=>{if(root?.isConnected&&document.visibilityState==='visible')load();});
  window.GREENLOOP_STOCK_PARTS_COST={mount,unmount,refresh:load};
 })();

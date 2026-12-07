@@ -10,7 +10,7 @@
   }
   return row.color_key ? (row.color_key === 'not recorded' ? 'Color not recorded' : row.color) : '';
  }
- let root,active=false,stopped=false,loading=false,working=false,pending=null,stale=false,generation=0,detailGeneration=0,report=null,detail=null,filters={},sortKey='',sortDir=1,timer,refreshTimer,queuedRefresh=false;
+ let root,active=false,stopped=false,loading=false,working=false,pending=null,stale=false,generation=0,detailGeneration=0,report=null,detail=null,filters={},sortKey='',sortDir=1,timer;
  const drafts=new Map(),$=selector=>root?.querySelector(selector),all=selector=>[...(root?.querySelectorAll(selector)||[])],draftKey=r=>r.group_id+'|'+r.selection_token;
  const busy=()=>working||!!pending,hasDrafts=()=>[...drafts.values()].some(d=>d.price!==''||d.source);
  function message(text='',bad=false){const node=$('[data-ppm-message]');if(node){node.textContent=text;node.hidden=!text;node.classList.toggle('is-error',bad);}}
@@ -48,7 +48,7 @@
  }
  async function load({success='',preserveMessage=false}={}){
   if(stopped||!root||busy())return;const ticket=++generation;loading=true;controls();if(active&&!preserveMessage)message('Loading pending issued-part prices…');
-  try{const d=await call('get_pending_parts_prices_v1',{p_filters:{...filters},p_group:null});if(stopped||ticket!==generation)return;if(!valid(d))throw Error('The pending price report could not be verified. Refresh to retry.');await GREENLOOP_RECEIPTS.batches('parts',d.rows.map(r=>r.batch_id));if(stopped||ticket!==generation)return;report=d;stale=false;queuedRefresh=false;draw();if(!preserveMessage)message(success);}
+  try{const d=await call('get_pending_parts_prices_v1',{p_filters:{...filters},p_group:null});if(stopped||ticket!==generation)return;if(!valid(d))throw Error('The pending price report could not be verified. Refresh to retry.');await GREENLOOP_RECEIPTS.batches('parts',d.rows.map(r=>r.batch_id));if(stopped||ticket!==generation)return;report=d;stale=false;draw();if(!preserveMessage)message(success);}
   catch(e){if(ticket===generation&&!stopped){stale=true;message((success?success+' ':'')+(e.message||'Pending prices could not be loaded.'),true);const badge=document.querySelector('[data-pending-prices-count]');if(!report){if(badge)badge.textContent='—';$('[data-ppm-summary]').textContent='Unavailable';$('[data-ppm-rows]').innerHTML='<tr><td colspan="10">Pending prices are unavailable. Refresh to retry.</td></tr>';}}}
   finally{if(ticket===generation&&!stopped){loading=false;controls();}}
  }
@@ -89,7 +89,6 @@
  function changedFilter(){if(busy()||!can('search'))return;closeDetails();filters={};for(const[k]of fields){const v=$(`[data-ppm-filter="${k}"]`).value;if(v)filters[k]=v;}const text=$('[data-ppm-search]').value.trim();if(text)filters.query=text;void load();}
  function updateDraft(input){const id=input.dataset.ppmPrice||input.dataset.ppmRowSource,g=report?.rows.find(r=>r.group_id===id);if(!g)return;const k=draftKey(g),d=drafts.get(k)||{price:'',source:''};if(input.hasAttribute('data-ppm-price'))d.price=input.value;else d.source=input.value;drafts.set(k,d);const out=$(`[data-ppm-value="${id}"]`);if(out)out.textContent=d.price&&validPrice(d.price)?money(Number(d.price)*g.quantity):'—';controls();}
  function refresh(){if(busy()||stopped)return;void load();}
- function externalRefresh(){queuedRefresh=true;clearTimeout(refreshTimer);if(stopped||busy()||hasDrafts()||document.hidden||$('[data-ppm-dialog]')?.open)return;refreshTimer=setTimeout(()=>{if(!busy()&&!hasDrafts()&&!stopped)void load({preserveMessage:true});},160);}
  async function init(){
   await GREENLOOP_ACCESS_READY;if(GREENLOOP_PAGE_ACCESS?.pageKey!=='parts'||!can('view'))return;root=document.getElementById('pp-prices');if(!root)return;
   root.innerHTML=`<div class="pf-heading"><div><h2>Pending Parts Prices</h2><p>Housing, Back Glass and Charging Flex are grouped by color. All parts combine storage sizes.</p></div><strong data-ppm-summary>Loading…</strong></div><div class="ppm-toolbar"><input type="search" data-ppm-search data-capability="search" data-capability-page="parts" placeholder="Search supplier code, invoice, model or part" aria-label="Search pending parts prices"><div><button type="button" class="secondary-button" data-ppm-filter-toggle data-capability="view" data-capability-page="parts" aria-expanded="false" aria-controls="ppm-filter-panel">Filters</button><button type="button" class="secondary-button" data-ppm-refresh data-capability="view" data-capability-page="parts">Refresh</button><button type="button" class="secondary-button" data-ppm-retry data-capability="issue" data-capability-page="parts" hidden>Retry last save</button></div></div>
@@ -101,10 +100,9 @@
   root.addEventListener('change',e=>{if(e.target.matches('[data-ppm-filter]'))changedFilter();if(e.target.matches('[data-ppm-row-source]'))updateDraft(e.target);if(e.target.matches('[data-ppm-select-all]'))for(const input of all('[data-ppm-check]'))input.checked=e.target.checked;if(e.target.matches('[data-ppm-check],[data-ppm-source-choice],[data-ppm-select-all]'))controls();});
   $('[data-ppm-dialog]').addEventListener('cancel',e=>{if(busy())e.preventDefault();else closeDetails();});
   document.addEventListener('greenloop:parts-view',e=>{active=e.detail?.view==='prices';if(!active)closeDetails();else if(!hasDrafts()&&!busy())void load();});
-  document.addEventListener('greenloop:workflow-committed',externalRefresh);document.addEventListener('greenloop:workflow-notifications-refreshed',()=>{if(queuedRefresh)externalRefresh();});
   void load();
  }
  window.addEventListener('beforeunload',e=>{if(busy()){e.preventDefault();e.returnValue='';}});
- window.addEventListener('greenloop:office-locked',()=>{stopped=true;generation++;detailGeneration++;clearTimeout(timer);clearTimeout(refreshTimer);drafts.clear();report=null;detail=null;pending=null;working=false;loading=false;if($('[data-ppm-dialog]')?.open)$('[data-ppm-dialog]').close();root?.replaceChildren();root=null;});
+ window.addEventListener('greenloop:office-locked',()=>{stopped=true;generation++;detailGeneration++;clearTimeout(timer);drafts.clear();report=null;detail=null;pending=null;working=false;loading=false;if($('[data-ppm-dialog]')?.open)$('[data-ppm-dialog]').close();root?.replaceChildren();root=null;});
  window.GREENLOOP_PENDING_PARTS_PRICES={isBusy:busy};init().catch(e=>{const el=document.getElementById('pf-message');if(el)el.textContent=e.message||'Pending Parts Prices could not be opened.';});
 })();

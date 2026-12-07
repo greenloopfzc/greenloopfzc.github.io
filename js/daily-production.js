@@ -6,7 +6,7 @@
  const num=v=>Number(v||0).toLocaleString('en-GB');
  const date=v=>new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v+'T12:00:00Z'));
  const rpc=async(name,args={})=>{const r=await window.GREENLOOP_GET_CLIENT().rpc(name,args);if(r.error)throw Object.assign(new Error(r.error.message||'Request failed. Try again.'),{code:r.error.code});if(name.startsWith('get_period_stock_')&&(r.data?.calculation_basis!=='period_entries'||r.data?.date_basis!=='start'))throw new Error('Finish installing the 6 PM period totals update, then refresh.');return r.data;};
- const f=$('dp-entry-form'),filter=$('dp-filters');let home=null,selection=null,scope=null,grade=null,reportName='',query='',day=null,sort='default',offset=0,total=0,busy=false,pending=null,lastSaved=null,selectionSeq=0,reportSeq=0,timer,voice,cutoffTimer,homeSeq=0;
+ const f=$('dp-entry-form'),filter=$('dp-filters');let home=null,selection=null,scope=null,grade=null,reportName='',query='',day=null,sort='default',offset=0,total=0,busy=false,pending=null,lastSaved=null,selectionSeq=0,reportSeq=0,timer,voice,homeSeq=0;
  let selectedCard=null;
  const cardKey=b=>b.id||`${b.dataset.report}:${b.dataset.grade||''}`;
  function syncSelectedCard(){for(const b of $('dp-cards').querySelectorAll('.dp-stock-card')){const active=cardKey(b)===selectedCard;b.classList.toggle('dp-card-selected',active);b.setAttribute('aria-pressed',String(active));}}
@@ -27,7 +27,6 @@
  function stockReportName(name,isTotal=false){const grade=String(name??'').trim();return isTotal?'Total Stock':grade.toUpperCase()==='RMA'?'RMA Stock':'Grade '+grade;}
  function card({id,name,quantity,capability},isTotal=false){return `<button class="dp-stock-card${isTotal?' dp-total-card':''}" data-report="${isTotal?'total':'grade'}" data-grade="${esc(id||'')}" data-name="${esc(stockReportName(name,isTotal))}" data-capability="${isTotal?'total_stock':esc(capability)}"><span class="dp-card-top"><span class="dp-card-icon">${isTotal?'▦':'▤'}</span><span>View report →</span></span><strong>${esc(stockReportName(name,isTotal))}</strong><span class="dp-card-count">${num(quantity)} <small>pcs</small></span><small>${isTotal?'All grades · This production day':'This production day'}</small></button>`;}
  async function loadHome(){const request=++homeSeq,caps=await rpc('get_my_page_capabilities_v1'),data=await rpc('get_period_stock_home_v1');if(request!==homeSeq)return;const oldDay=home?.today;home=data;window.GREENLOOP_CAPABILITIES=Object.freeze(Object.fromEntries(Object.entries(caps).map(([k,v])=>[k,Object.freeze([...v])])));updateChoices();$('dp-entry-date').textContent='Production date · '+date(home.today);filter.elements.date.max=home.today;
-  clearTimeout(cutoffTimer);const delay=new Date(home.current_period_end)-new Date(home.server_now)+100;if(delay>0&&delay<90000000)cutoffTimer=setTimeout(refresh,delay);
   $('dp-entry-section').hidden=!can('entry');$('dp-manage-open').hidden=!can('manage_options');document.querySelectorAll('[data-manage]').forEach(e=>e.hidden=!can('manage_options'));
   $('dp-cards').innerHTML=(home.total?card({quantity:home.total.quantity},true):'')+home.cards.map(c=>card(c)).join('');
   if(!$('dp-cards').children.length&&!can('production_report')&&!can('last_day_report'))$('dp-cards').innerHTML='<p class="dp-help">Grade reports appear after their first saved entry.</p>';
@@ -95,6 +94,6 @@
   draft:()=>JSON.stringify(['model','gb','grade','quantity'].map(k=>f.elements[k].value)),
   apply:async value=>{for(const key of ['model','gb','grade','quantity'])f.elements[key].value=value[key];message();await readSelection();}
  });
- const poll=setInterval(()=>{if(!document.hidden&&can('view'))refresh();},60000);window.addEventListener('focus',()=>{if(can('view'))refresh();});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&can('view'))refresh();});window.addEventListener('pagehide',()=>{clearInterval(poll);clearTimeout(cutoffTimer);});
+ window.addEventListener('pagehide',()=>clearTimeout(timer));
  (async()=>{await window.GREENLOOP_ACCESS_READY;await window.GREENLOOP_STOCK?.ready();if(can('view'))await refresh();})();
 })();

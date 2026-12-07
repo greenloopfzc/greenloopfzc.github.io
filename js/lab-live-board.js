@@ -152,6 +152,5 @@
     board.hidden = false;
     await loadBoard();
   }
-  window.setInterval(() => loadBoard().catch(() => {}), 30000);
   start().catch((error) => showToast(error.message || "Lab Live Board could not be loaded."));
 })();

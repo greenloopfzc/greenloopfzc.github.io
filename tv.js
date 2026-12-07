@@ -168,9 +168,6 @@
       var next = index < 0 ? 0 : (index + (key === 37 || key === 38 ? -1 : 1) + controls.length) % controls.length;
       event.preventDefault(); controls[next].focus();
     });
-    window.setInterval(function () { if (!document.hidden) refresh(); }, 30000);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
-    window.addEventListener("online", refresh);
     showLogin("");
     var restoreTicket = generation;
     api.restore(function (error, result) {

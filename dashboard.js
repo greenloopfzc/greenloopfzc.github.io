@@ -13,7 +13,7 @@
   let client;
   let toastTimer;
   let liveHeadlinesSignature = "";
-  let readyCount=null,readySignalEpoch=0,lastReadySignalAt=0,readyPollBusy=false,queueSummary=null;
+  let readyCount=null,readySignalEpoch=0,queueSummary=null;
   function updateReadyCount(value){
     if(!Number.isSafeInteger(value)||value<0)return false;
     readyCount=value;
@@ -24,18 +24,8 @@
   document.addEventListener('greenloop:sidebar-counts-snapshot',e=>{
     if(window.GREENLOOP_CAN?.('view','overview')!==true)return;
     const value=e.detail?.counts?.ready_stock;
-    if(Number.isSafeInteger(value)&&value>=0){readySignalEpoch++;lastReadySignalAt=Date.now();updateReadyCount(value);}
+    if(Number.isSafeInteger(value)&&value>=0){readySignalEpoch++;updateReadyCount(value);}
   });
-  async function refreshReadyCount(){
-    if(readyPollBusy||document.hidden||Date.now()-lastReadySignalAt<15000)return;
-    readyPollBusy=true;const epoch=readySignalEpoch;
-    try{await window.GREENLOOP_ACCESS_READY;if(window.GREENLOOP_CAN?.('view','overview')!==true)return;
-      const r=await getClient().rpc('get_overview_workflow_counts');if(r.error)return;
-      const data=Array.isArray(r.data)?r.data[0]:r.data;
-      if(epoch===readySignalEpoch)updateReadyCount(data?.ready_stock);
-    }catch{}finally{readyPollBusy=false;}
-  }
-
   document.querySelector("#dashboard-date").textContent = new Intl.DateTimeFormat("en-US", {
     weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "Asia/Dubai"
   }).format(new Date());
@@ -313,8 +303,4 @@
   }, 60000);
 
   protectDashboard().catch(showDashboardUnavailable);
-  window.setInterval(refreshReadyCount,30000);
-  window.addEventListener('focus',()=>void refreshReadyCount());
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshReadyCount();});
-  window.setInterval(() => refreshLiveHeadlines().catch(() => {}), 15000);
 })();

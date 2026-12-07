@@ -127,7 +127,7 @@
       const metrics = view === 'supplier' ? [['Received','received'],['In company','in_company'],['Ready','ready'],['In process','in_process'],['Exported','exported'],['Returned','returned']] : [['Exported phones','exported']];
       $('#accounts-greenloop-heading').hidden=view!=='supplier';$('#accounts-stock-totals').innerHTML = view==='supplier'?cards.stockCards(data.stock_summary,detailOpen?metric:null,'supplier_stock'):metrics.map(([label,key])=>cards.button(label,key,(data.base_totals||data.totals)[key]||0,detailOpen?metric:null,'customer_stock')).join('');
       $('#accounts-stock-count').textContent = total ? `${offset+1}–${Math.min(offset+50,total)} of ${total} rows` : '0 rows';
-      $('#accounts-stock-updated').textContent = 'Updated '+date(new Date())+' · Refresh every 30 sec';
+      $('#accounts-stock-updated').textContent = 'Updated '+date(new Date());
     } catch (e) {
       if(token!==stockGeneration||requestedView!==view||stockStopped)return;
       total = 0;
@@ -190,7 +190,6 @@
     $('#accounts-stock-refresh').addEventListener('click',loadStock);
     $('#accounts-stock-prev').addEventListener('click',()=>{if(!context.isBusy() && offset>0){offset-=50;loadStock();}});
     $('#accounts-stock-next').addEventListener('click',()=>{if(!context.isBusy() && offset+50<total){offset+=50;loadStock();}});
-    window.setInterval(()=>{if(!document.hidden)loadStock();},30000);
   }
   function clearStock(){
     stockStopped=true;readController?.abort();readController=null;loadingStock=false;hideDetails();stockGeneration++;stockFilters.setBusy(false);$('#accounts-stock-list').replaceChildren();$('#accounts-stock-totals').replaceChildren();$('#accounts-greenloop-heading').hidden=true;$('#accounts-stock-receipts').replaceChildren();$('#accounts-stock-count').textContent='';total=0;

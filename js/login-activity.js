@@ -28,7 +28,9 @@
   client.auth.signOut=async (...args)=>{await Promise.race([touch(true),new Promise(r=>setTimeout(r,1200))]);const result=await signOut(...args);reset();return result;};
   client.auth.onAuthStateChange((event,data)=>{
     if(event==='SIGNED_OUT'){reset();return;}
-    const id=data?.user?.id||'';if(id&&id!==userId)reset(id);
+    const id=data?.user?.id||'';
+    if(!id||id===userId)return;
+    reset(id);
     // Supabase auth callbacks must not await another auth call.
     setTimeout(()=>{touch();poll();},0);
   });
@@ -40,7 +42,7 @@
     const host=sectionHost||document.querySelector('.user-access-content');if(!host)return;
     panel=document.createElement('section');panel.id='login-activity';panel.className='login-activity-panel access-panel';panel.hidden=true;
     panel.innerHTML=`<div class="access-panel-heading"><div><p class="panel-kicker">SUPER ADMIN ONLY</p><h2>Login Activity</h2></div><button id="login-activity-refresh" type="button" class="secondary-button">Refresh</button></div>
-      <p class="login-activity-help">Software and TV sign-ins · UAE time · Refresh every 30 seconds.<br>Recently active = connection confirmed within 90 seconds. Offline can mean a closed browser or lost connection. Existing sessions are marked separately.</p>
+      <p class="login-activity-help">Software and TV sign-ins · UAE time.<br>Recently active = connection confirmed within 90 seconds. Offline can mean a closed browser or lost connection. Existing sessions are marked separately.</p>
       <form id="login-activity-filters" class="login-activity-filters"><label>User<input id="login-activity-search" maxlength="100" placeholder="Name or username"></label><label>From<input id="login-activity-from" type="date"></label><label>To<input id="login-activity-to" type="date"></label><button class="primary-button" type="submit">Apply</button><button id="login-activity-clear" class="secondary-button" type="button">Clear</button></form>
       <div class="login-activity-summary"><strong id="login-activity-count"></strong><span id="login-activity-updated"></span></div><p id="login-activity-message" role="status"></p>
       <div class="login-activity-table"><table><thead><tr><th>User</th><th>Login · UAE</th><th>Device / browser</th><th>Signed in through</th><th>Last activity · UAE</th><th>Last window</th><th>Status</th></tr></thead><tbody id="login-activity-rows"></tbody></table></div>
@@ -105,7 +107,7 @@
     }catch(_){if(panel&&!panel.hidden)el('login-activity-message').textContent='Live connection unavailable. The last loaded records remain below; use Refresh to retry.';else if(el('login-activity-unavailable')){el('login-activity-unavailable').hidden=false;el('login-activity-unavailable').textContent='Login Activity could not be loaded. Select the Login Activity card again to retry.';}}
     finally{if(mine===undefined||mine===generation){busy=false;sorting?.setBusy(false);if(panel){el('login-activity-prev').disabled=offset===0;el('login-activity-next').disabled=!hasMore;}if(queuedSearch){queuedSearch=false;offset=0;queueMicrotask(()=>poll());}}}
   }
-  function start(){mount();touch();poll();setInterval(()=>{if(!document.hidden){touch();poll();}},30000);}
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){touch();poll();}});
+  function start(){mount();touch();poll();setInterval(()=>{if(!document.hidden)touch();},30000);}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)touch();});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

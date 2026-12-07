@@ -74,7 +74,6 @@
   }
   window.GREENLOOP_CANCELLED_PHONES={isBusy:()=>busy||dirty};
   document.addEventListener('greenloop:parts-view',e=>{if(!panel)return;active=e.detail?.view==='cancelled';epoch++;close();panel.hidden=!active;if(active){offset=0;snapshot=null;selected=null;dirty=false;shell();loadCases();}});
-  document.addEventListener('greenloop:workflow-notifications-refreshed',()=>{if(active){if(busy||dirty)reload=true;else{snapshot=null;offset=0;loadCases();}}});
   async function init(){await window.GREENLOOP_ACCESS_READY;if(!allowed('parts'))return;panel=document.querySelector('#pp-cancelled');}
   init().catch(()=>{});
 })();

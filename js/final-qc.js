@@ -1080,7 +1080,6 @@
     openPendingModal();
     void loadQueue(true).catch(() => {});
   });
-  document.addEventListener("greenloop:workflow-notifications-refreshed",scheduleQueueRefresh);
   for (const name of ["greenloop:office-locked", "greenloop:signed-out", "pagehide"]) {
     window.addEventListener(name, () => {
       queueStopped = true;

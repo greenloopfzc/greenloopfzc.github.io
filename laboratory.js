@@ -1100,15 +1100,9 @@
       await refreshAll();
     }
     if (!isFrameMode) {
-      window.GREENLOOP_EMPLOYEES?.watch(scheduleBackgroundRefresh);
-      // One fallback refresh; workflow signals/focus remain immediate. A signal
-      // arriving during a request is queued, never silently consumed.
-      document.addEventListener('greenloop:workflow-notifications-refreshed',scheduleBackgroundRefresh);
-      window.addEventListener('storage',e=>{if(e.key==='greenloop-qc-work-options-changed')scheduleBackgroundRefresh();});
-      window.setInterval(scheduleBackgroundRefresh,30000);
       window.setInterval(updatePhoneAges,60000);
-      document.addEventListener('visibilitychange',()=>{updatePhoneAges();if(!document.hidden)scheduleBackgroundRefresh();});
-      window.addEventListener('focus',()=>{updatePhoneAges();scheduleBackgroundRefresh();});
+      document.addEventListener('visibilitychange',updatePhoneAges);
+      window.addEventListener('focus',updatePhoneAges);
     }
   }
 
