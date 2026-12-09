@@ -35,12 +35,11 @@
     </div>
     <p id="aid-message" role="status" hidden></p><p id="aid-scope" class="aid-scope"></p>
     <div id="aid-chaman"></div><h3 class="greenloop-stock-heading" id="aid-greenloop-heading" hidden>Greenloop Stock Data</h3><div id="aid-summary" class="aid-summary"></div>
-    <h3 id="aid-selection" hidden></h3><div id="aid-receipt-detail" hidden></div><div class="aid-table-wrap" hidden><table class="aid-table" data-preserve-table-layout><thead><tr>${columns.map(([key,label])=>`<th scope="col"${key?' data-aid-heading="'+key+'"':''}>${key?`<button class="aid-sort" type="button" data-aid-sort="${key}" data-capability="sort" data-capability-page="accounts">${label} <span aria-hidden="true">↕</span></button>`:label}</th>`).join('')}</tr></thead><tbody id="aid-rows"></tbody></table></div>
+    <h3 id="aid-selection" hidden></h3><div id="aid-receipt-detail" hidden></div><div class="aid-table-wrap" hidden><table class="aid-table" data-no-serial data-preserve-table-layout><thead><tr>${columns.map(([key,label])=>`<th scope="col"${key?' data-aid-heading="'+key+'"':''}>${key?`<button class="aid-sort" type="button" data-aid-sort="${key}" data-capability="sort" data-capability-page="accounts">${label} <span aria-hidden="true">↕</span></button>`:label}</th>`).join('')}</tr></thead><tbody id="aid-rows"></tbody></table></div>
     <div class="aid-footer" hidden><span id="aid-count">Choose IMEI DATA to load records.</span><div><button id="aid-prev" type="button" class="secondary-button" data-capability="imei_data" data-capability-page="accounts">Previous</button><button id="aid-next" type="button" class="secondary-button" data-capability="imei_data" data-capability-page="accounts">Next</button></div></div>
-    <p class="aid-note" hidden>Red rows are returned phones; green rows are entered replacements. S.No follows the current filtered list. Original stock and return history remain available.</p>
+    <p class="aid-note" hidden>Red rows are returned phones; green rows are entered replacements. Linked lines share one S.No.</p>
     <dialog id="aid-pdf-dialog" aria-labelledby="aid-pdf-title"><div class="aid-pdf-header"><h2 id="aid-pdf-title">IMEI DATA - PDF preview</h2><div><button id="aid-pdf-download" type="button" class="primary-button" data-capability="imei_download" data-capability-page="accounts">Download PDF</button><button id="aid-pdf-close" type="button" class="secondary-button" data-capability="imei_data" data-capability-page="accounts">Close</button></div></div><iframe id="aid-pdf-frame" title="IMEI DATA PDF preview"></iframe><a id="aid-pdf-open" target="_blank" rel="noopener" data-capability="imei_download" data-capability-page="accounts">Open PDF in a new tab</a></dialog>`;
 
-  const normalHead=root.querySelector('.aid-table thead').outerHTML;
   function message(text = '', error = false) {
     $('#aid-message').textContent = text; $('#aid-message').hidden = !text;
     $('#aid-message').classList.toggle('is-error',error);
@@ -110,20 +109,81 @@
   function identifierCell(row) {
     const value = row.imei || row.serial_number || row.device_number;
     const label = row.imei ? '' : row.serial_number ? 'Serial number'
-      : row.device_number ? 'Device number' : row.record_key.startsWith('return:') ? 'Unentered stock return' : '';
-    return '<button type="button" class="stock-phone-link" data-stock-phone-key="'+esc(row.record_key)+'" data-stock-phone-batch="'+esc(row.batch_id)+'" data-stock-phone-page="accounts" data-capability="imei_data" data-capability-page="accounts"'+(value?' data-gl-copy-identifier':'')+'>'+esc(value || 'Not recorded')+'</button>'+
-      (label ? '<small>'+esc(label)+'</small>' : '')+(row.return_pending?'<small>Return pending</small>':'');
+      : row.device_number ? 'Device number' : row.record_key?.startsWith('return:') ? 'Unentered stock return' : '';
+    const identity = row.record_key
+      ? '<button type="button" class="stock-phone-link" data-stock-phone-key="'+esc(row.record_key)+'" data-stock-phone-batch="'+esc(row.batch_id)+'" data-stock-phone-page="accounts" data-capability="imei_data" data-capability-page="accounts"'+(value?' data-gl-copy-identifier':'')+'>'+esc(value || 'Not recorded')+'</button>'
+      : esc(value || 'Not recorded');
+    return identity + (label ? '<small>'+esc(label)+'</small>' : '') +
+      (row.return_pending ? '<small>Return pending</small>' : '');
+  }
+  function receiptFields(row) {
+    const {batch_id,batch_number,supplier_code,supplier_name,receipt_quantity,invoice_number,received_at}=row;
+    return {batch_id,batch_number,supplier_code,supplier_name,receipt_quantity,invoice_number,received_at};
+  }
+  function unitLines(row) {
+    const history = new Map((Array.isArray(row.unit_history) ? row.unit_history : []).map(member => [member.record_key, member]));
+    const lines = [row];
+    const seen = new Set([row.record_key]);
+    let key = row.replacement_of_record_key;
+    while (key && !seen.has(key)) {
+      const prior = history.get(key);
+      if (!prior?.returned) break;
+      lines.unshift(prior);
+      seen.add(key);
+      key = prior.replacement_of_record_key;
+    }
+    const link = row.replacement_details;
+    // The exact return link may survive even when its historical phone row was archived.
+    if (lines.length === 1 && row.is_replacement && link?.entered === true &&
+        link.return_id && link.return_id === row.replacement_return_id && link.new_imei === row.imei) {
+      lines.unshift({...receiptFields(row),imei:link.old_imei,model:link.old_model,
+        storage_gb:link.old_storage_gb,color:link.old_color,stage:'Returned to supplier',
+        returned:true,linked_replacements:[link]});
+    }
+    return lines;
+  }
+  function exchangeLines(pair) {
+    const old = pair.returned;
+    const replacement = pair.replacement;
+    if (!replacement?.entered) return [old];
+    return [old,{...receiptFields(old),record_key:replacement.imei ? 'imei:'+replacement.imei : null,
+      imei:replacement.imei,model:replacement.phone_model,storage_gb:replacement.gb,
+      color:replacement.color,stage:replacement.stage,is_replacement:true,
+      replacement_details:{old_imei:old.imei}}];
+  }
+  function relationText(row) {
+    if (row.linked_replacements?.length) {
+      return 'Replacement: ' + row.linked_replacements.map(link=>link.new_imei+(link.entered?'':' (entry pending)')).join(', ');
+    }
+    if (row.replacement_details) return 'Returned: ' + (row.replacement_details.old_imei || 'Not recorded');
+    return row.returned ? 'No linked replacement' : '—';
+  }
+  function renderLines(lines, serial) {
+    return lines.map((row,index) => {
+      const style = row.returned ? 'aid-returned' : row.is_replacement ? 'aid-replacement' :
+        row.return_pending ? 'aid-return-pending' : '';
+      const label = row.returned ? 'Returned phone' : row.is_replacement ? 'Replacement phone' : 'Phone';
+      const serialCell = index === 0
+        ? '<td class="aid-serial"'+(lines.length > 1 ? ' rowspan="'+lines.length+'"' : '')+'>'+num(serial)+'</td>' : '';
+      const fields = [row.model || 'Not recorded',storage(row.storage_gb),row.color || 'Not recorded',
+        supplierLabel(row),row.batch_number || 'Not recorded',row.invoice_number || 'Not recorded',
+        receivedDate(row.received_at),row.stage || 'Not recorded',relationText(row)];
+      return '<tr class="'+style+'" data-record-key="'+esc(row.record_key)+'" aria-label="'+label+'">'+serialCell+
+        '<td class="aid-imei">'+identifierCell(row)+'</td>'+fields.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
+    }).join('');
   }
   function draw() {
     if (!report) return;
-    if(metric!=='returned'||report.receipt_mode){const table=root.querySelector('.aid-table');table.classList.remove('rp-exchange-table');delete table.dataset.noSerial;if(!table.querySelector('[data-aid-heading]'))table.querySelector('thead').outerHTML=normalHead;}
-    const fields = [['Total records','total_records'],['In company','in_company'],['Ready Stock','ready'],['In process','in_process'],['Exported','exported'],['Returned','returned']];
     $('#aid-greenloop-heading').hidden=false;$('#aid-summary').innerHTML=cards.stockCards(report.stock_summary,detailOpen?metric:null,'imei_data');$('#aid-chaman').innerHTML=window.GREENLOOP_STOCK?.chamanHtml(report.chaman_summary)||'';
     $('#aid-scope').textContent = [$('#aid-supplier').selectedOptions[0]?.textContent,$('#aid-batch').value ? $('#aid-batch').selectedOptions[0]?.textContent : 'All stock / batches',$('#aid-invoice').value ? 'Invoice '+$('#aid-invoice').value : '',report.filters.from_date ? 'From '+report.filters.from_date : '',report.filters.to_date ? 'To '+report.filters.to_date : '',report.summary.unentered_returns ? num(report.summary.unentered_returns)+' unentered returns have no recorded IMEI' : ''].filter(Boolean).join(' · ');
     $('#aid-selection').hidden=!detailOpen;$('#aid-selection').textContent=metric==='returned'&&report.matched_return_count!=null?'Returned — '+num(report.matched_return_count)+' returns · '+num(report.linked_replacement_count||0)+' linked replacements':cards.labels[metric]+' — '+num(report.total)+(report.receipt_mode?' receipts':' records');
     root.querySelector('.aid-table-wrap').hidden=!detailOpen||report.receipt_mode;root.querySelector('.aid-footer').hidden=!detailOpen;root.querySelector('.aid-note').hidden=!detailOpen||report.receipt_mode;
     $('#aid-receipt-detail').hidden=!detailOpen||!report.receipt_mode;$('#aid-receipt-detail').innerHTML=detailOpen&&report.receipt_mode?cards.receiptTable(report,offset):'';
-    $('#aid-rows').innerHTML = detailOpen&&!report.receipt_mode&&report.rows.length ? report.rows.map((r,i)=>`<tr class="${r.returned?'aid-returned':r.is_replacement?'aid-replacement':r.return_pending?'aid-return-pending':''}" data-record-key="${esc(r.record_key)}" aria-label="${r.returned?'Returned phone':r.is_replacement?'Replacement phone':'Phone'}"><td class="aid-serial">${num(offset+i+1)}</td><td class="aid-imei">${identifierCell(r)}</td><td>${esc(r.model || 'Not recorded')}</td><td>${esc(storage(r.storage_gb))}</td><td>${esc(r.color || 'Not recorded')}</td><td>${esc(supplierLabel(r))}</td><td>${esc(r.batch_number || 'Not recorded')}</td><td>${esc(r.invoice_number || 'Not recorded')}</td><td>${esc(receivedDate(r.received_at))}</td><td>${esc(r.stage||'Not recorded')}</td><td>${esc((r.linked_replacements||[]).length?'Replacement: '+r.linked_replacements.map(x=>x.new_imei+(x.entered?'':' (entry pending)')).join(', '):r.replacement_details?'Returned: '+(r.replacement_details.old_imei||'Not recorded'):r.returned?'No linked replacement':'—')}</td></tr>`).join('') : '<tr><td colspan="11" class="aid-empty">No IMEI or return records match this selection.</td></tr>';
+    const groups = report.receipt_mode ? [] : metric === 'returned'
+      ? report.exchange_rows.map(exchangeLines) : report.rows.map(unitLines);
+    $('#aid-rows').innerHTML = detailOpen && !report.receipt_mode && groups.length
+      ? groups.map((lines,i)=>renderLines(lines,offset+i+1)).join('')
+      : '<tr><td colspan="11" class="aid-empty">No IMEI or return records match this selection.</td></tr>';
     for (const input of root.querySelectorAll('select[data-aid-filter]')) {
       const key = input.dataset.aidFilter, values = [...(report.facets[key] || [])].sort((a,b)=>key==='storage_gb'?Number(a)-Number(b):String(a).localeCompare(String(b),'en',{numeric:true}));
       fillSelect(input,values.map(v=>({value:v,label:key==='storage_gb'?storage(v):v})),'All');
@@ -132,7 +192,9 @@
     $('#aid-count').textContent = report.total ? `${num(offset+1)}–${num(Math.min(offset+50,report.total))} of ${num(report.total)} records · ${num(report.summary.imeis)} recorded IMEIs${report.summary.serial_only ? ' · '+num(report.summary.serial_only)+' by serial number' : ''}` : '0 records';
     $('#aid-updated').textContent = 'Updated '+when(report.generated_at)+' · UAE';
     controls();
-    if(detailOpen&&metric==='returned'&&!report.receipt_mode){const table=root.querySelector('.aid-table');table.classList.add('rp-exchange-table');table.dataset.noSerial='';table.querySelector('thead').outerHTML=window.GREENLOOP_EXCHANGE_PAIRS.imeiHead;$('#aid-rows').innerHTML=report.exchange_rows.map((p,i)=>window.GREENLOOP_EXCHANGE_PAIRS.cells(p,offset+i+1,true)).join('')||'<tr><td colspan="16">No returned phones match this selection.</td></tr>';$('#aid-selection').textContent='Returned — '+num(report.total)+' exchanges';}
+    if (detailOpen && metric === 'returned' && !report.receipt_mode) {
+      $('#aid-selection').textContent = 'Returned — ' + num(report.total) + ' exchanges';
+    }
   }
   async function load() {
     if (!visible || stopped || !allowed() || exporting) return;window.GREENLOOP_STOCK_RETURN_DETAILS?.close();
