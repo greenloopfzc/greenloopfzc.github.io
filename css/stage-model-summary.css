@@ -19,7 +19,7 @@
   box-shadow: 0 16px 50px #152a3c55;
 }
 
-.stage-model-dialog:not([data-technician-stock]) {
+.stage-model-dialog[data-supplier-breakdown] {
   max-width: min(52rem, calc(100% - 1rem));
 }
 
@@ -37,6 +37,8 @@
   align-items: center;
   gap: .65rem;
 }
+
+.stage-model-actions { flex-wrap: wrap; }
 
 .stage-model-heading, .stage-model-pages {
   justify-content: space-between;
@@ -82,11 +84,11 @@
 .stage-model-scroll thead th:not(:nth-child(2)) {
   white-space: nowrap;
 }
-.stage-model-scroll td:nth-child(2) {
+.stage-model-scroll .stage-model-name {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.stage-model-scroll tbody td:not(:nth-child(2), .stage-model-supplier) { white-space: nowrap; }
+.stage-model-scroll tbody td:not(.stage-model-name, .stage-model-supplier) { white-space: nowrap; }
 .stage-model-scroll .stage-model-supplier { max-width: 17rem; white-space: normal; overflow-wrap: anywhere; }
 .stage-model-supplier small { display: block; margin-top: .16rem; font-size: .8em; }
 .stage-model-dialog[data-technician-stock] .stage-model-scroll { overscroll-behavior: contain; }
