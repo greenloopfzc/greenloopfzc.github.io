@@ -1079,11 +1079,17 @@
     if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) throw new Error("Supabase authentication is not configured.");
     const { data: sessionData } = await getClient().auth.getSession();
     if (!sessionData.session) { window.location.replace("index.html"); return; }
-    const { data: allowed, error } = await getClient().rpc("has_role", { required_roles: ["super_admin", "owner", "manager", "technician"] });
-    if (error) throw error;
-    if (!allowed) { permissionMessage.textContent = "Your account does not have Laboratory permission."; permissionMessage.hidden = false; return; }
+    const page = isFrameMode ? "frame_department" : "lab_glass";
+    const canOpen = () => !labStopped && window.GREENLOOP_PAGE_ACCESS?.pageKey === page &&
+      window.GREENLOOP_CAN?.("view", page) === true;
     await window.GREENLOOP_ACCESS_READY;
-    if (window.GREENLOOP_PAGE_ACCESS?.pageKey !== (isFrameMode ? "frame_department" : "lab_glass")) return;
+    if (!canOpen()) return;
+    if (!isFrameMode) {
+      const { data: allowed, error } = await getClient().rpc("has_role", { required_roles: ["super_admin", "owner", "manager", "technician"] });
+      if (!canOpen()) return;
+      if (error) throw error;
+      if (!allowed) { permissionMessage.textContent = "Your account does not have Laboratory permission."; permissionMessage.hidden = false; return; }
+    }
     app.hidden = false;
     if (!isFrameMode) {
       stockSelector=window.GREENLOOP_QC_STOCK_SCOPE.attach({
@@ -1228,5 +1234,5 @@
     }
   });
   window.addEventListener('pageshow',event=>{if(event.persisted)window.location.reload();});
-  initialize().catch((error) => { permissionMessage.textContent = error.message || "Laboratory could not be loaded."; permissionMessage.hidden = false; });
+  initialize().catch((error) => { permissionMessage.textContent = error.message || (isFrameMode ? "B-DEPT could not be loaded." : "Laboratory could not be loaded."); permissionMessage.hidden = false; });
 })();
