@@ -36,7 +36,7 @@
     }catch(error){if(revision===epoch&&token===s.request){s.message=error.message||'Choices could not load. Try the search again.';s.error=true;}}
     finally{if(revision===epoch&&token===s.request){s.loading=false;render();}}
   }
-  function selection(s){if(s.scope==='imei_list'){const imeis=s.text.trim().split(/[\s,;]+/).filter(Boolean);if(!imeis.length||imeis.some(i=>!/^\d{15}$/.test(i)))throw new Error('Enter complete 15-digit IMEIs only, separated by a line, comma or space.');return{imeis};}if(!s.selection||!s.options.some(o=>JSON.stringify(o.selection)===JSON.stringify(s.selection)))throw new Error('Choose an exact '+(s.scope==='batch'?'Stock/Batch':s.scope)+' before reviewing.');return s.scope==='supplier'?{...s.selection,archive_supplier:s.archive}:{...s.selection};}
+  function selection(s){if(s.scope==='imei_list'){const imeis=s.text.trim().split(/[\s,;]+/).filter(Boolean);if(!imeis.length||imeis.some(i=>!/^\d{15}$/.test(i)))throw new Error('Enter complete 15-digit IMEIs only, separated by a line, comma or space.');return{imeis};}if(!s.selection||!s.options.some(o=>JSON.stringify(o.selection)===JSON.stringify(s.selection)))throw new Error('Choose an exact '+(s.scope==='batch'?'Stock/Batch':s.scope)+' before reviewing.');const {supplier_id,batch_id,invoice_number}=s.selection;if(s.scope==='supplier')return{supplier_id,archive_supplier:s.archive};if(s.scope==='invoice')return{supplier_id,invoice_number};return{batch_id};}
   function setBusy(value){working=value;context?.setBusy(value);render();}
   async function review(s){
     if(working||!can(s.scope))return;let selected;try{selected=selection(s);}catch(error){s.message=error.message;s.error=true;render();return;}
