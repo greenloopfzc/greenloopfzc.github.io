@@ -63,7 +63,7 @@
     return null; // Reports and global IMEI Search intentionally cover every stage.
   }
   function nativeLocationCheck(input){
-    return input.matches('.qc-issuance-imei,.qc-bulk-imei,.final-row-imei,#technician-imei-scan,.batch-row-imei,[data-lbt-scan],[data-b-dept-scan],#imei-1,#export-imei');
+    return input.matches('[data-rapid-imei],.qc-issuance-imei,.qc-bulk-imei,.final-row-imei,#technician-imei-scan,.batch-row-imei,[data-lbt-scan],[data-b-dept-scan],#imei-1,#export-imei');
   }
   async function checkLocation(input){
     const accepted=expected(input),imei=input.value.trim();
@@ -101,7 +101,7 @@
       s.deliberateSelection=deliberateSelection;
       const replaceable=!s.original||(/^[0-9]{15,}$/.test(s.original)||Boolean(window.GREENLOOP_BULK_IMEI?.list(s.original)))||s.originalStart===0&&s.originalEnd===s.original.length;
       if(replaceable&&!deliberateSelection&&s.digits.length>=3&&avg<=35)s.claimed=true;
-      if(s.claimed&&s.digits.length<=15){
+      if(s.claimed&&s.digits.length<15){
         event.preventDefault();if(document.querySelector('.gl-imei-stage-dialog[open]')){clearOldNotice();input.focus();}
         replace(input,s.digits);
       }

@@ -42,3 +42,6 @@
 .issuance-table .issuance-edit{width:auto;flex:0 0 auto;min-width:28px}
 .issuance-inline-group{grid-template-columns:minmax(max-content,1fr) 25px 25px;min-width:max-content}
 .issuance-table th.gl-serial,.issuance-table td.gl-serial{width:1px;white-space:nowrap}
+
+html body .issuance-table tr.is-error td{background:#fbe7e5!important;color:#922a22}
+html[data-mode=dark] body .issuance-table tr.is-error td{background:#51363a!important;color:#f3cfca}

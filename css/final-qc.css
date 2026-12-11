@@ -139,3 +139,6 @@ body.final-modal-open { overflow: hidden; }
 .final-rework-parts li{display:grid;grid-template-columns:minmax(0,1fr) 64px 34px;align-items:center;gap:7px;padding:4px 6px;border:1px solid var(--nm-line,#cad7d0);border-radius:8px;font-size:.75rem;white-space:normal;overflow-wrap:anywhere;}
 .final-bulk-table .final-rework-parts input{width:100%;min-width:0;padding:3px 5px;}
 .final-rework-parts:empty,.final-failure-field small:empty{display:none;}
+
+html body .final-bulk-table tr.is-error td{background:#fbe7e5!important;color:#922a22}
+html[data-mode=dark] body .final-bulk-table tr.is-error td{background:#51363a!important;color:#f3cfca}

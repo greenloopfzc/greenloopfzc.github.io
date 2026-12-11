@@ -35,11 +35,11 @@
   let lines = [];
   let sortField = "", descending = false;
   let issueBoxId=null;
-  let scanTimer;
+  let scanEntries=[],scanNeedsReload=false;
   let toastTimer;
   let scanning = false;
   let boxBusy = false;
-  let scannerLocked=false,scanFocusFrame=0,scanErrorDialog,lastScanFinishedAt=0;
+  let scannerLocked=false,scanFocusFrame=0,lastCapture=-Infinity;
   const can = capability => window.GREENLOOP_CAN?.(capability,"export_boxes") === true;
 
   // Disabled identifier mirrors settle on the next animation frame. Restore
@@ -47,7 +47,7 @@
   function focusScanner() {
     cancelAnimationFrame(scanFocusFrame);
     const focus=()=>{
-      if(scannerLocked || document.hidden || !can("scan") || imeiInput.disabled || scanning || boxBusy ||
+      if(scannerLocked || document.hidden || !can("scan") || imeiInput.disabled || boxBusy ||
         !currentBox || currentBox.box_status!=="open" || !imeiInput.getClientRects().length ||
         document.querySelector('dialog[open],.office-access-lock'))return;
       const active=document.activeElement;
@@ -102,30 +102,12 @@
   function setIssueBox(id) {
     if (issueBoxId !== id) {
       issueBoxId = id;
+      for(const entry of scanEntries)entry.finish?.(false);
+      scanEntries=[];scanNeedsReload=false;
       sortField = "";
       descending = false;
       invalidatePrint();
     }
-  }
-  function showScanIssues(issues) {
-    if(!issues.length || scannerLocked)return;
-    if(!scanErrorDialog){
-      scanErrorDialog=document.createElement("dialog");scanErrorDialog.id="box-scan-error-dialog";
-      scanErrorDialog.className="gl-imei-stage-dialog imei-duplicate-dialog";
-      scanErrorDialog.setAttribute("aria-labelledby","box-scan-error-title");
-      scanErrorDialog.innerHTML='<div class="duplicate-imei-dialog-heading"><span aria-hidden="true">!</span><h2 id="box-scan-error-title">IMEI could not be added</h2></div><p>These phones were not added to this box. Check the reason below.</p><div data-box-scan-reasons></div><div class="duplicate-imei-actions"><button type="button" class="primary-button" data-box-scan-close data-capability="view" data-capability-page="export_boxes">OK</button></div>';
-      document.body.append(scanErrorDialog);
-      scanErrorDialog.querySelector('[data-box-scan-close]').onclick=()=>scanErrorDialog.close();
-      scanErrorDialog.addEventListener('close',()=>{render();focusScanner();});
-    }
-    const list=scanErrorDialog.querySelector('[data-box-scan-reasons]');list.replaceChildren();
-    list.style.cssText='max-height:45vh;overflow:auto;padding:0 24px 8px';
-    for(const issue of issues){const row=document.createElement('p'),id=document.createElement('strong'),reason=document.createElement('span');
-      id.textContent=String(issue.imei||'Scanned entry');reason.textContent=String(issue.reason||'This IMEI could not be added to the box.');
-      id.style.display=reason.style.display='block';row.append(id,reason);list.append(row);
-    }
-    if(!scanErrorDialog.open)scanErrorDialog.showModal();
-    render(false);
   }
   function removableDraft() {
     return can("scan") && currentBox?.box_status === "open" && workflow?.state === "draft" && !workflow?.saved_at;
@@ -152,7 +134,7 @@
     }
   }
   function renderTabs() {
-    const disabled = boxBusy || scanning || scannerLocked || Boolean(scanErrorDialog?.open);
+    const disabled = boxBusy || scanning || scannerLocked;
     newBoxButton.hidden = !can("scan") || scannerLocked;
     newBoxButton.disabled = disabled || !can("scan");
     const active = currentBox?.box_id;
@@ -194,29 +176,42 @@
     boxStatus.textContent = !workflow ? "Select this box again to refresh" :
       !isDraft ? "Saved to Accounts" : hasCapacity ? "Open for scanning" : "Ready to print and save";
     boxCount.textContent = `${count} phone${count === 1 ? "" : "s"}`;
-    boxRemaining.textContent = isDraft && hasCapacity ? "Ready to scan" : "";
+    const loading=scanEntries.filter(entry=>entry.state==="pending").length;
+    boxRemaining.textContent = loading ? loading+" scanned · Loading…" : isDraft && hasCapacity ? "Ready to scan" : "";
     progressBar.style.width = count ? "100%" : "0";
     startNextButton.disabled = scannerLocked || !can("save") || !isDraft || boxBusy || scanning || count === 0 ||
       workflow.printed_revision !== workflow.revision || !workflow.printed_at;
     printButton.disabled = scannerLocked || !can("print") || !isDraft || count === 0 || scanning || boxBusy;
     confirmPrintButton.disabled = scannerLocked || !can("print") || scanning || boxBusy;
-    imeiInput.disabled = scannerLocked || !can("scan") || boxBusy || !isDraft || !hasCapacity || scanning || Boolean(scanErrorDialog?.open);
+    imeiInput.disabled = scanNeedsReload || scannerLocked || !can("scan") || boxBusy || !isDraft || !hasCapacity;
     sheetTitle.textContent = `${currentBox.box_number || "Export Box"} - Export packing list`;
     sheetTotal.textContent = `${count} valid phone${count === 1 ? "" : "s"}`;
     if(!drawRows){tableBody.querySelectorAll('[data-draft-remove]').forEach(b=>b.disabled=boxBusy||scanning);return;}
 
-    const validRows=sortedLines().map(line=>`<tr><td>${escapeHtml(line.serial_no)}</td><td>${escapeHtml(line.imei)}</td><td>${escapeHtml(line.model||"-")}</td><td>${escapeHtml(line.storage_gb?`${line.storage_gb} GB`:"-")}</td><td>${escapeHtml(line.final_grade||"-")}</td><td>${escapeHtml(line.color||"-")}</td><td class="export-esim">${phoneType(line)}</td><td>${escapeHtml(line.box_number||currentBox.box_number)}</td>${mayRemove?`<td class="export-line-action">${removable?`<button type="button" class="secondary-button" data-draft-remove="${escapeHtml(line.id)}" data-capability="scan" data-capability-page="export_boxes" ${boxBusy||scanning?'disabled':''} aria-label="Delete ${escapeHtml(line.imei)} from this box">Delete</button>`:''}</td>`:''}</tr>`).join('');
-    tableBody.innerHTML=validRows||`<tr><td class="export-sheet-empty" colspan="${8+(mayRemove?1:0)}">Scan the first Ready Stock IMEI to add it to this box.</td></tr>`;
+    const renderLine=line=>`<tr><td>${escapeHtml(line.serial_no)}</td><td>${escapeHtml(line.imei)}</td><td>${escapeHtml(line.model||"-")}</td><td>${escapeHtml(line.storage_gb?`${line.storage_gb} GB`:"-")}</td><td>${escapeHtml(line.final_grade||"-")}</td><td>${escapeHtml(line.color||"-")}</td><td class="export-esim">${phoneType(line)}</td><td>${escapeHtml(line.box_number||currentBox.box_number)}</td>${mayRemove?`<td class="export-line-action">${removable?`<button type="button" class="secondary-button" data-draft-remove="${escapeHtml(line.id)}" data-capability="scan" data-capability-page="export_boxes" ${boxBusy||scanning?'disabled':''} aria-label="Delete ${escapeHtml(line.imei)} from this box">Delete</button>`:''}</td>`:''}</tr>`;
+    const byImei=new Map(lines.map(line=>[line.imei,line]));
+    const intake=new Set(scanEntries.filter(entry=>entry.state==='saved').map(entry=>entry.imei));
+    const visibleRows=sortedLines().filter(line=>sortField||!intake.has(line.imei)).map(renderLine);
+    for(const entry of scanEntries){
+      if(entry.state==='saved'){
+        if(!sortField&&byImei.has(entry.imei))visibleRows.push(renderLine(byImei.get(entry.imei)));
+        continue;
+      }
+      const css=entry.state==='error'?'export-scan-issue':'export-scan-loading';
+      visibleRows.push('<tr class="'+css+'"><td>—</td><td>'+escapeHtml(entry.imei)+'</td><td colspan="'+(mayRemove?7:6)+'" class="export-scan-reason">'+escapeHtml(entry.reason||'Loading…')+'</td></tr>');
+    }
+    tableBody.innerHTML=visibleRows.join('')||`<tr><td class="export-sheet-empty" colspan="${8+(mayRemove?1:0)}">Scan the first Ready Stock IMEI to add it to this box.</td></tr>`;
 
   }
 
   async function removeDraftLine(itemId) {
     if (scannerLocked || !removableDraft() || boxBusy || scanning) return;
-    boxBusy=true;clearTimeout(scanTimer);render();setMessage();
+    boxBusy=true;render();setMessage();
     try {
       const {error}=await getClient().rpc('remove_draft_box_imei_v1',{p_box_id:currentBox.box_id,p_revision:workflow.revision,p_item_id:itemId});
       if(error)throw error;
       await loadWorkflow();
+      scanEntries=scanEntries.filter(entry=>entry.state!=="saved"||lines.some(line=>line.imei===entry.imei));
       setMessage('Phone removed from this draft box and returned to Ready Stock. Print the updated sheet before saving.','success');
     } catch(error) {
       setMessage(error.message||'The phone could not be removed.');
@@ -298,15 +293,16 @@
   }
 
   async function chooseDraft(id, forceNew = false) {
-    if (scannerLocked || !can("view") || boxBusy || scanning || scanErrorDialog?.open ||
+    if (scannerLocked || !can("view") || boxBusy || scanning ||
       (forceNew && !can("scan"))) return;
     boxBusy = true;
-    clearTimeout(scanTimer);
+
     setMessage();
     render(false);
     try {
       if (forceNew) id = await createDraft(true);
       await loadCurrentBox(id);
+      scanNeedsReload=false;
       if (forceNew) createRequestId = undefined;
     } catch (error) {
       setMessage(error.message || "The selected box could not be opened.");
@@ -359,44 +355,124 @@
       data.results.some(r=>r.ok&&!data.lines.some(line=>line.imei===r.imei)))throw Error("The scan response could not be verified. Check the box before retrying.");
     applyBox(data);
   }
-  async function scanImei() {
-    clearTimeout(scanTimer);
-    if(scannerLocked || !can("scan") || boxBusy || scanning || scanErrorDialog?.open || workflow?.state!=="draft" || currentBox?.box_status!=="open")return;
-    const imei=imeiInput.value.replace(/\D/g,"").slice(0,15);imeiInput.value=imei;
-    if(imei.length!==15){if(imei){imeiInput.value="";showScanIssues([{imei,reason:"Use a valid 15-digit IMEI."}]);}return;}
-    return pasteImeis([imei],{isCurrent:()=>!scannerLocked});
+  function queueScans(values,options) {
+    if(scanNeedsReload||scannerLocked||!can("scan")||boxBusy||workflow?.state!=="draft"||currentBox?.box_status!=="open"){
+      return Promise.resolve({loaded:0,issues:[]});
+    }
+    const paste=options.paste?{}:null;
+    const accepted=values.map(imei=>({imei,paste,isCurrent:options.isCurrent,reason:"",state:"pending"}));
+    const rejected=(options.rejected||[]).map(item=>({imei:item.imei,reason:item.message,state:"error"}));
+    scanEntries.push(...accepted,...rejected);
+    const result=Promise.all(accepted.map(entry=>new Promise(resolve=>{entry.finish=resolve;})));
+    imeiInput.value="";
+    lastCapture=performance.now();
+    if(!scanning&&accepted.length){
+      setMessage();
+      scanning=true;
+      void drainScans(currentBox.box_id);
+    }
+    render();
+    return result.then(results=>({loaded:results.filter(Boolean).length,issues:[]}));
   }
-  async function pasteImeis(imeis,options) {
-    clearTimeout(scanTimer);
-    if(scannerLocked || !can("scan") || boxBusy || scanning || scanErrorDialog?.open || workflow?.state!=="draft" || currentBox?.box_status!=="open")throw Error("This box is not available for scanning.");
-    if(!options.isCurrent())return {loaded:0,issues:[]};
-    const issues=(options.rejected||[]).map(r=>({imei:r.imei,reason:r.message}));
-    if(!imeis.length){imeiInput.value="";showScanIssues(issues);return {loaded:0,issues:[]};}
-    scanning=true;setMessage();render(false);
+
+  function settleScan(entry,ok,reason="") {
+    entry.state=ok?"saved":"error";
+    entry.reason=reason;
+    entry.finish?.(ok);
+    delete entry.finish;
+  }
+
+  async function drainScans(boxId) {
+    const active=()=>!scannerLocked&&can("scan")&&currentBox?.box_id===boxId;
+    let failed=false;
     try{
-      if(!workflow)throw Error("The current box could not be verified. Reload Box Entry before retrying.");
-      // One request validates, saves and returns the canonical box/lines snapshot.
-      const {data,error}=await getClient().rpc("scan_imeis_to_selected_export_box_v1",{p_box_id:currentBox.box_id,p_revision:workflow.revision,p_imeis:imeis});
-      if(error)throw error;
-      if(options.isCurrent() && !scannerLocked && can("view")){
-        applyScanSnapshot(data,imeis);imeiInput.value="";
-        issues.push(...data.results.filter(r=>!r.ok).map(r=>({imei:r.imei,reason:r.message})));
-        if(issues.length)showScanIssues(issues);
-        setMessage(data.loaded?`${data.loaded} phone${data.loaded===1?"":"s"} added to ${data.box.box_number}. Ready to scan.`:"","success");
+      while(active()){
+        const waiting=scanEntries.filter(entry=>entry.state==="pending");
+        if(!waiting.length)break;
+        const paste=waiting[0].paste;
+        const nextPaste=waiting.findIndex(entry=>entry.paste!==paste);
+        const group=waiting.slice(0,nextPaste<0?undefined:nextPaste);
+        if(!paste)group.length=Math.min(group.length,25);
+        for(const entry of group)if(!entry.isCurrent())settleScan(entry,false,"Scan was cancelled.");
+        const pending=group.filter(entry=>entry.state==="pending");
+        if(!pending.length)continue;
+        const candidates=[];
+        try{
+          const identities=await window.GREENLOOP_IMEI_CANONICAL.resolve(pending.map(entry=>entry.imei),active);
+          if(!active())return;
+          const seen=new Set(lines.map(line=>line.imei));
+          for(const entry of pending){
+            if(!entry.isCurrent()){settleScan(entry,false,"Scan was cancelled.");continue;}
+            const identity=identities.get(entry.imei);
+            if(!identity){settleScan(entry,false,"Could not verify this IMEI. Scan again.");continue;}
+            entry.imei=identity.imei;
+            if(seen.has(entry.imei)){settleScan(entry,false,"Duplicate IMEI in this box.");continue;}
+            seen.add(entry.imei);
+            candidates.push(entry);
+          }
+        }catch(error){
+          if(!active())return;
+          for(const entry of pending)settleScan(entry,false,error.message||"Could not verify this IMEI. Scan again.");
+          render();
+          continue;
+        }
+
+        if(candidates.length){
+          const imeis=candidates.map(entry=>entry.imei);
+          try{
+            const {data,error}=await getClient().rpc("scan_imeis_to_selected_export_box_v1",{p_box_id:boxId,p_revision:workflow.revision,p_imeis:imeis});
+            if(!active())return;
+            if(error)throw error;
+            applyScanSnapshot(data,imeis);
+            const rejected=[];
+            for(const [i,entry] of candidates.entries()){
+              const result=data.results[i];
+              settleScan(entry,result.ok,result.message);
+              if(!result.ok)rejected.push(entry);
+            }
+            render();
+            // A rejected phone stays in its line. Add its authorized current stage when available.
+            for(let offset=0;offset<rejected.length&&active();offset+=4){
+              await Promise.allSettled(rejected.slice(offset,offset+4).map(async entry=>{
+                const record=await window.GREENLOOP_IMEI_STAGE_NOTICE?.lookup?.(entry.imei);
+                if(active()&&record?.current_stage)entry.reason+=" · Current stage: "+(window.GREENLOOP_DEPT_NAME?.(record.current_stage)||record.current_stage);
+              }));
+            }
+          }catch(error){
+            if(!active())return;
+            // Read once after an ambiguous response. Never replay a box write.
+            let verified=false;
+            try{await loadWorkflow();verified=active();}catch{}
+            if(!active())return;
+            for(const entry of candidates){
+              const saved=verified&&lines.some(row=>row.imei===entry.imei);
+              const reason=verified?(error.message||"Scan could not be saved. Check the box and scan again."):"Save could not be verified. Reload Box Entry before retrying.";
+              settleScan(entry,saved,saved?"":reason);
+            }
+            failed=!verified;
+            if(failed)scanNeedsReload=true;
+          }
+        }
+        if(failed||workflow?.state!=="draft"||currentBox?.box_status!=="open")break;
+        render();
       }
-      return {loaded:data.loaded,issues:[]};
-    }catch(error){
-      // The response may be lost after commit. Read once; never repeat the write.
-      let verified=false;
-      try{if(options.isCurrent() && !scannerLocked){await loadWorkflow();verified=true;}}catch(_){}
-      if(options.isCurrent() && !scannerLocked && can("view")){
-        const unresolved=verified?imeis.filter(v=>!lines.some(r=>r.imei===v)):imeis;
-        for(const imei of unresolved)issues.push({imei,reason:(error.message||"The scan result could not be verified.")+(verified?"":" Reload Box Entry before retrying; the saved result is unknown.")});
-        imeiInput.value="";setMessage();showScanIssues(issues);
-        if(verified&&!unresolved.length)setMessage("The saved phones were confirmed in the box. Ready to scan.","success");
+    }finally{
+      for(const entry of scanEntries.filter(row=>row.state==="pending")){
+        settleScan(entry,false,failed?"Waiting scans stopped. Reload Box Entry before retrying.":"Box unavailable. Select an open box and scan again.");
       }
-      return {loaded:verified?imeis.filter(v=>lines.some(r=>r.imei===v)).length:0,issues:[]};
-    }finally{scanning=false;lastScanFinishedAt=performance.now();render();focusScanner();}
+      scanning=false;
+      if(!scannerLocked){render();focusScanner();}
+    }
+  }
+
+  function scanImei() {
+    const imei=imeiInput.value.replace(/\D/g,"").slice(0,15);
+    if(!imei)return;
+    if(imei.length!==15){
+      void queueScans([],{isCurrent:()=>!scannerLocked,rejected:[{imei,message:"Use a valid 15-digit IMEI."}]});
+      return;
+    }
+    void queueScans([imei],{isCurrent:()=>!scannerLocked});
   }
 
   async function finishAndStartNext() {
@@ -406,7 +482,7 @@
       return;
     }
     boxBusy = true;
-    clearTimeout(scanTimer);
+
     render();
     try {
       const { box_id: savedId, box_number: savedNumber } = currentBox;
@@ -453,15 +529,15 @@
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));
-  window.GREENLOOP_BULK_IMEI?.register({selector:'#export-imei',capability:'scan',cancellable:false,inlineIssues:true,load:pasteImeis});
+  window.GREENLOOP_BULK_IMEI?.register({selector:'#export-imei',capability:'scan',cancellable:false,inlineIssues:true,canonical:false,load:(imeis,options)=>queueScans(imeis,{...options,paste:true})});
   imeiInput.addEventListener("input", () => {
     imeiInput.value = imeiInput.value.replace(/\D/g, "").slice(0, 15);
-    clearTimeout(scanTimer);
+
     if (imeiInput.value.length === 15) void scanImei();
   });
   imeiInput.addEventListener("keydown", (event) => {
-    // Very fast replies may clear the field before the scanner's Tab arrives.
-    if(event.key==="Tab" && !imeiInput.value && lastScanFinishedAt>0 && performance.now()-lastScanFinishedAt<250){event.preventDefault();return;}
+    // A scanner Tab suffix must not move focus out of the scanner.
+    if(event.key==="Tab" && !imeiInput.value && performance.now()-lastCapture<250){event.preventDefault();return;}
     if (event.key === "Enter" || event.key === "Tab" && /^\d{15}$/.test(imeiInput.value)) { event.preventDefault(); scanImei(); }
   });
   startNextButton.addEventListener("click", () => finishAndStartNext().catch((error) => setMessage(error.message || "The next export box could not be opened.")));
@@ -483,8 +559,8 @@
     });
   }
   tableBody.addEventListener('click',event=>{const button=event.target.closest('[data-draft-remove]');if(button)removeDraftLine(button.dataset.draftRemove);});
-  for(const event of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(event,()=>{scannerLocked=true;clearTimeout(scanTimer);cancelAnimationFrame(scanFocusFrame);scanErrorDialog?.close();openDrafts=[];applyBox(null);imeiInput.value="";setMessage();render();});
-  window.addEventListener("pagehide",()=>{clearTimeout(scanTimer);cancelAnimationFrame(scanFocusFrame);});
+  for(const event of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(event,()=>{scannerLocked=true;cancelAnimationFrame(scanFocusFrame);openDrafts=[];applyBox(null);imeiInput.value="";setMessage();render();});
+  window.addEventListener("pagehide",()=>{scannerLocked=true;cancelAnimationFrame(scanFocusFrame);});
   initialize().catch((error) => {
     permissionMessage.textContent = error.message || "Export Boxes could not be loaded.";
     permissionMessage.hidden = false;

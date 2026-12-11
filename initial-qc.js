@@ -40,7 +40,6 @@
   const backdrop = document.querySelector("#menu-backdrop");
   const toast = document.querySelector("#toast");
   const rowJobs = new Map();
-  const rowTimers = new WeakMap();
   let pendingJobs = [];
   let client;
   let technicians = [];
@@ -185,7 +184,7 @@
     rowSequence += 1;
     const rowId = `initial-qc-row-${rowSequence}`;
     return `<tr data-row-id="${rowId}">
-      <td class="qc-bulk-imei-cell"><input class="qc-bulk-imei" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan IMEI"><small data-row-state aria-live="polite" hidden></small></td>
+      <td class="qc-bulk-imei-cell"><input class="qc-bulk-imei" data-rapid-imei inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan IMEI"><small data-row-state aria-live="polite" hidden></small></td>
       <td class="qc-bulk-auto" data-auto="model">-</td>
       <td class="qc-bulk-auto" data-auto="storage">-</td>
       <td class="qc-bulk-auto" data-auto="color">-</td>
@@ -203,6 +202,7 @@
     const element = row.querySelector("[data-row-state]");
     element.textContent = text;
     element.className = state;
+    row.classList.toggle("is-error",state==="is-error");
     element.hidden = !text;
   }
 
@@ -305,20 +305,6 @@
     setRowState(row, "");
   }
 
-  function focusNextScan(row) {
-    let nextRow = row.nextElementSibling;
-    while (nextRow) {
-      const input = nextRow.querySelector(".qc-bulk-imei");
-      if (!input.disabled && !input.value) {
-        input.focus();
-        return;
-      }
-      nextRow = nextRow.nextElementSibling;
-    }
-    const firstInspection = [...tableBody.rows].find((candidate) => rowJobs.has(candidate.dataset.rowId) && candidate.dataset.completed !== "yes");
-    firstInspection?.querySelector('[data-carry-field="supplierGrade"]')?.focus();
-  }
-
   async function loadPastedRow(row, options) {
     const input = row.querySelector(".qc-bulk-imei"), imei = input.value.trim();
     const current = () => options.isCurrent() && row.isConnected && input.value.trim() === imei;
@@ -335,10 +321,9 @@
     if (!/^\d{15}$/.test(imei) || row.dataset.loading === "yes" || row.dataset.completed === "yes") return;
 
     const duplicate = [...tableBody.querySelectorAll(".qc-bulk-imei")].find((other) => other !== input && other.closest("tr").dataset.pasteDuplicate !== "yes" && other.value.trim() === imei);
-    if (duplicate) {
+    if (duplicate && !options.rapid) {
       row.classList.add("is-error");
       setRowState(row, "Duplicate IMEI in this tray", "is-error");
-      if (!options.bulk) void window.GREENLOOP_SCAN_READY.notice({input,imei,reset:()=>clearAutoData(row),allowed:()=>window.GREENLOOP_CAN?.('entry','initial_qc')===true,message:"This IMEI is already in this QC tray."});
       return;
     }
 
@@ -350,9 +335,10 @@
     const snapshot=options.prepared || (await window.GREENLOOP_QC_FAST.load("initial_qc",[imei],isCurrent)).get(imei);
     if(!isCurrent())return;
     if(!snapshot?.ok){
-      const message=snapshot?.message||"This phone could not be loaded. Scan again.";
+      const stage=snapshot?.record?.current_stage||(options.rapid?(await window.GREENLOOP_IMEI_STAGE_NOTICE.lookup(imei))?.current_stage:null);
+      if(!isCurrent())return;
+      const message=[snapshot?.message||"This phone could not be loaded. Press Enter to retry.",stage&&"Current stage: "+(window.GREENLOOP_DEPT_NAME?.(stage)||stage)].filter(Boolean).join(" · ");
       row.classList.add("is-error");setRowState(row,message,"is-error");
-      if(!options.bulk)void window.GREENLOOP_SCAN_READY.notice({input,imei,reset:()=>clearAutoData(row),allowed:()=>window.GREENLOOP_CAN?.('entry','initial_qc')===true,title:"Phone unavailable here",message,knownRecord:snapshot?.record,isCurrent});
       return;
     }
     const result=snapshot.item,job=result.job||{},device=result.device||{},receivingBatch=result.receiving_batch;
@@ -382,7 +368,6 @@
     row.classList.remove("is-error");
     row.classList.add("is-loaded");
     setRowState(row, "");
-    if(!options.bulk)window.GREENLOOP_SCAN_READY.advance(input,()=>focusNextScan(row),()=>window.GREENLOOP_CAN?.('entry','initial_qc')===true);
     } catch (error) {
       if (isCurrent()) { rowJobs.delete(row.dataset.rowId); setRowState(row, error.message || "Could not load IMEI", "is-error"); }
     } finally { if (isCurrent()) row.dataset.loading = ""; }
@@ -497,6 +482,7 @@
   }
 
   async function autoPickAllPending(selectedImeis = null) {
+    if(rapidTray.busy){setMessage("Wait for the scanned IMEI rows to finish loading.");return false;}
     if (autoPickButton.disabled || tableBody.querySelector('tr[data-saving="yes"]')) return;
     setMessage();
     setSubmitting(autoPickButton, true, "Loading...");
@@ -678,6 +664,7 @@
   }
 
   async function saveRowFromButton(row) {
+    if(rapidTray.busy){setMessage("Wait for the scanned IMEI rows to finish loading.");return;}
     setMessage();
     const result = await saveOneRow(row);
     if (!result.ok) {
@@ -692,6 +679,7 @@
   async function submitInitialQc(event) {
     event.preventDefault();
     if (document.querySelector("#complete-qc").disabled) return;
+    if(rapidTray.busy){setMessage("Wait for the scanned IMEI rows to finish loading.");return;}
     setMessage();
     const rows = [...tableBody.rows].filter((row) => rowJobs.has(row.dataset.rowId) && row.dataset.completed !== "yes");
     if (!rows.length) {
@@ -725,6 +713,7 @@
   }
 
   function resetTray() {
+    if(rapidTray.busy){setMessage("Wait for the scanned IMEI rows to finish loading.");return;}
     if (excelPaste?.busy) return;
     excelPaste?.clear();
     if (tableBody.querySelector('tr[data-saving="yes"]')) { setMessage("Wait for the current save to finish before clearing the tray."); return; }
@@ -738,23 +727,10 @@
     tableBody.querySelector(".qc-bulk-imei")?.focus();
   }
 
-  window.addEventListener("greenloop:imei-scan", (event) => {
-    const imei = String(event.detail?.imei || "").replace(/\D/g, "").slice(0, 15);
-    if (!/^\d{15}$/.test(imei)) return;
-    const existing = [...tableBody.rows].find((row) => String(rowJobs.get(row.dataset.rowId)?.device?.imei_1 || "") === imei);
-    if (existing) {
-      event.preventDefault();
-      existing.scrollIntoView({ behavior: "smooth", block: "center" });
-      const input=[...tableBody.querySelectorAll('.qc-bulk-imei')].find(e=>!e.value.trim()&&!e.disabled);
-      if(input)void window.GREENLOOP_SCAN_READY.notice({input,imei,allowed:()=>window.GREENLOOP_CAN?.('entry','initial_qc')===true,message:"This IMEI is already in this QC tray."});
-      return;
-    }
-    const blank = [...tableBody.querySelectorAll(".qc-bulk-imei")].find((input) => !input.value.trim() && !input.disabled);
-    if (!blank) return;
-    event.preventDefault();
-    blank.value = imei;
-    loadScannedRow(blank.closest("tr")).catch((error) => setRowState(blank.closest("tr"), error.message || "Could not load IMEI", "is-error"));
-  });
+  const rapidTray=window.GREENLOOP_SCAN_READY.attachTray({body:tableBody,selector:".qc-bulk-imei",createRows,
+    allowed:()=>!app.hidden&&window.GREENLOOP_CAN?.("entry","initial_qc")===true&&!excelPaste?.busy,
+    clearRow:clearAutoData,setState:setRowState,loadRow:loadScannedRow});
+  window.addEventListener("greenloop:imei-scan",event=>{if(rapidTray.scan(String(event.detail?.imei||"")))event.preventDefault();});
 
   async function initialize() {
     if (!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) throw new Error("Supabase authentication is not configured.");
@@ -780,28 +756,6 @@
 
   function expandWorkOptions(event){const select=event.target.closest('[data-options-deferred]');if(!select||select.disabled)return;const value=select.value;select.innerHTML=requirementOptions(select.dataset.requirement,value);if(value&&![...select.options].some(o=>o.value===value))select.insertAdjacentHTML('beforeend',`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`);select.value=value;delete select.dataset.optionsDeferred;}
   for(const event of ['focusin','pointerdown','keydown'])tableBody.addEventListener(event,expandWorkOptions);
-  tableBody.addEventListener("input", (event) => {
-    const input = event.target.closest(".qc-bulk-imei");
-    if (!input) return;
-    input.value = input.value.replace(/\D/g, "").slice(0, 15);
-    const row = input.closest("tr");
-    window.clearTimeout(rowTimers.get(row));
-    clearAutoData(row);
-    if (input.value.length !== 15) {
-      return;
-    }
-    void loadScannedRow(row).catch((error) => setRowState(row, error.message || "Could not load IMEI", "is-error"));
-  });
-
-  tableBody.addEventListener("keydown", (event) => {
-    const input = event.target.closest(".qc-bulk-imei");
-    if (!input || event.key !== "Enter" && !(event.key === "Tab" && input.closest('tr').dataset.loading === 'yes')) return;
-    event.preventDefault();
-    // Stay on this row while checking. Only a successful load advances it.
-    if (!/^\d{15}$/.test(input.value.trim())) return;
-    loadScannedRow(input.closest("tr")).catch((error) => setRowState(input.closest("tr"), error.message || "Could not load IMEI", "is-error"));
-  });
-
   tableBody.addEventListener("change", (event) => {
     const row = event.target.closest("tr");
     if (!row || row.dataset.completed === "yes") return;

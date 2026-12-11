@@ -6,7 +6,7 @@
  const page=()=>root.GREENLOOP_PAGE_ACCESS?.pageKey;
  const allowed=()=>live&&root.GREENLOOP_CAN?.('view',page())===true;
  const valid=v=>/^\d{15}$/.test(v);
- function available(input){return allowed()&&input?.isConnected&&!input.disabled&&!input.readOnly&&!input.closest('[hidden]')&&!input.matches('[data-wf-field],[data-field]')&&!/imei[\s_-]*2|secondary/i.test([input.id,input.name].join(' '))&&root.GREENLOOP_IMEI_SCAN?.field(input);}
+ function available(input){return allowed()&&input?.isConnected&&!input.disabled&&!input.readOnly&&!input.closest('[hidden]')&&!input.matches('[data-wf-field],[data-field],[data-rapid-imei]')&&!/imei[\s_-]*2|secondary/i.test([input.id,input.name].join(' '))&&root.GREENLOOP_IMEI_SCAN?.field(input);}
  function invalidate(stop=false){epoch++;if(stop)live=false;pending.clear();for(const input of pendingFields){fields.delete(input);input.removeAttribute('aria-busy');}pendingFields.clear();pump();}
  for(const event of ['pagehide','greenloop:office-locked','greenloop:signed-out'])root.addEventListener(event,()=>invalidate(true));
  root.addEventListener('greenloop:permissions-changed',()=>invalidate());
@@ -57,6 +57,7 @@
  root.addEventListener('greenloop:imei-input-scan',event=>{if(fields.has(event.target)){event.preventDefault();event.stopImmediatePropagation();}},true);
  root.addEventListener('greenloop:imei-scan',event=>{
   if(approved.has(event)){approved.delete(event);return;}
+  if(document.querySelector('[data-rapid-imei]:not(:disabled):not([readonly])')&&['initial_qc','qc_issuance','final_qc'].includes(page()))return;
   const value=String(event.detail?.imei||'');if(!valid(value)||!allowed())return;event.preventDefault();event.stopImmediatePropagation();const stamp=epoch;
   void lookup([value],()=>stamp===epoch&&allowed()).then(rows=>{const r=rows.get(value);if(!r||stamp!==epoch||!allowed())return;if(r.imei!==value){const existing=[...document.querySelectorAll('.qc-bulk-imei,.final-row-imei,.qc-issuance-imei,.batch-row-imei')].find(e=>e.value===r.imei&&e.closest('tr').dataset.completed!=='yes');if(existing){existing.closest('tr').scrollIntoView({block:'nearest'});if(!existing.disabled)existing.focus();return;}}const replay=new CustomEvent('greenloop:imei-scan',{cancelable:true,detail:{...event.detail,imei:r.imei}});approved.add(replay);root.dispatchEvent(replay);}).catch(error=>{if(stamp===epoch&&allowed())void root.GREENLOOP_IMEI_STAGE_NOTICE?.show({imei:value,title:'Phone identity unavailable',message:error.message||'Scan again.'});});
  },true);

@@ -12,10 +12,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-    <link rel="stylesheet" href="css/export-box.css?v=20261127-box-entry-esim-bulk-verify-1">
+    <link rel="stylesheet" href="css/export-box.css?v=20261211-rapid-imei-1">
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="js/imei-canonical.js?v=20261117-primary-imei-1"></script>
-<script defer src="js/imei-scan.js?v=20261118-lab-single-notice-1"></script>
+  <script defer src="js/imei-canonical.js?v=20261211-rapid-imei-1"></script>
+<script defer src="js/imei-scan.js?v=20261211-rapid-imei-1"></script>
 <script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261125-delete-unverified-box-1"></script>
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
 <link rel="stylesheet" href="css/stock-consistency.css?v=20261114-imei-transfer-desk-1">
-<script defer src="js/bulk-imei.js?v=20261118-lab-transfer-readiness-1"></script>
+<script defer src="js/bulk-imei.js?v=20261211-rapid-imei-1"></script>
 <script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
 <script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
 <script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="css/box-print.css?v=20261109-box-print-design-1">
     <script defer src="js/report-downloads.js?v=20261207-bdept-name-1"></script>
     <script defer src="js/box-print.js?v=20261109-stock-exported-all-columns-1"></script>
-    <script defer src="js/export-box.js?v=20261128-box-entry-rma-1"></script>
+    <script defer src="js/export-box.js?v=20261211-rapid-imei-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/imei-stage-notice.css?v=20261102-imei-scan-location-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
@@ -84,7 +84,7 @@
             <section class="export-box-actions"><span class="export-box-note">1. Scan phones · 2. Print Box · 3. Save Box to Accounts</span><button id="print-box-sheet" class="primary-button" type="button" disabled>Print Box</button><button id="start-next-box" class="secondary-button" type="button" disabled>Save Box</button><button id="confirm-box-print" class="secondary-button" type="button" hidden>Printing completed</button></section>
             <section class="export-scan-panel">
               <div><p class="panel-kicker">Scan IMEI</p><h2>Place the scanner here</h2><p>After a valid 15-digit scan, S.No, model, GB, final grade, color, and box number are saved automatically.</p></div>
-              <label class="export-imei-field" for="export-imei"><span>15-digit IMEI</span><input id="export-imei" type="text" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan 15-digit IMEI" disabled></label>
+              <label class="export-imei-field" for="export-imei"><span>15-digit IMEI</span><input id="export-imei" data-rapid-imei type="text" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Scan 15-digit IMEI" disabled></label>
             </section>
             <p id="export-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
             <section class="export-sheet-panel">

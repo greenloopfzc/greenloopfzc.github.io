@@ -4,10 +4,10 @@
  const valid=v=>/^\d{15}$/.test(v),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function mount({host,getRows,reload,render,start,allowed,blocked,resetDrafts}){
   const panel=document.createElement('section');panel.className='b-dept-scan';panel.setAttribute('aria-label','Scan B-DEPT phones');
-  panel.innerHTML='<div class="b-dept-scan-field"><label for="b-dept-scan-imei">Scan / paste IMEIs</label><input id="b-dept-scan-imei" type="text" inputmode="numeric" autocomplete="off" maxlength="15" data-b-dept-scan data-imei-scan data-capability="entry" data-capability-page="frame_department" placeholder="Scan a phone or paste an Excel IMEI column"><small>Each scan adds a new line. The scanner stays ready for the next phone.</small></div><div class="b-dept-scan-actions"><button type="button" class="secondary-button" data-frame-show-all data-capability="view" data-capability-page="frame_department" data-search-read-only>Auto Pick</button><button type="button" class="secondary-button" data-frame-clear-tray data-capability="view" data-capability-page="frame_department" data-search-read-only>Clear Tray</button><span data-frame-scan-count role="status" aria-live="polite"></span></div>';
+  panel.innerHTML='<div class="b-dept-scan-field"><label for="b-dept-scan-imei">Scan / paste IMEIs</label><input id="b-dept-scan-imei" type="text" inputmode="numeric" autocomplete="off" maxlength="15" data-rapid-imei data-b-dept-scan data-imei-scan data-capability="entry" data-capability-page="frame_department" placeholder="Scan a phone or paste an Excel IMEI column"><small>Each scan adds a new line. The scanner stays ready for the next phone.</small></div><div class="b-dept-scan-actions"><button type="button" class="secondary-button" data-frame-show-all data-capability="view" data-capability-page="frame_department" data-search-read-only>Auto Pick</button><button type="button" class="secondary-button" data-frame-clear-tray data-capability="view" data-capability-page="frame_department" data-search-read-only>Clear Tray</button><span data-frame-scan-count role="status" aria-live="polite"></span></div>';
   host.querySelector('#lab-work-filters').before(panel);
   const input=panel.querySelector('input'),count=panel.querySelector('[data-frame-scan-count]');
-  let entries=[],selected=true,running=false,resetting=false,ticket=0,stopped=false,loadedAt=0,invalidValues=[];
+  let entries=[],selected=true,running=false,resetting=false,ticket=0,stopped=false,loadedAt=0,invalidValues=[],lastCapture=-Infinity;
   // Completed rows are a display-only record of this tray's confirmed transfers.
   const completed=new Map();
   let autoOrder=[];
@@ -27,7 +27,7 @@
    const byImei=new Map(rows.map(row=>[String(row.imei),row]));
    const display=entries.map((entry,i)=>{
     const row=entry.state==='complete'?completed.get(entry.stepId):entry.state==='loaded'?byImei.get(entry.imei):null;
-    return row?{...row,scan_line:i+1}:{imei:entry.imei,scan_line:i+1,scan_issue:entry.message||'Checking this phone…',scan_entry:i};
+    return row?{...row,scan_line:i+1}:{imei:entry.imei,scan_line:i+1,scan_issue:entry.message||'Checking this phone…',scan_entry:i,scan_loading:entry.state==='checking'};
    });
    return display.concat(Array.from({length:Math.max(1,10-entries.length)},(_,i)=>({scan_empty:true,scan_line:entries.length+i+1})));
   }
@@ -36,45 +36,79 @@
    const record=await window.GREENLOOP_IMEI_STAGE_NOTICE?.lookup?.(entry.imei);
    if(revision!==ticket||!can())return;
    entry.record=record;
-   entry.message=record?.matched_type==='secondary'?`This is IMEI 2 of IMEI 1 ${record.primary_imei||'not recorded'}. Use IMEI 1.`:record?.found?`Current stage: ${window.GREENLOOP_DEPT_NAME(record.current_stage||'not recorded')}. This phone is not available in pending B-DEPT work.`:'IMEI not found in the software.';
-   if(entry.source==='scan'&&entries.at(-1)===entry&&record&&revision===ticket&&can())void window.GREENLOOP_IMEI_STAGE_NOTICE.show({imei:entry.imei,knownRecord:record,title:'Phone unavailable in B-DEPT',message:entry.message,isCurrent:()=>revision===ticket&&entries.at(-1)===entry&&can()}).catch(()=>{});
+   if(!record){entry.message='Could not check the current stage. Scan again.';return;}
+   entry.message=record.matched_type==='secondary'?`This is IMEI 2 of IMEI 1 ${record.primary_imei||'not recorded'}. Use IMEI 1.`:record?.found?`Current stage: ${window.GREENLOOP_DEPT_NAME(record.current_stage||'not recorded')}. This phone is not available in pending B-DEPT work.`:'IMEI not found in the software.';
   }
-  async function process(){
-   if(running||!can())return;running=true;const revision=ticket;
+  async function process(revision){
+   let reloaded=false;
    try{
-    if(Date.now()-loadedAt>3000||entries.some(e=>e.state==='checking'&&!queue().has(e.imei))){await reload();loadedAt=Date.now();}
     while(revision===ticket&&can()){
-     const pending=entries.filter(e=>e.state==='checking');if(!pending.length)break;
-     const current=queue();let next=0;
-     await Promise.all(Array.from({length:Math.min(4,pending.length)},async()=>{while(next<pending.length){const e=pending[next++];if(revision!==ticket||!can())return;if(current.has(e.imei)){e.state='loaded';e.message='';}else{e.state='error';e.message='Not in pending B-DEPT work.';await explain(e,revision);}}}));
-     if(revision===ticket&&can())changed();
+     const pending=entries.filter(e=>e.state==='checking').slice(0,100);
+     if(!pending.length)break;
+     const active=()=>revision===ticket&&can();
+     try{
+      const identities=await window.GREENLOOP_IMEI_CANONICAL.resolve(pending.map(e=>e.imei),active);
+      if(!active())return;
+      for(const entry of pending){
+       const identity=identities.get(entry.imei);
+       if(!identity)throw Error('Phone identity check stopped. Scan again.');
+       entry.imei=identity.imei;
+      }
+      const reuse=queue();
+      if(!reloaded&&(Date.now()-loadedAt>3000||pending.some(e=>!reuse.has(e.imei)))){await reload();loadedAt=Date.now();reloaded=true;}
+      if(!active())return;
+      const current=queue(),seen=new Set(entries.filter(e=>e.state==='loaded'||e.state==='complete').map(e=>e.imei));
+      const missing=[];
+      for(const entry of pending){
+       if(seen.has(entry.imei)){entry.state='error';entry.message='Duplicate IMEI in this tray.';continue;}
+       seen.add(entry.imei);
+       if(current.has(entry.imei)){entry.state='loaded';entry.message='';}else missing.push(entry);
+      }
+      changed();
+      for(const entry of missing){
+       await explain(entry,revision);if(!active())return;
+       entry.state='error';changed();
+      }
+     }catch(error){
+      if(!active())return;
+      for(const entry of pending.filter(e=>e.state==='checking')){entry.state='error';entry.message=error.message||'Could not load this phone. Scan again.';}
+      changed();
+     }
     }
-   }catch(e){if(revision===ticket&&can()){for(const item of entries.filter(x=>x.state==='checking')){item.state='error';item.message=e.message||'The phone could not load. Refresh and scan again.';}changed();}}
-   finally{running=false;status();if(entries.some(e=>e.state==='checking')&&can())void process();}
+   }finally{running=false;status();if(can()&&entries.some(e=>e.state==='checking')){running=true;void process(ticket);}}
   }
-  async function add(values,source){
+  function add(values){
    if(resetting||!can())return;
    if(host.querySelector('tr[data-busy="yes"]')){count.textContent='Wait for the current Save to finish, then scan again.';return;}
-   const revision=ticket;if(window.GREENLOOP_IMEI_CANONICAL){values=await window.GREENLOOP_IMEI_CANONICAL.list(values,()=>revision===ticket&&can());if(!values||revision!==ticket||!can())return;}
-   const first=!entries.length;
-   if(!selected) entries=autoOrder.filter(step=>completed.has(step))
+   const first=!selected||!entries.length;
+   if(!selected)entries=autoOrder.filter(step=>completed.has(step))
     .map(step=>({imei:String(completed.get(step).imei),state:'complete',stepId:step}));
-   const seen=new Set(entries.map(e=>e.imei));
    selected=true;
-   for(const imei of values){const duplicate=seen.has(imei);seen.add(imei);entries.push({imei,state:duplicate?'error':'checking',message:duplicate?'Duplicate IMEI — this extra line cannot be saved.':'Checking this phone…',source});}
-   input.value='';if(first)await start();if(revision!==ticket||!can())return;changed();void process();input.focus();
+   for(const imei of values)entries.push({imei,state:'checking',message:'Loading…'});
+   input.value='';lastCapture=performance.now();
+   changed();input.focus();
+   if(!running){
+    running=true;const revision=ticket;
+    void (async()=>{
+     try{if(first)await start();}
+     catch(error){if(revision===ticket&&can()){for(const e of entries.filter(e=>e.state==='checking')){e.state='error';e.message=error.message||'Could not open the scan tray.';}changed();}}
+     await process(revision);
+    })();
+   }
   }
   function readInput(field) {
    field.value=field.value.replace(/\D/g,'').slice(0,15);
-   if(valid(field.value))void add([field.value],'scan');
+   if(valid(field.value))add([field.value]);
   }
   host.addEventListener('input',event=>{
    if(event.target===input||event.target.matches('[data-frame-empty-imei]'))readInput(event.target);
   });
   host.addEventListener('keydown',event=>{
-   if(event.key==='Enter'&&(event.target===input||event.target.matches('[data-frame-empty-imei]'))){event.preventDefault();readInput(event.target);}
+   if(event.target!==input&&!event.target.matches('[data-frame-empty-imei]'))return;
+   if(event.key==='Tab'&&!event.target.value&&performance.now()-lastCapture<250){event.preventDefault();return;}
+   if(event.key==='Enter'){event.preventDefault();readInput(event.target);}
   });
-  const pasted=e=>{if(e.target!==input&&!e.target.matches('[data-frame-empty-imei]'))return;e.preventDefault();e.stopImmediatePropagation();if(!can())return;const text=e.clipboardData?.getData('text/plain')||e.clipboardData?.getData('text')||'',values=[],issues=[];for(const raw of text.split(/[\s,;]+/)){const value=raw.replace(/^["']|["']$/g,'').replace(/[\u0660-\u0669\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=0x6f0?0x6f0:0x660)));if(!value||/^imei(?:1)?$/i.test(value))continue;if(valid(value))values.push(value);else issues.push(value);}invalidValues.push(...issues);if(values.length)void add(values,'paste');else status();};
+  const pasted=e=>{if(e.target!==input&&!e.target.matches('[data-frame-empty-imei]'))return;e.preventDefault();e.stopImmediatePropagation();if(!can())return;const text=e.clipboardData?.getData('text/plain')||e.clipboardData?.getData('text')||'',values=[],issues=[];for(const raw of text.split(/[\s,;]+/)){const value=raw.replace(/^["']|["']$/g,'').replace(/[\u0660-\u0669\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=0x6f0?0x6f0:0x660)));if(!value||/^imei(?:1)?$/i.test(value))continue;if(valid(value))values.push(value);else issues.push(value);}invalidValues.push(...issues);if(values.length)add(values);else status();};
   window.addEventListener('paste',pasted,true);
   async function resetTray(showPending) {
    if(stopped||blocked()||window.GREENLOOP_CAN?.('view','frame_department')!==true)return;
@@ -130,8 +164,8 @@
    }
    status();
   },issueMarkup(row){
-   if(row.scan_empty)return `<tr class="b-dept-empty-row"><td><input type="text" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Scan IMEI" aria-label="Scan IMEI line ${row.scan_line}" data-frame-empty-imei data-capability="entry" data-capability-page="frame_department" ${can()?'':'disabled'}></td>${Array.from({length:8},()=>'<td>—</td>').join('')}<td><button type="button" class="line-save" disabled>Complete</button></td></tr>`;
-   return `<tr class="b-dept-scan-result is-error"><td colspan="10"><span class="b-dept-scan-line">Line ${row.scan_line}</span><strong>${esc(row.imei)}</strong><span>${esc(row.scan_issue)}</span>${entries[row.scan_entry]?.record?`<button type="button" class="secondary-button" data-frame-scan-location="${row.scan_entry}" data-capability="view" data-capability-page="frame_department" data-search-read-only>Current location</button>`:''}</td></tr>`;}};
+   if(row.scan_empty)return `<tr class="b-dept-empty-row"><td><input type="text" inputmode="numeric" maxlength="15" autocomplete="off" placeholder="Scan IMEI" aria-label="Scan IMEI line ${row.scan_line}" data-frame-empty-imei data-rapid-imei data-capability="entry" data-capability-page="frame_department" ${can()?'':'disabled'}></td>${Array.from({length:8},()=>'<td>—</td>').join('')}<td><button type="button" class="line-save" disabled>Complete</button></td></tr>`;
+   return `<tr class="b-dept-scan-result ${row.scan_loading?"is-loading":"is-error"}"><td colspan="10"><span class="b-dept-scan-line">Line ${row.scan_line}</span><strong>${esc(row.imei)}</strong><span>${esc(row.scan_issue)}</span>${entries[row.scan_entry]?.record?`<button type="button" class="secondary-button" data-frame-scan-location="${row.scan_entry}" data-capability="view" data-capability-page="frame_department" data-search-read-only>Current location</button>`:''}</td></tr>`;}};
  }
  window.GREENLOOP_B_DEPT_SCAN={mount};
 })();
