@@ -1,6 +1,14 @@
 {
   "version": "20261105-stock-consistency-1",
   "rpcs": {
+    "send_ready_stock_for_rework_atomic_v3": {
+      "page": "ready_stock",
+      "capability": "rework"
+    },
+    "fail_ready_stock_final_qc_recheck_v1": {
+      "page": "final_qc",
+      "capability": "entry"
+    },
     "get_company_stock_progress_v2": {
       "page": "reports",
       "capability": "report_supplier_progress",

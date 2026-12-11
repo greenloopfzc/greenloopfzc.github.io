@@ -23,7 +23,7 @@
 <script defer src="js/imei-scan.js?v=20261118-lab-single-notice-1"></script>
 <script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261128-customer-rma-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261211-ready-stock-rework-destinations-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
@@ -44,7 +44,7 @@
     <script defer src="js/part-notifications.js?v=20261207-manual-refresh-1"></script>
     <script defer src="js/employee-updates.js?v=20261207-manual-refresh-1"></script>
   <script defer src="js/storage-options.js?v=20261027-iphone-entry-options-1"></script>
-  <script defer src="js/ready-stock.js?v=20261128-customer-rma-1"></script>
+  <script defer src="js/ready-stock.js?v=20261211-ready-stock-rework-destinations-1"></script>
   <link rel="stylesheet" href="css/customer-rma.css?v=20261128-customer-rma-1">
   <script defer src="js/customer-rma.js?v=20261128-customer-rma-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
@@ -115,12 +115,12 @@
             </section>
             <section id="ready-stock-rework-view" aria-label="Send for rework" hidden>
               <section class="ready-stock-rework">
-                <div><p class="panel-kicker">Customer change</p><h2>Send Ready Stock for rework</h2><p>Laboratory rework requires a technician; B-DEPT does not. In Bulk, the selected department, technician and work required apply to every phone in the batch.</p></div>
+                <div><p class="panel-kicker">Customer change</p><h2>Send Ready Stock for rework</h2><p>Lab &amp; Glass rework requires a technician. In Bulk, the same destination and work instructions apply to each phone.</p></div>
                 <form id="ready-stock-rework-form">
                   <div class="ready-rework-mode" role="group" aria-label="Rework entry mode"><button id="ready-rework-single-mode" class="secondary-button" type="button" aria-pressed="true">Single phone</button><button id="ready-rework-bulk-mode" class="secondary-button" type="button" aria-pressed="false">Bulk phones</button></div>
                   <label id="ready-rework-single-field">IMEI<input id="ready-stock-rework-imei" inputmode="numeric" maxlength="15" placeholder="Scan 15-digit IMEI" required></label>
                   <div id="ready-rework-bulk-field" class="ready-rework-bulk-field" hidden><label for="ready-rework-imeis">Scan or paste IMEIs</label><textarea id="ready-rework-imeis" rows="6" inputmode="numeric" spellcheck="false" placeholder="123456789012345&#10;123456789012346" aria-describedby="ready-rework-bulk-help ready-rework-count" disabled></textarea><p id="ready-rework-bulk-help">Scan each phone and press Enter, or paste one IMEI per line. Maximum 500 phones per batch.</p><p id="ready-rework-count" role="status">0 phones</p></div>
-                  <label>Department<select id="ready-stock-rework-department" required><option value="laboratory">Laboratory</option><option value="frame">B-DEPT</option></select></label>
+                  <label>Destination<select id="ready-stock-rework-department" required><option value="laboratory">Lab &amp; Glass</option><option value="frame">B-DEPT</option><option value="initial_qc">Initial QC</option><option value="issuance">Lab &amp; Glass Issuance</option><option value="final_qc">Final QC</option></select></label>
                   <label id="ready-stock-rework-technician-wrap">Laboratory technician<select id="ready-stock-rework-technician" disabled><option value="">Loading technicians...</option></select></label>
                   <label class="ready-stock-rework-reason">Customer demand / work required <small>(optional)</small><textarea id="ready-stock-rework-reason" rows="2" placeholder="Example: Change housing to Blue"></textarea></label>
                   <button id="ready-stock-rework-submit" class="primary-button" type="submit">Send for rework</button>

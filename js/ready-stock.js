@@ -67,7 +67,7 @@
     // Keep the range status node in place while navigating to the rework form.
     rangeLabel.hidden = isRework;
     let reworkHelp = pageSubtitle.querySelector('.ready-stock-rework-help');
-    if (!reworkHelp) { reworkHelp = document.createElement('span'); reworkHelp.className = 'ready-stock-rework-help'; reworkHelp.textContent = 'Send one or more phones to Laboratory or B-DEPT.'; pageSubtitle.append(reworkHelp); }
+    if (!reworkHelp) { reworkHelp = document.createElement('span'); reworkHelp.className = 'ready-stock-rework-help'; reworkHelp.textContent = 'Choose a destination for one or more phones.'; pageSubtitle.append(reworkHelp); }
     reworkHelp.hidden = !isRework;
     document.querySelector("#ready-stock-breadcrumb").textContent = isRework ? "Send for rework" : "Ready Stock";
     document.title = isRework ? "Send for rework | Greenloop" : "Ready Stock | Greenloop";
@@ -244,7 +244,7 @@
     let timeout;
     try {
       const result = await Promise.race([
-        getClient().rpc("send_ready_stock_for_rework_atomic_v2", { p_imei: imei, p_department: destination.department, p_customer_reason: destination.reason || null, p_technician_id: destination.department === "laboratory" ? destination.technician : null }),
+        getClient().rpc("send_ready_stock_for_rework_atomic_v3", { p_imei: imei, p_department: destination.department, p_customer_reason: destination.reason || null, p_technician_id: destination.department === "laboratory" ? destination.technician : null }),
         new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("Phone response timed out.")), 45000); })
       ]);
       if (result.error) {
@@ -252,6 +252,8 @@
         if (!result.error.code || result.status >= 500) return unconfirmedResult(imei);
         return { state: "failed", detail: reworkErrorMessage(result.error), stageUnavailable: /not currently available in Ready Stock/i.test(result.error.message || ""), stop: ["42501", "PGRST202", "PGRST301", "PGRST302"].includes(result.error.code) };
       }
+      const saved = Array.isArray(result.data) ? result.data[0] : result.data;
+      if (!saved?.job_id || saved.destination !== destination.department) return unconfirmedResult(imei);
       return { state: "sent", detail: `Sent to ${destination.name}. Journey updated.` };
     } catch (_) {
       return unconfirmedResult(imei);
@@ -306,9 +308,10 @@
       if (bulkDraft.tooLarge || !bulkDraft.phones.length) { showToast("Enter valid unique 15-digit IMEIs."); bulkInput.focus(); return; }
     } else if (!/^\d{15}$/.test(imei)) { showToast("Enter a 15-digit Ready Stock IMEI."); reworkImei.focus(); return; }
     if (!isBulk && unconfirmedImeis.has(imei)) { showToast("Check this phone in the Check before retrying list first."); return; }
-    const departmentName = department === "frame" ? "B-DEPT" : "Laboratory";
+    const selectedDestination = reworkDepartment.selectedOptions[0];
+    if (!selectedDestination || !department) { showToast("Select a rework destination."); return; }
+    const departmentName = selectedDestination.textContent;
     if (department === "laboratory" && !technician) { showToast("Select the Laboratory technician."); reworkTechnician.focus(); return; }
-    if (!["laboratory", "frame"].includes(department)) { showToast("Select a rework department."); return; }
     if (!window.confirm(`Send ${isBulk ? bulkDraft.phones.length + " phones" : imei} from Ready Stock to ${departmentName}${department === "laboratory" ? " — " + reworkTechnician.selectedOptions[0].textContent : ""}?`)) return;
     sendingForRework = true;
     stopRequested = false;
