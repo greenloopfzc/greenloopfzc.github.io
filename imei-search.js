@@ -34,6 +34,14 @@
   let allowed = false;
   let toastTimer;
   let searchWidget;
+  let searchMode = "phone";
+  const modes = document.querySelector(".imei-search-modes");
+  const queryLabel = form.querySelector('label[for="imei-query"]');
+  const phoneLabel = queryLabel.textContent;
+  const phonePlaceholder = query.placeholder;
+  const boxApi = window.GREENLOOP_IMEI_BOX_HISTORY;
+  const boxHistory = boxApi.attach(document.querySelector("#imei-box-result"), imei => openDevice({identifier:imei},{popup:true}));
+  const boxQuery = value => searchMode === "box" || /^box(?:[-\s]|$)/i.test(value.trim());
   let receiptItems=[];
   let receiptId="";
   let receiptOffset=0;
@@ -588,6 +596,7 @@ function buildStageSections(sortedRows) {
   }
   async function openDevice(item,{popup=false}={}) {
     if(!allowed)return;
+    if(!popup)boxHistory.reset();
     const identifier=scalar(item.imei_1 || item.serial_number || item.identifier || item.device_number);
     if(!identifier)return;
     window.GREENLOOP_IMEI_CORRECTIONS.clear();searchWidget?.close();
@@ -701,9 +710,49 @@ function buildStageSections(sortedRows) {
     }catch(error){if(current())status.textContent=error.message||'The pasted phone list could not be loaded.';return {loaded:0,issues:[error.message||'Search failed']};}
     finally{if(current())panel.setAttribute('aria-busy','false');}
   }
-  window.GREENLOOP_BULK_IMEI?.register({selector:'#imei-query',capability:'search',load:bulkSearch});
+  window.GREENLOOP_BULK_IMEI?.register({selector:'#imei-query',capability:'search',load:(values,options)=>{
+    if(searchMode==="box"){setMessage("Enter one box number to search.");return {loaded:0};}
+    return bulkSearch(values,options);
+  }});
+  function setSearchMode(mode) {
+    searchMode=mode;
+    queryLabel.textContent=mode==="box"?"Box number":phoneLabel;
+    query.placeholder=mode==="box"?"Example: BOX-2026-0072 or 0072":phonePlaceholder;
+    for(const button of modes.querySelectorAll("[data-imei-search-mode]")){
+      button.setAttribute("aria-pressed",String(button.dataset.imeiSearchMode===mode));
+    }
+  }
+  function openBox(box) {
+    if(!allowed||!boxApi.allowed())return;
+    ++searchVersion;
+    ++bulkVersion;
+    closeHistoryPopup();
+    window.GREENLOOP_IMEI_CORRECTIONS.clear();
+    searchWidget.close();
+    bulkSearchResult?.remove();
+    result.hidden=true;
+    receiptResult.hidden=true;
+    setSubmitting(false);
+    setMessage();
+    setSearchMode("box");
+    query.value=box.box_number;
+    boxHistory.open(box);
+  }
+  modes.addEventListener("click",event=>{
+    const button=event.target.closest("[data-imei-search-mode]");
+    if(!button||button.dataset.imeiSearchMode===searchMode||!boxApi.allowed())return;
+    setSearchMode(button.dataset.imeiSearchMode);
+    query.value="";
+    query.dispatchEvent(new Event("input",{bubbles:true}));
+    query.focus();
+  });
   async function search(event) {
-    event?.preventDefault();if(!allowed)return;const pasted=window.GREENLOOP_BULK_IMEI?.list(query.value);if(pasted){await bulkSearch(pasted);return;}
+    event?.preventDefault();if(!allowed)return;
+    if(boxQuery(query.value)){
+      if(query.value.trim().length<2){setMessage("Enter at least two characters of the box number.");return;}
+      await searchWidget.search({selectExact:true});return;
+    }
+    const pasted=window.GREENLOOP_BULK_IMEI?.list(query.value);if(pasted){await bulkSearch(pasted);return;}
     if(!query.value.trim()){setMessage("Enter an IMEI, invoice, device number, serial number, or model.");return;}
     await searchWidget.search({selectExact:true});
   }
@@ -715,18 +764,24 @@ function buildStageSections(sortedRows) {
     await window.GREENLOOP_ACCESS_READY;
     if (!window.GREENLOOP_PAGE_ACCESS || window.GREENLOOP_PAGE_ACCESS.pageKey !== "imei_search") { permissionMessage.textContent = "Your account does not have IMEI Search permission."; permissionMessage.hidden = false; return; }
     allowed = true; app.hidden = false;
-    searchWidget=window.GREENLOOP_RECORD_SEARCH.attach(query,{autoExactIdentifier:true,onExactIdentifier:value=>openDevice({identifier:value}),onSelect:item=>item.kind==="receipt"?openReceipt(item):openDevice(item)});
+    modes.hidden=!boxApi.allowed();
+    searchWidget=window.GREENLOOP_RECORD_SEARCH.attach(query,{
+      autoExactIdentifier:true,
+      onExactIdentifier:value=>{if(searchMode==="box"){setMessage("Enter a box number.");return;}return openDevice({identifier:value});},
+      lookup:(term,offset)=>boxQuery(term)?boxApi.lookup(term,offset):window.GREENLOOP_RECORD_SEARCH.lookup(term,offset),
+      onSelect:item=>item.kind==="box"?openBox(item):item.kind==="receipt"?openReceipt(item):openDevice(item)
+    });
     const requestedReceipt=new URLSearchParams(window.location.search).get("receipt");
     if(requestedReceipt){await openReceipt({id:requestedReceipt});return;}
     if (requestedQuery.trim()) { query.value = requestedQuery.trim(); await search(); }
     else window.GREENLOOP_SCAN_READY.focus(query,()=>allowed&&window.GREENLOOP_CAN?.('view','imei_search')===true&&window.GREENLOOP_CAN_SEARCH!==false);
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-corrections-refresh]');if(!button||button.disabled||!allowed||window.GREENLOOP_CAN?.('view','imei_search')!==true)return;openDevice({identifier:button.dataset.correctionsRefresh},{popup:Boolean(historyDialog?.open)});});
-  query.addEventListener("input", () => { ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
+  query.addEventListener("input", () => { boxHistory.reset(); ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
   form.addEventListener("submit", search);
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));
-  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
+  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{boxHistory.reset();modes.hidden=!boxApi.allowed();if(modes.hidden)setSearchMode("phone");searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
   initialize().catch(error => { permissionMessage.textContent = error.message || "IMEI Search could not be loaded."; permissionMessage.hidden = false; });
 })();

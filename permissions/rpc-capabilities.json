@@ -1,6 +1,16 @@
 {
   "version": "20261105-stock-consistency-1",
   "rpcs": {
+    "search_imei_export_boxes_v1": {
+      "page": "imei_search",
+      "capability": "search",
+      "read": true
+    },
+    "get_imei_search_box_v1": {
+      "page": "imei_search",
+      "capability": "search",
+      "read": true
+    },
     "send_ready_stock_for_rework_atomic_v3": {
       "page": "ready_stock",
       "capability": "rework"

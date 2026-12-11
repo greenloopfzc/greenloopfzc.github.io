@@ -46,13 +46,14 @@
     return {items,has_more:false,exact_match:false,next_offset:items.length};
   }
   function openRecord(item) {
-    const target=item.kind==="receipt" ? `receipt=${encodeURIComponent(item.id)}` : `q=${encodeURIComponent(item.imei_1 || item.serial_number || item.identifier || item.device_number)}`;
+    const target=item.kind==="box" ? "q="+encodeURIComponent(item.box_number) : item.kind==="receipt" ? `receipt=${encodeURIComponent(item.id)}` : `q=${encodeURIComponent(item.imei_1 || item.serial_number || item.identifier || item.device_number)}`;
     window.location.assign(`imei-search.html?${target}`);
   }
   function textElement(tag,className,value) {
     const element=document.createElement(tag); element.className=className; element.textContent=clean(value); return element;
   }
   function describe(item) {
+    if(item.kind==="box")return {title:item.box_number,meta:window.GREENLOOP_IMEI_BOX_HISTORY.status(item.state),detail:item.first_verified_at?"First exported · "+window.GREENLOOP_IMEI_BOX_HISTORY.time(item.first_verified_at):""};
     const receipt=item.kind==="receipt";
     const serial=item.kind==='device'&&!item.imei_1?clean(item.serial_number):'';
     return {

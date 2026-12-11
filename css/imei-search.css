@@ -180,3 +180,25 @@ html[data-mode="dark"] .app-page .history-corrections-table tbody tr[data-correc
 .history-phone details ol { margin:.4rem 0 0; }
 .history-phone .history-bulk-pager { align-items:center; }
 .history-phone .history-bulk-pager[hidden] { display:none; }
+
+/* Box lookup within IMEI Search */
+.imei-search-modes { display:flex; gap:8px; flex-wrap:wrap; }
+.imei-search-modes [aria-pressed="true"] { color:var(--history-green); border-color:var(--history-green); }
+.imei-box-history { padding:clamp(16px,2.4vw,30px); }
+.imei-box-header,.imei-box-pager { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+.imei-box-header h2,.imei-box-history h3 { margin:0; color:var(--history-ink); }
+.imei-box-history h3 { margin-bottom:10px; }
+.imei-box-history section + section { margin-top:24px; }
+.imei-box-history [data-box-message]:empty { display:none; }
+.imei-box-facts { display:flex; flex-wrap:wrap; gap:12px 28px; padding:12px 0 16px; margin:0 0 14px; border-bottom:1px solid var(--history-line); }
+.imei-box-facts dt,.imei-box-pager span,.imei-box-table td small { font-size:.8rem; color:var(--history-muted); }
+.imei-box-facts dd { margin:4px 0 0; font-weight:700; }
+.imei-box-table-wrap { overflow:auto; border:1px solid var(--history-line); border-radius:12px; }
+.imei-box-table { width:100%; min-width:600px; border-collapse:collapse; text-align:left; }
+.imei-box-table :is(th,td) { padding:9px 12px; border-bottom:1px solid var(--history-line); vertical-align:top; }
+.imei-box-table th { background:var(--history-well); white-space:nowrap; }
+.imei-box-table tr:last-child td { border-bottom:0; }
+.imei-box-table td small { display:block; margin-top:3px; overflow-wrap:anywhere; }
+.imei-box-pager { margin-top:10px; }
+
+.imei-search-modes[hidden] { display:none; }
