@@ -8,23 +8,24 @@
   });
   const states = { draft: "Draft", accounts: "Awaiting Accounts", recheck: "Recheck", exported: "Exported", legacy: "Historical box" };
   const actions = {
-    box_opened: "Box opened",
-    phone_scanned: "Phone scanned into box",
-    print_confirmed: "Printing confirmed",
+    box_filled: "Box filled",
+    phone_added: "Phone added",
     saved_to_accounts: "Sent to Accounts",
     verified_exported: "Verified and exported",
     verified_again: "Reverified by Accounts",
     correction: "Box corrected",
-    source_corrected: "Phone details corrected",
+    source_corrected: "Source details corrected",
+    supplier_corrected: "Supplier corrected",
     recheck_requested: "Returned for recheck",
     exported_recheck_requested: "Exported box returned for recheck",
     draft_imei_removed: "Phone removed from draft",
     recheck_imei_added: "Phone added during recheck",
     recheck_imei_removed: "Phone removed during recheck",
-    recheck_print_confirmed: "Recheck printing confirmed",
     resubmitted_to_accounts: "Resubmitted to Accounts",
     bulk_imei_metadata_corrected: "Phone details corrected in bulk"
   };
+  const addedActions = new Set(["phone_added", "recheck_imei_added"]);
+  const removedActions = new Set(["draft_imei_removed", "recheck_imei_removed"]);
   const rpc = (name, args) => window.GREENLOOP_RECORD_SEARCH.rpc(name, args);
   const time = value => value ? dateTime.format(new Date(value)) : "Not recorded";
   const words = text => String(text || "").replaceAll("_", " ").replace(/^\w/, c => c.toUpperCase());
@@ -49,6 +50,8 @@
     const message = $("[data-box-message]");
     const facts = $("[data-box-facts]");
     const details = $("[data-box-details]");
+    const contents = $("[data-box-contents]");
+    const contentsSummary = contents.querySelector("summary");
     let selected = null;
     let results = null;
     let generation = 0;
@@ -62,6 +65,7 @@
       facts.replaceChildren();
       host.querySelectorAll("tbody").forEach(body => body.replaceChildren());
       host.removeAttribute("aria-busy");
+      contents.open = false;
       details.hidden = true;
       host.hidden = true;
     }
@@ -85,6 +89,7 @@
 
     function pageControls(kind, offset, total) {
       const pager = $('[data-box-pager="' + kind + '"]');
+      pager.hidden = total <= pageSize;
       pager.querySelector("span").textContent = total ? (offset + 1) + "–" +
         Math.min(offset + pageSize, total) + " of " + total : "0 records";
       pager.querySelector('[data-box-direction="previous"]').disabled = offset === 0;
@@ -99,27 +104,44 @@
       fact("First export · UAE", time(box.first_verified_at));
       fact("Latest verification · UAE", time(box.verified_at));
       fact("Phones in box", String(data.phone_total));
+      contentsSummary.textContent = "View box contents (" + data.phone_total + ")";
       if (box.customer_code || box.customer_name) {
         fact("Customer", [box.customer_code, box.customer_name].filter(Boolean).join(" · "));
       }
 
       const history = $("[data-box-activity]");
       history.replaceChildren();
+      if (!data.activity.length) {
+        add(add(history, "tr"), "td", "No box steps recorded yet.").colSpan = 5;
+      }
       let activityNumber = data.activity_offset;
       for (const event of data.activity) {
         const row = add(history, "tr");
+        if (addedActions.has(event.action)) row.classList.add("imei-box-phone-added");
+        if (removedActions.has(event.action)) row.classList.add("imei-box-phone-removed");
         add(row, "td", ++activityNumber);
         const at = add(row, "td", time(event.at_time));
         if (event.same_time) add(at, "small", "Same time");
         add(row, "td", actions[event.action] || words(event.action));
         add(row, "td", event.actor || "Not recorded");
         const detail = add(row, "td");
-        if (event.imei) identifier(detail, event.imei);
+        const changes = event.changes || [];
+        if (event.action === "box_filled") {
+          add(detail, "span", event.scan_count + " recorded " + (event.scan_count === 1 ? "scan" : "scans") + " · Last scan time");
+        }
+        if (event.imei && !changes.some(change => change.label === "IMEI")) identifier(detail, event.imei);
         for (const value of [event.reason, [event.customer_code, event.customer_name].filter(Boolean).join(" · ")].filter(Boolean)) {
           add(detail, "small", value);
         }
-        for (const change of event.changes || []) {
-          add(detail, "small", change.label + " · " + (change.before ?? "—") + " → " + (change.after ?? "—"));
+        for (const change of changes) {
+          const line = add(detail, "small", change.label + " · ");
+          if (change.label === "IMEI") {
+            identifier(add(line, "span"), change.before);
+            line.append(" → ");
+            identifier(add(line, "span"), change.after);
+          } else {
+            line.append((change.before ?? "—") + " → " + (change.after ?? "—"));
+          }
         }
         if (!detail.childNodes.length) detail.textContent = "—";
       }

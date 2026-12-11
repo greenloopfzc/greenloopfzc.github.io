@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-  <link rel="stylesheet" href="css/imei-search.css?v=20261211-imei-box-history-1">
+  <link rel="stylesheet" href="css/imei-search.css?v=20261211-imei-box-steps-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261211-imei-box-history-1"></script>
@@ -44,7 +44,7 @@
   <script defer src="js/imei-corrections.js?v=20261119-activity-time-1"></script>
   <script defer src="js/esim-variant.js?v=20261125-imei-esim-highlight-1"></script>
   <script defer src="js/imei-phone-history.js?v=20261207-bdept-name-1"></script>
-  <script defer src="js/imei-box-history.js?v=20261211-imei-box-history-1"></script>
+  <script defer src="js/imei-box-history.js?v=20261211-imei-box-steps-1"></script>
   <script defer src="js/imei-search.js?v=20261211-imei-box-history-1"></script>
     <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
@@ -111,7 +111,7 @@
             <dl class="imei-box-facts" data-box-facts></dl>
             <div data-box-details hidden>
               <section aria-labelledby="imei-box-activity-title">
-                <h3 id="imei-box-activity-title">Box activity</h3>
+                <h3 id="imei-box-activity-title">Box history</h3>
                 <div class="imei-box-table-wrap" tabindex="0" role="region" aria-labelledby="imei-box-activity-title">
                   <table class="imei-box-table" data-no-table-filters data-preserve-table-layout>
                     <thead><tr><th scope="col">S.No</th><th scope="col">Date &amp; time · UAE</th><th scope="col">Action</th><th scope="col">Recorded by</th><th scope="col">Details</th></tr></thead>
@@ -124,8 +124,8 @@
                   <button type="button" class="secondary-button" data-box-direction="next" data-search-read-only aria-label="Next activity page">Next</button>
                 </div>
               </section>
-              <section aria-labelledby="imei-box-phones-title">
-                <h3 id="imei-box-phones-title">Phones in this box</h3>
+              <details class="imei-box-contents" data-box-contents>
+                <summary id="imei-box-phones-title" data-search-read-only>View box contents</summary>
                 <div class="imei-box-table-wrap" tabindex="0" role="region" aria-labelledby="imei-box-phones-title">
                   <table class="imei-box-table" data-no-table-filters data-preserve-table-layout>
                     <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Model</th><th scope="col">GB</th><th scope="col">Color</th><th scope="col">Grade</th><th scope="col">Scanned · UAE</th></tr></thead>
@@ -137,7 +137,7 @@
                   <span aria-live="polite"></span>
                   <button type="button" class="secondary-button" data-box-direction="next" data-search-read-only aria-label="Next phone page">Next</button>
                 </div>
-              </section>
+              </details>
             </div>
           </section>
 
