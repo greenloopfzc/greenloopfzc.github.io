@@ -1,6 +1,22 @@
 {
   "version": "20261105-stock-consistency-1",
   "rpcs": {
+    "get_parts_removal_order_v1": {
+      "page": "parts",
+      "capability": "view",
+      "read": true
+    },
+    "remove_issued_part_v1": {
+      "page": "parts",
+      "capability": "return"
+    },
+    "review_parts_return_with_removal_v1": {
+      "page": "parts",
+      "capability": "return"
+    },
+    "get_parts_remove_version": {
+      "read": true
+    },
     "search_imei_export_boxes_v1": {
       "page": "imei_search",
       "capability": "search",
