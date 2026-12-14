@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param([switch]$CheckOnly)
 $ErrorActionPreference='Stop'
-$version='20261204-ipad-color-save-1'
+$version='20261214-multi-cable-1'
 $readerRoot=Join-Path ([Environment]::GetFolderPath('UserProfile')) 'AppData\Local\Greenloop\ReadOnlyDeviceReader'
 $readerScript=Join-Path $readerRoot 'Greenloop-Device-Reader.ps1'
 $launcherScript=Join-Path $readerRoot 'Start-Greenloop.ps1'
@@ -12,6 +12,7 @@ $powershell=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.ex
 . (Join-Path $PSScriptRoot 'Update-Reader-Source.ps1')
 . (Join-Path $PSScriptRoot 'Reader-Startup.ps1')
 . (Join-Path $PSScriptRoot 'Reader-Autostart.ps1')
+. (Join-Path $PSScriptRoot 'Update-Multi-Device-Reader.ps1')
 . (Join-Path $PSScriptRoot 'reader-fast-bh/Update-Reader.ps1')
 . (Join-Path $PSScriptRoot 'reader-health-fix/Update-Reader.ps1')
 $utf8=New-Object Text.UTF8Encoding($false)
@@ -79,6 +80,8 @@ try{
  }
  $preparedHash=Get-TextHash $updates[$names[0]]
  $updates[$names[0]]=ConvertTo-GreenloopIpadSkuReader $updates[$names[0]]
+ $multiCode=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'reader/Multi-Device-Functions.ps1'))
+ $updates[$names[0]]=ConvertTo-GreenloopMultiDeviceReader $updates[$names[0]] $multiCode
  $skuHash=Get-TextHash $updates[$names[0]]
  foreach($name in $names[1..2]){$updates[$name]=ConvertTo-GreenloopReaderHash $updates[$name] $preparedHash $skuHash}
  foreach($text in $updates.Values){$tokens=$null;$errors=$null;[void][Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors);if($errors.Count){throw 'Reader script verification failed.'}}
@@ -153,6 +156,7 @@ try{
  & $powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $launcherScript
  if($LASTEXITCODE -ne 0){throw 'Files installed; reader startup is pending. Rerun setup and send the log if this repeats.'}
  $health=Get-GreenloopLocalHealth $selectedPort 10000
+ if($health.readerMultiDeviceVersion -cne $version){throw 'Multi-phone reader startup could not be verified. Setup is incomplete.'}
  if(-not $health -or -not $health.ok -or $health.service -cne 'Greenloop Read-Only Device Reader' -or $health.mode -cne 'read-only' -or $health.dualImeiVersion -cne '20261023-dual-imei-1' -or -not $health.androidToolsReady -or $health.readerBatteryHealthVersion -cne '20261112-bh-capacity-1' -or $health.readerIpadSkuVersion -cne '20261204-ipad-color-save-1'){throw 'Reader running version could not be verified. Setup is incomplete.'}
  $hint=Get-AppleDriverHint
  @{version=$version;readerVerified=$true;phoneVerified=$false;readerPort=$selectedPort;installedAt=[datetime]::UtcNow.ToString('o');backup=$backupRoot;appleDriverHint=$hint} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $readerRoot 'cable-setup.json') -Encoding UTF8

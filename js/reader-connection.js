@@ -22,7 +22,9 @@
     try { return await pending; } finally { pending = null; }
   }
   async function request(path, options = {}) {
-    if (!/^\/(?:health|v1\/device|v1\/details(?:\/probe|\/advanced)?)(?:\?refresh=1)?$/.test(path)) throw new Error('Unsupported reader path.');
+    const single = /^\/(?:health|v1\/device|v1\/details(?:\/probe|\/advanced)?)(?:\?refresh=1)?$/;
+    const batch = /^\/v1\/devices(?:\?target=(?:ios|android):[A-Za-z0-9._-]{1,128})?$/;
+    if (!single.test(path) && !batch.test(path)) throw new Error('Unsupported reader path.');
     const base = await discover();
     try {
       return await fetch(base + path, { ...options, method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store' });

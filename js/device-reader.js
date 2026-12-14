@@ -15,6 +15,11 @@
   let connectedIpad = null;
   let connectedIpadAt = 0;
   let connectedIpadFingerprint = "";
+  let batchContext = "";
+  let legacyReaderUntil = 0;
+  let batchReaderReady = false;
+  const batchDevices = new Map();
+  const batchTarget = /^(?:ios:(?:[0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{16})|android:[A-Za-z0-9._-]{1,128})$/;
   window.GREENLOOP_GET_CONNECTED_IPAD = () =>
     Date.now()-connectedIpadAt<30000 ? connectedIpad : null;
   const canRead = () => !stopped && ["view", "edit"].includes(window.GREENLOOP_PAGE_ACCESS?.accessLevel) &&
@@ -160,12 +165,123 @@
     forgetConnection();
   }
 
+  async function pollConnectedBatch(context, ticket, refresh) {
+    const request = window.GREENLOOP_READER_CONNECTION?.fetch;
+    if (!request || (!refresh && Date.now() < legacyReaderUntil)) return false;
+    const active = () => current(ticket) && !document.hidden && window.GREENLOOP_BATCH_CABLE_CONTEXT?.() === context;
+    const status = (devices, warning = "") => {
+      if (!active()) return;
+      const problems = devices.flatMap(({key,state,platform}) => {
+        const note = state === "device" ? batchDevices.get(key)?.problem
+          : state === "unauthorized" ? "Allow USB debugging" : "USB connection unavailable";
+        return note ? [(platform === "ios" ? "Apple" : "Android") + " · " + key.slice(-4) + " · " + note] : [];
+      });
+      window.GREENLOOP_BATCH_CABLE_STATUS?.(devices.length, problems, warning);
+    };
+    let response;
+    try {
+      response = await request("/v1/devices", { signal: AbortSignal.timeout(8500) });
+    } catch (_) {
+      if (batchReaderReady) status([], "Cable Reader temporarily unavailable.");
+      return batchReaderReady;
+    }
+    if (!active()) return true;
+    if (response.status === 404) {
+      batchReaderReady = false;
+      batchDevices.clear();
+      legacyReaderUntil = Date.now() + 30000;
+      return false;
+    }
+    try {
+      const payload = await response.json();
+      if (!active()) return true;
+      if (!response.ok || payload?.ok !== true || !Array.isArray(payload.devices) ||
+          payload.devices.some(d => !batchTarget.test(d?.key || "") || d.platform !== d.key.split(":")[0]) ||
+          new Set(payload.devices.map(d => d.key)).size !== payload.devices.length) {
+        status([], "USB device list could not be verified.");
+        return true;
+      }
+      const devices = payload.devices;
+      batchReaderReady = true;
+      const attached = new Set(devices.map(d => d.key));
+      for (const key of batchDevices.keys()) if (!attached.has(key)) batchDevices.delete(key);
+      for (const {key} of devices) {
+        if (!batchDevices.has(key)) batchDevices.set(key, { retryAfter: 0 });
+        if (refresh) batchDevices.get(key).retryAfter = 0;
+      }
+      const deliver = (key) => {
+        const entry = batchDevices.get(key);
+        if (active() && entry.device && entry.delivered !== context &&
+            window.GREENLOOP_BATCH_CABLE_RECEIVE?.(entry.device, context)) entry.delivered = context;
+      };
+      for (const {key,state} of devices) if (state === "device") deliver(key);
+      status(devices, payload.message || "");
+      publishReaderState(devices.length ? "ready" : "waiting", devices.length ? "" : "Connect an unlocked phone by USB.");
+      const target = devices.filter(d => d.state === "device" && batchDevices.get(d.key).retryAfter <= Date.now())
+        .sort((a,b) => batchDevices.get(a.key).retryAfter - batchDevices.get(b.key).retryAfter)[0];
+      if (!target || !active()) return true;
+      const entry = batchDevices.get(target.key);
+      entry.retryAfter = Date.now() + 6000;
+      try {
+        const read = await request("/v1/devices?target=" + target.key, { signal: AbortSignal.timeout(20000) });
+        const result = await read.json();
+        if (!active()) return true;
+        if (!read.ok || result?.ok !== true) {
+          entry.problem = target.platform === "ios" ? "Unlock the phone and tap Trust" : "Check USB and USB debugging";
+        } else {
+          const phone = normalise(result);
+          if (phone.connectionId !== target.key || phone.platform !== target.platform) {
+            entry.problem = "USB identity could not be verified";
+          } else if (!phone.imei && /^iPad\d+,\d+$/i.test(phone.productType)) {
+            entry.problem = "Use iPad (Wi-Fi) entry for serial number";
+            entry.retryAfter = Infinity;
+          } else {
+            entry.problem = "";
+            if (devices.length === 1 && phone.platform === "ios" && phone.imei && !phone.color) {
+              const fallback = await readThreeUToolsDevice().catch(() => null);
+              if (!active()) return true;
+              if (fallback?.imei === phone.imei) phone.color = fallback.color;
+            }
+            const fingerprint = JSON.stringify(phone);
+            if (entry.fingerprint !== fingerprint) {
+              entry.device = phone;
+              entry.fingerprint = fingerprint;
+              entry.delivered = "";
+            }
+            if (phone.imei && phone.brand && phone.model && phone.storageGb && phone.color &&
+                phone.batteryHealth !== "" && (phone.platform === "android" || phone.identitySchemaVersion === 2)) {
+              entry.retryAfter = Infinity;
+            }
+            deliver(target.key);
+          }
+        }
+      } catch (_) {
+        entry.problem = "USB read timed out";
+      }
+      status(devices, payload.message || "");
+    } catch (_) {
+      status([], "USB device list could not be read.");
+    }
+    return true;
+  }
+
   async function poll() {
     if (document.hidden || polling || !canRead()) return;
     polling = true;
+    const context = window.GREENLOOP_BATCH_CABLE_CONTEXT?.() || "";
+    if (context !== batchContext) {
+      if (!context || !batchContext) batchDevices.clear();
+      batchContext = context;
+      resetReader();
+    }
     let ticket = revision;
     let verifyingIdentity = false;
     try {
+      if (context && await pollConnectedBatch(context, ticket, forceReaderRead)) {
+        forceReaderRead = false;
+        return;
+      }
+      if (!current(ticket) || (window.GREENLOOP_BATCH_CABLE_CONTEXT?.() || "") !== context) return;
       let device = null;
       let readerResponded = false;
       let readerMessage = "";
@@ -261,7 +377,7 @@
     }
   }
 
-  function stopReader() { stopped = true; resetReader(); }
+  function stopReader() { stopped = true; batchDevices.clear(); resetReader(); }
   for (const name of ["pagehide", "beforeunload", "greenloop:office-locked", "greenloop:signed-out"]) {
     window.addEventListener(name, stopReader);
   }
