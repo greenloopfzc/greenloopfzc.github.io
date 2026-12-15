@@ -5,8 +5,9 @@ function Get-GreenloopUsbDevices {
   try {
     $ids = Invoke-ReadOnlyTool 'idevice_id.exe' '-l' 3
     foreach ($id in ($ids -split "`r?`n")) {
-      $id = $id.Trim().ToLowerInvariant()
-      if ($id -cmatch '^(?:[0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{16})$') {
+      # usbmuxd looks up the exact string, including the case returned by idevice_id.
+      $id = $id.Trim()
+      if ($id -cmatch '^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$') {
         $devices += @{key='ios:'+$id; platform='ios'; state='device'}
       }
     }
@@ -29,7 +30,7 @@ function Read-GreenloopUsbTarget([string]$Target) {
   $script:readerReadDeadline=[datetime]::UtcNow.AddSeconds(18)
   $script:readerForceRefresh=$true
   try {
-    if ($Target -cmatch '^ios:([0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{16})$') {
+    if ($Target -cmatch '^ios:([0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})$') {
       return Read-AppleDevice $Matches[1]
     }
     if ($Target -cmatch '^android:((?!emulator-)[A-Za-z0-9._-]{1,128})$') {

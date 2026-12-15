@@ -2,7 +2,7 @@
   "use strict";
   const host = document.querySelector(".cable-reader-banner, .journey-cable-card");
   if (!host) return;
-  const version = "20261215-cable-reader-recovery-2";
+  const version = "20261215-cable-reader-usb-fix-1";
   const windows = /Windows NT/.test(navigator.userAgent);
   const toolbar = document.createElement("div");
   toolbar.className = "reader-setup-toolbar";
@@ -40,7 +40,8 @@
       if (request !== sequence) return;
       const current = health.dualImeiVersion === "20261023-dual-imei-1" && health.androidToolsReady === true &&
         health.readerBatteryHealthVersion === "20261112-bh-capacity-1" && health.readerIpadSkuVersion === "20261204-ipad-color-save-1" &&
-        health.readerMultiDeviceVersion === "20261214-multi-cable-1" && health.readerTransportVersion === version;
+        health.readerMultiDeviceVersion === "20261214-multi-cable-1" &&
+        health.readerTransportVersion === "20261215-cable-reader-recovery-2" && health.readerUsbReadVersion === version;
       open.textContent = current ? "Cable Reader · Ready" : "Update Cable Reader";
       toolbar.dataset.state = current ? "ready" : "update";
       state.dataset.state = current ? "ready" : "update";

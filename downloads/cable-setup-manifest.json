@@ -77,9 +77,9 @@
   "startupFixVersion": "20261110-cable-startup-1",
   "readerSpeedBhVersion": "20261111-fast-bh-1",
   "portableSetup": {
-    "version": "20261215-cable-reader-recovery-2",
+    "version": "20261215-cable-reader-usb-fix-1",
     "path": "Greenloop-Cable-Reader-Setup.zip",
-    "sha256": "182bc417b90208f154e90676ccd80b0355806104daed445201614c4d2665c901",
-    "bytes": 2993773
+    "sha256": "7eb6f4dd6bbafa642b54c65bc8894a43e8cf295101abdc4ba0433f8083d131ba",
+    "bytes": 2994357
   }
 }

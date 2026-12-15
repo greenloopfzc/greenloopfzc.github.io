@@ -19,7 +19,7 @@
   let legacyReaderUntil = 0;
   let batchReaderReady = false;
   const batchDevices = new Map();
-  const batchTarget = /^(?:ios:(?:[0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{16})|android:[A-Za-z0-9._-]{1,128})$/;
+  const batchTarget = /^(?:ios:(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{8}-[0-9a-fA-F]{16})|android:[A-Za-z0-9._-]{1,128})$/;
   window.GREENLOOP_GET_CONNECTED_IPAD = () =>
     Date.now()-connectedIpadAt<30000 ? connectedIpad : null;
   const canRead = () => !stopped && ["view", "edit"].includes(window.GREENLOOP_PAGE_ACCESS?.accessLevel) &&
@@ -81,6 +81,10 @@
       serialNumber,
       phoneRegion: (platform === "ios" ? formatPhoneRegion : (value) => String(value || "").trim())(source.phoneRegion || source.phone_region || source.specificationRegion || source.specification_region || source.region)
     };
+  }
+
+  function hasAppleReadError(device) {
+    return device.platform === "ios" && /^(?:error\s*:|no device (?:found|connected)\b)/i.test(device.model);
   }
 
   async function readThreeUToolsDevice() {
@@ -235,6 +239,8 @@
           const phone = normalise(result);
           if (phone.connectionId !== target.key || phone.platform !== target.platform) {
             entry.problem = "USB identity could not be verified";
+          } else if (hasAppleReadError(phone) || (phone.platform === "ios" && !phone.imei && !phone.serialNumber && !phone.model)) {
+            entry.problem = "Read failed — unlock, tap Trust or reconnect";
           } else if (!phone.imei && /^iPad\d+,\d+$/i.test(phone.productType)) {
             entry.problem = "Use iPad (Wi-Fi) entry for serial number";
             entry.retryAfter = Infinity;
