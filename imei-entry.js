@@ -195,13 +195,13 @@
       if (!Array.isArray(data) || data.length > 1 || (data.length === 1 && typeof data[0]?.found !== "boolean")) throw new Error("Invalid duplicate-check response.");
     } catch (error) {
       if (show) showDuplicateDialog({ imei: scannedImei }, { kind: "error", force, isCurrent, scanInput, scanReset, text: `The duplicate check could not be completed. ${imeiErrorText(error)} Saving is blocked; nothing was saved.` });
-      if (show && isCurrent()) setMessage("IMEI check failed - saving is blocked. See popup.");
+      if (isCurrent()) setMessage("IMEI check failed - saving is blocked. See popup.");
       throw new Error("IMEI check failed - saving is blocked. See popup.");
     }
     const record = data[0];
     if (!record?.found) return false;
     if (show) showDuplicateDialog({ ...record, imei: scannedImei }, { force, isCurrent, scanInput, scanReset });
-    if (show && isCurrent()) setMessage("Duplicate IMEI - see popup.");
+    if (isCurrent()) setMessage("Duplicate IMEI - see popup.");
     return true;
   }
   window.GREENLOOP_CHECK_IMEI_DUPLICATE = checkDuplicateImei;

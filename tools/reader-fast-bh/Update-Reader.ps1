@@ -12,8 +12,7 @@ function ConvertTo-GreenloopFastBhReader {
   if($old.Count){$edits+=@{start=$old[0].Extent.StartOffset;end=$old[0].Extent.EndOffset;text=$fresh[0].Extent.Text}}
   else{$addition=$fresh[0].Extent.Text+"`n"}
  }
- # Replace later offsets first so edits do not shift the remaining ranges.
- foreach($edit in ($edits | Sort-Object { $_['start'] } -Descending)){$Source=$Source.Substring(0,$edit.start)+$edit.text+$Source.Substring($edit.end)}
+ foreach($edit in ($edits|Sort-Object start -Descending)){$Source=$Source.Substring(0,$edit.start)+$edit.text+$Source.Substring($edit.end)}
  if($addition){$at=$Source.IndexOf('function Convert-BatteryHealth');$Source=$Source.Insert($at,$addition)}
  $health="service = 'Greenloop Read-Only Device Reader';"
  if(([regex]::Matches($Source,[regex]::Escape($health))).Count -ne 1){throw 'Reader health boundary not recognized. Nothing changed.'}

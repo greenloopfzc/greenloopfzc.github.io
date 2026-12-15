@@ -110,29 +110,9 @@
     }
     let autoSaveEpoch = 0;
     let autoSaveRunning = false;
-    let cablePageAttempt;
-    let cableCaptureStopped = false;
     const autoSaveQueue = [];
     const queuedRows = new Set();
     const canEnter = () => !ipadMode() && !pageLoading && window.GREENLOOP_PAGE_ACCESS?.canEdit === true && (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("entry", "imei_entry"));
-    const cableContext = () => !cableCaptureStopped && !document.hidden && canEnter() && !panel.hidden && !pasteLoading &&
-      currentBatch && batchSelect.value === String(currentBatch.batch_id)
-      ? [currentBatch.batch_id,loadVersion,autoSaveEpoch].join(":") : "";
-    window.GREENLOOP_BATCH_CABLE_CONTEXT = cableContext;
-    window.GREENLOOP_BATCH_CABLE_RECEIVE = (phone, context) => {
-      if (!context || context !== cableContext()) return false;
-      return applyCableDevice(phone, true);
-    };
-    window.GREENLOOP_BATCH_CABLE_STATUS = (count, issues, warning) => {
-      const status = panel.querySelector("[data-cable-batch-status]");
-      if (!status || !cableContext()) return;
-      status.hidden = !count && !warning;
-      const message = [count ? count + " USB connected" : "",
-        count && !autoSaveEnabled() ? "Auto Save off — review and save each line" : "",
-        warning, ...issues].filter(Boolean).join(" · ");
-      if (status.textContent !== message) status.textContent = message;
-      status.classList.toggle("is-error",Boolean(issues.length || warning));
-    };
     function cancelAutoSaves() {
       autoSaveEpoch += 1;
       autoSaveQueue.length = 0; queuedRows.clear();
@@ -182,21 +162,14 @@
     }
     function scheduleRowSave(row) {
       window.clearTimeout(row._autoSaveTimer);
-      if (row.dataset.busy === "yes" || row.dataset.saved === "yes" || row.dataset.scanChecking === "yes" ||
-          row.dataset.cableAutoBlocked === "yes" || (row.dataset.batchCable === "yes" && !cableContext()) || !canEnter()) return;
-      if (!autoSaveEnabled()) {
-        if (row.dataset.batchCable === "yes") setRowStatus(row, rowComplete(row)
-          ? "Phone loaded — review and save"
-          : "Phone loaded — complete missing fields");
-        return;
-      }
+      if (!autoSaveEnabled() || row.dataset.busy === "yes" || row.dataset.saved === "yes" || row.dataset.scanChecking === "yes" || !canEnter()) return;
       const estimated = row.querySelector(".batch-row-battery").dataset.estimated === "yes";
       if (!rowComplete(row)) {
         const missing = [];
         if (!/^\d{15}$/.test(row.querySelector(".batch-row-imei").value.trim())) missing.push("15-digit IMEI");
         for (const [key, title] of [["brand","Brand"],["model","Model"],["storage","GB"],["color","Color"]]) if (!row.querySelector(".batch-row-" + key).value.trim()) missing.push(title);
         if (!missing.length && !rowComplete(row)) missing.push("valid Battery Health");
-        setRowStatus(row, "Auto Save: " + (missing.length ? missing.join(", ") : "check IMEI"), row.dataset.batchCable === "yes" ? "is-error" : "");
+        setRowStatus(row, "Auto Save: " + (missing.length ? missing.join(", ") : "check IMEI"));
         return;
       }
       setRowStatus(row, estimated ? "Ready for Auto Save — Estimated BH" : "Ready for Auto Save");
@@ -212,7 +185,7 @@
       const toggle = panel.querySelector(".batch-auto-save-toggle");
       if (toggle) { toggle.checked = autoSaveEnabled(); toggle.closest("label").querySelector("strong").textContent = toggle.checked ? "ON" : "OFF"; }
       panel.querySelectorAll("tbody tr").forEach(row => {
-        if (autoSaveEnabled() || row.dataset.batchCable === "yes") scheduleRowSave(row);
+        if (autoSaveEnabled()) scheduleRowSave(row);
         else if (row.dataset.saved !== "yes" && row.dataset.busy !== "yes" && !row.querySelector(".batch-row-status").classList.contains("is-error")) setRowStatus(row, "Waiting — Save manually");
       });
     }
@@ -313,7 +286,6 @@
           <label class="auto-save-control"><input class="batch-auto-save-toggle" type="checkbox"${autoSaveEnabled() ? " checked" : ""}><span>Auto Save</span><strong>${autoSaveEnabled() ? "ON" : "OFF"}</strong></label>
           <span class="batch-entry-count">${slots.length} lines</span>
         </div>
-        <p class="batch-cable-status" data-cable-batch-status role="status" hidden></p>
         <div class="batch-entry-pages"><small data-entry-page-status role="status"></small><button type="button" class="secondary-button" data-entry-next data-capability="entry" disabled>Next 50 lines</button></div>
         <div class="batch-table-scroll">
           <table class="batch-entry-table">
@@ -356,8 +328,6 @@
           cableRows.delete(`${currentBatch.batch_id}:${row.dataset.cableConnectionId}`);
           row.dataset.cableConnectionId = "";
           row.dataset.cableImei = "";
-          delete row.dataset.batchCable;
-          delete row.dataset.cableAutoBlocked;
           row.dataset.serialNumber = ""; row.dataset.imei2 = ""; row.dataset.identitySchemaVersion = "";
           row.dataset.phoneRegion = "";
           row.querySelectorAll(".batch-row-model, .batch-row-storage, .batch-row-color, .batch-row-battery").forEach((field) => { field.value = ""; });
@@ -374,8 +344,6 @@
         if (input.classList.contains("batch-row-platform")) {
           if (row.dataset.cableConnectionId) ignoredConnections.add(row.dataset.cableConnectionId);
           row.dataset.cableConnectionId = ""; row.dataset.cableImei = ""; row.dataset.serialNumber = ""; row.dataset.imei2 = ""; row.dataset.identitySchemaVersion = ""; row.dataset.phoneRegion = "";
-          delete row.dataset.batchCable;
-          delete row.dataset.cableAutoBlocked;
           row.querySelectorAll(".batch-row-model, .batch-row-storage, .batch-row-color, .batch-row-battery").forEach((field) => { field.value = ""; });
         }
         syncRowKind(row); scheduleRowSave(row);
@@ -414,8 +382,6 @@
       const color = row.querySelector(".batch-row-color").value;
       const battery = row.querySelector(".batch-row-battery").value;
       const platform = row.querySelector(".batch-row-platform").value;
-      const silentCableSave = automatic && row.dataset.batchCable === "yes";
-      if (silentCableSave && !cableContext()) return;
       const brand = row.querySelector(".batch-row-brand").value.trim();
       const unavailable = platform === "android" && row.querySelector(".batch-row-battery-unavailable").checked;
       const estimatedBattery = !unavailable && row.querySelector(".batch-row-battery").dataset.estimated === "yes";
@@ -440,13 +406,9 @@
       try {
       if (row.dataset.cableConnectionId && platform === "ios" && row.dataset.identitySchemaVersion !== "2") {setRowStatus(row,"Update the Greenloop cable reader for dual IMEI support, reconnect, then save.","is-error");return;}
       if (typeof window.GREENLOOP_CHECK_IMEI_DUPLICATE !== "function") throw new Error("IMEI check is not ready. Refresh the page before saving.");
-      if (await window.GREENLOOP_CHECK_IMEI_DUPLICATE(imei, { force: !automatic, show: !silentCableSave })) {
-        if (silentCableSave) row.dataset.cableAutoBlocked = "yes";
-        setRowStatus(row, silentCableSave ? "Duplicate IMEI" : "Duplicate IMEI — see popup", "is-error");
-        return;
-      }
+      if (await window.GREENLOOP_CHECK_IMEI_DUPLICATE(imei, { force: !automatic })) { setRowStatus(row, "Duplicate IMEI — see popup", "is-error"); return; }
       // Duplicate checking can wait on the network; recheck the selected receipt and permission before writing.
-      if (!canEnter() || !panel.contains(row) || batchSelect.value !== String(batchId) || String(currentBatch?.batch_id) !== String(batchId) || (automatic && (!autoSaveEnabled() || epoch !== autoSaveEpoch)) || (silentCableSave && !cableContext())) {
+      if (!canEnter() || !panel.contains(row) || batchSelect.value !== String(batchId) || String(currentBatch?.batch_id) !== String(batchId) || (automatic && (!autoSaveEnabled() || epoch !== autoSaveEpoch))) {
         setRowStatus(row, "Not saved — Auto Save stopped or receipt/access changed"); return;
       }
       const { error } = await api().rpc("receive_stock_batch_imei_with_identity_v1", {
@@ -462,12 +424,7 @@
         p_brand: brand, p_platform: platform, p_battery_health_unavailable: unavailable
       });
       row.dataset.busy = "";
-      if (error) {
-        if (silentCableSave) row.dataset.cableAutoBlocked = "yes";
-        button.disabled = false;
-        setRowStatus(row, silentCableSave ? cableSaveError(error) : window.GREENLOOP_SHOW_IMEI_SAVE_ERROR?.(error, imei) || "Could not save - please retry", "is-error");
-        return;
-      }
+      if (error) { button.disabled = false; setRowStatus(row, window.GREENLOOP_SHOW_IMEI_SAVE_ERROR?.(error, imei) || "Could not save - please retry", "is-error"); return; }
       row.dataset.saved = "yes";
       savedOnPage.add(imei);
       savedImeis.add(imei);
@@ -478,11 +435,8 @@
 
       const nextRow = row.nextElementSibling;
       const nextControl = nextRow?.querySelector(".batch-row-imei:not(:disabled)") || panel.querySelector("tr:not(.batch-saved-row) .batch-row-battery:not(:disabled)");
-      if (!silentCableSave) nextControl?.focus();
-      } catch (error) {
-        if (silentCableSave) row.dataset.cableAutoBlocked = "yes";
-        setRowStatus(row, silentCableSave ? cableSaveError(error) : row.dataset.saved === "yes" ? `IMEI saved; details need checking: ${error.message}` : /^IMEI check failed/.test(error?.message||"") ? error.message : window.GREENLOOP_SHOW_IMEI_SAVE_ERROR?.(error,imei) || error.message || "Could not save", "is-error");
-      }
+      nextControl?.focus();
+      } catch (error) { setRowStatus(row, row.dataset.saved === "yes" ? `IMEI saved; details need checking: ${error.message}` : /^IMEI check failed/.test(error?.message||"") ? error.message : window.GREENLOOP_SHOW_IMEI_SAVE_ERROR?.(error,imei) || error.message || "Could not save", "is-error"); }
       finally {
         row.dataset.busy = "";
         savingImeis.delete(imei);
@@ -492,23 +446,10 @@
       }
     }
 
-    function cableSaveError(error) {
-      const message = error?.message || "Could not save";
-      if (/^IMEI check failed/i.test(message)) return "IMEI check failed — not saved";
-      if (/network|failed to fetch|timed?\s*out|timeout|connection (?:lost|interrupted)/i.test(message)) {
-        return "Save not confirmed — check IMEI Search";
-      }
-      return message;
-    }
-
-    function applyCachedSinglePhone() {
-      if (!cableContext()) applyCableDevice(window.GREENLOOP_GET_CONNECTED_DEVICE?.());
-    }
-
     async function loadSelectedBatch(force = false) {
       const version = ++loadVersion, selectedId = batchSelect.value;
       if (!selectedId) { currentBatch = undefined; slots = []; savedOnPage.clear(); renderRows(); return false; }
-      if (String(currentBatch?.batch_id) === selectedId && force !== true) { applyCachedSinglePhone(); return true; }
+      if (String(currentBatch?.batch_id) === selectedId && force !== true) { applyCableDevice(window.GREENLOOP_GET_CONNECTED_DEVICE?.()); return true; }
       const controls = force === true ? [...panel.querySelectorAll("input,select,button"), batchSelect].map(e => [e,e.disabled]) : [];
       if (force === true) { pageLoading = true; cancelAutoSaves(); controls.forEach(([e]) => e.disabled = true); }
       let refreshed = false, pageLoadError = "";
@@ -530,7 +471,7 @@
       } finally {
         if (force === true) { pageLoading = false; controls.forEach(([e,disabled]) => {if(e.isConnected)e.disabled = disabled;}); }
         syncEntryPage(pageLoadError);
-        if (refreshed) applyCachedSinglePhone();
+        if (refreshed) applyCableDevice(window.GREENLOOP_GET_CONNECTED_DEVICE?.());
       }
     }
 
@@ -578,18 +519,12 @@
         return {loaded,issues};
       } finally {
         pasteLoading=false;syncEntryPage();
-        if(current()){entryRows().forEach(scheduleRowSave);applyCachedSinglePhone();}
+        if(current()){entryRows().forEach(scheduleRowSave);applyCableDevice(window.GREENLOOP_GET_CONNECTED_DEVICE?.());}
       }
     }
     window.GREENLOOP_BULK_IMEI?.register({selector:'.batch-row-imei,#imei-1',capability:'entry',load:loadPastedImeis});
     panel.addEventListener('input', () => syncEntryPage());
-    window.addEventListener('greenloop:permissions-changed', () => { if (canEnter()) syncBulkAutoSave(); else cancelAutoSaves(); syncEntryPage(); });
-    for (const event of ["pagehide", "greenloop:office-locked", "greenloop:signed-out"]) {
-      window.addEventListener(event, () => { cableCaptureStopped = true; cancelAutoSaves(); });
-    }
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && cableContext()) entryRows().filter(row => row.dataset.batchCable === "yes").forEach(scheduleRowSave);
-    });
+    window.addEventListener('greenloop:permissions-changed', () => syncEntryPage());
     window.addEventListener("greenloop:entry-ready", loadSelectedBatch);
     window.addEventListener("greenloop:ipad-entry-saved", ({detail}) => {
       if (String(currentBatch?.batch_id) !== String(detail.batchId)) return;
@@ -608,16 +543,15 @@
         }
       });
     });
-    function applyCableDevice(device, automaticCable = false) {
+    function applyCableDevice(device) {
       if (ipadMode() || !currentBatch || !panel || panel.hidden || pageLoading || pasteLoading) return;
       if (String(currentBatch.batch_id) !== batchSelect.value) return;
       if (!device) return;
       const rows = [...panel.querySelectorAll("tbody tr")];
       const connectedImei = String(device.imei || "").replace(/\D/g, "").slice(0, 15);
       const connection = device.connectionId || (/^\d{15}$/.test(connectedImei) ? `ios:${connectedImei}` : "");
-      if (!connection || ignoredConnections.has(connection)) return true;
-      if (savingImeis.has(connectedImei)) return automaticCable;
-      if (automaticCable && savedImeis.has(connectedImei)) return true;
+      if (!connection || ignoredConnections.has(connection)) return;
+      if (savingImeis.has(connectedImei)) return;
       if (savedImeis.has(connectedImei)) { window.GREENLOOP_CHECK_IMEI_DUPLICATE?.(connectedImei).catch(() => {}); return; }
       const rowKey = `${currentBatch.batch_id}:${connection}`;
       const rememberedRow = cableRows.get(rowKey);
@@ -627,20 +561,8 @@
         ? rememberedRow
         : connectedImei ? rows.find((item) => item.querySelector(".batch-row-imei")?.value.trim() === connectedImei) : null;
       if (matchingRow?.dataset.saved === "yes") { window.GREENLOOP_CHECK_IMEI_DUPLICATE?.(connectedImei).catch(() => {}); return; }
-      const sameImeiOnOtherCable = automaticCable && matchingRow?.dataset.cableConnectionId &&
-        matchingRow.dataset.cableConnectionId !== connection;
-      const blank = rows.find((item) => item.dataset.saved !== "yes" && !item.dataset.cableConnectionId && !item.querySelector(".batch-row-imei").value.trim());
-      const row = sameImeiOnOtherCable ? blank : matchingRow || blank;
-      if (!row) {
-        const next = panel.querySelector("[data-entry-next]");
-        if (automaticCable && next && !next.disabled && cablePageAttempt !== next) {
-          cablePageAttempt = next;
-          void nextEntryPage();
-        } else if (Number(currentBatch.remaining_quantity) > savedOnPage.size) {
-          syncEntryPage("These entry lines are full. Save or clear unfinished phones, then choose Next 50 lines.");
-        }
-        return false;
-      }
+      const row = matchingRow || rows.find((item) => item.dataset.saved !== "yes" && !item.dataset.cableConnectionId && !item.querySelector(".batch-row-imei").value.trim());
+      if (!row) { syncEntryPage("These entry lines are full. Save or clear unfinished phones, then choose Next 50 lines."); return; }
       if (row.dataset.busy === "yes") return;
       if (row.dataset.cableConnectionId !== connection) {
         // An IMEI may have been scanned before connecting the phone. Its row
@@ -659,15 +581,6 @@
       cableRows.set(rowKey, row);
       row.dataset.cableConnectionId = connection;
       row.dataset.cableImei = connectedImei;
-      if (automaticCable) row.dataset.batchCable = "yes";
-      if (sameImeiOnOtherCable) {
-        const input = row.querySelector(".batch-row-imei");
-        input.value = connectedImei;
-        input.setCustomValidity("Duplicate connected IMEI");
-        row.dataset.cableAutoBlocked = "yes";
-        setRowStatus(row, "Duplicate connected IMEI", "is-error");
-        return true;
-      }
       if (device.identitySchemaVersion) row.dataset.identitySchemaVersion = String(device.identitySchemaVersion);
       if (device.imei2) row.dataset.imei2 = device.imei2;
       if (device.serialNumber) row.dataset.serialNumber = device.serialNumber;
@@ -699,16 +612,6 @@
         row.querySelector(".batch-row-battery").value = batteryHealth;
       }
       const value = row.querySelector(".batch-row-imei").value;
-      if (automaticCable) {
-        const input = row.querySelector(".batch-row-battery");
-        if (input.dataset.cableEdited !== "yes") {
-          const estimated = device.batteryHealthSource === "capacity-estimate";
-          input.dataset.estimated = estimated ? "yes" : "";
-          input.title = estimated ? "Estimated from phone battery capacity." : "Read from connected phone";
-        }
-        scheduleRowSave(row);
-        return true;
-      }
       Promise.resolve(/^\d{15}$/.test(value) ? window.GREENLOOP_CHECK_IMEI_DUPLICATE?.(value) : false).then((duplicate) => {
         if (!panel.contains(row) || row.dataset.saved === "yes" || row.dataset.busy === "yes" || row.querySelector(".batch-row-imei").value !== value) return;
         if (duplicate) { setRowStatus(row, "Duplicate IMEI — see popup", "is-error"); return; }

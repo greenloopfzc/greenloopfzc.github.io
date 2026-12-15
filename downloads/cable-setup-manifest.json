@@ -77,9 +77,9 @@
   "startupFixVersion": "20261110-cable-startup-1",
   "readerSpeedBhVersion": "20261111-fast-bh-1",
   "portableSetup": {
-    "version": "20261215-cable-reader-usb-fix-1",
+    "version": "20261204-ipad-color-save-1",
     "path": "Greenloop-Cable-Reader-Setup.zip",
-    "sha256": "7eb6f4dd6bbafa642b54c65bc8894a43e8cf295101abdc4ba0433f8083d131ba",
-    "bytes": 2994357
+    "sha256": "6f2877524f895d3d3517589d927960b255209392e6e2fc84e5f7c58c40228efe",
+    "bytes": 2991154
   }
 }
