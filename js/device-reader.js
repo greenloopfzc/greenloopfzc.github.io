@@ -180,7 +180,7 @@
     };
     let response;
     try {
-      response = await request("/v1/devices", { signal: AbortSignal.timeout(8500) });
+      response = await request("/v1/devices", { timeoutMs: 24000 });
     } catch (_) {
       if (batchReaderReady) status([], "Cable Reader temporarily unavailable.");
       return batchReaderReady;
@@ -223,7 +223,7 @@
       const entry = batchDevices.get(target.key);
       entry.retryAfter = Date.now() + 6000;
       try {
-        const read = await request("/v1/devices?target=" + target.key, { signal: AbortSignal.timeout(20000) });
+        const read = await request("/v1/devices?target=" + target.key, { timeoutMs: 24000 });
         const result = await read.json();
         if (!active()) return true;
         if (!read.ok || result?.ok !== true) {
@@ -290,8 +290,9 @@
       forceReaderRead = false;
       try {
         // USB startup and optional diagnostics are bounded by the local helper.
-        const request = window.GREENLOOP_READER_CONNECTION?.fetch || ((path, options) => fetch(new URL(path, endpoint).href, options));
-        const response = await request(readerPath, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+        const request = window.GREENLOOP_READER_CONNECTION?.fetch ||
+          ((path, {timeoutMs,...options}) => fetch(new URL(path, endpoint).href, { ...options, signal: AbortSignal.timeout(timeoutMs) }));
+        const response = await request(readerPath, { cache: "no-store", timeoutMs: 24000 });
         const payload = await response.json();
         readerResponded = true;
         readerMessage = payload?.message || "Connect one unlocked phone and accept Trust if asked.";

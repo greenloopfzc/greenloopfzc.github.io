@@ -2,7 +2,7 @@
   "use strict";
   const host = document.querySelector(".cable-reader-banner, .journey-cable-card");
   if (!host) return;
-  const version = "20261214-multi-cable-1";
+  const version = "20261215-cable-reader-recovery-1";
   const windows = /Windows NT/.test(navigator.userAgent);
   const toolbar = document.createElement("div");
   toolbar.className = "reader-setup-toolbar";
@@ -33,17 +33,20 @@
     check.disabled = true;
     state.textContent = "Checking this computer...";
     try {
-      const response = await (window.GREENLOOP_READER_CONNECTION?.fetch || ((p, o) => fetch("http://127.0.0.1:51892/health", o)))("/health", { cache: "no-store", signal: AbortSignal.timeout(3500) });
+      const response = await (window.GREENLOOP_READER_CONNECTION?.fetch || (() =>
+        fetch("http://127.0.0.1:51892/health", {cache:"no-store",signal:AbortSignal.timeout(24000)})))("/health");
       const health = await response.json();
       if (!response.ok || health.ok !== true || health.service !== "Greenloop Read-Only Device Reader" || health.mode !== "read-only") throw new Error("unrecognized");
       if (request !== sequence) return;
-      const current = health.dualImeiVersion === "20261023-dual-imei-1" && health.androidToolsReady === true && health.readerBatteryHealthVersion === "20261112-bh-capacity-1" && health.readerIpadSkuVersion === "20261204-ipad-color-save-1" && health.readerMultiDeviceVersion === version;
+      const current = health.dualImeiVersion === "20261023-dual-imei-1" && health.androidToolsReady === true &&
+        health.readerBatteryHealthVersion === "20261112-bh-capacity-1" && health.readerIpadSkuVersion === "20261204-ipad-color-save-1" &&
+        health.readerMultiDeviceVersion === "20261214-multi-cable-1" && health.readerTransportVersion === version;
       open.textContent = current ? "Cable Reader · Ready" : "Update Cable Reader";
       toolbar.dataset.state = current ? "ready" : "update";
       state.dataset.state = current ? "ready" : "update";
       state.textContent = current
         ? "Reader is running with iPhone, iPad + Android tools. Connect a phone to confirm its USB driver and Trust/Allow permission."
-        : "Reader is running. Download and run the latest setup for multiple connected phones in IMEI Entry.";
+        : "Reader is running. Download and install the latest Cable Reader update.";
     } catch (_) {
       if (request !== sequence) return;
       open.textContent = "Setup Cable Reader";

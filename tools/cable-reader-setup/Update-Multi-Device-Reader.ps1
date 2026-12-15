@@ -31,3 +31,30 @@ function ConvertTo-GreenloopMultiDeviceReader([string]$Source,[string]$Functions
   $Source=$Source.Replace($health,$health+" readerMultiDeviceVersion = '20261214-multi-cable-1';")
   return $Source.Replace($route,$multiRoute.TrimEnd()+$newLine+'      '+$route)
 }
+
+function ConvertTo-GreenloopResponsiveReader([string]$Source) {
+  $marker="readerTransportVersion = '20261215-cable-reader-recovery-1';"
+  if ($Source.Contains($marker)) { return $Source }
+
+  $start='[void]$process.Start()'
+  $stdout='$stdout = $stdoutTask.Result.Trim()'
+  $socket='$client.ReceiveTimeout = 5000'
+  $health="readerMultiDeviceVersion = '20261214-multi-cable-1';"
+  foreach ($needle in @($start,$stdout,$socket,$health)) {
+    if (([regex]::Matches($Source,[regex]::Escape($needle))).Count -ne 1) {
+      throw 'The installed reader differs from the reviewed transport. Existing files were preserved.'
+    }
+  }
+  $pipeTimeout=@'
+$remaining = [int][math]::Max(0, $timeoutMilliseconds - $toolClock.ElapsedMilliseconds)
+    $pipes = [System.Threading.Tasks.Task[]]@($stdoutTask,$stderrTask)
+    if (-not [System.Threading.Tasks.Task]::WaitAll($pipes, $remaining)) {
+      throw "$Tool output timed out."
+    }
+'@
+  $nl=[Environment]::NewLine
+  $Source=$Source.Replace($start,('$toolClock = [Diagnostics.Stopwatch]::StartNew()'+$nl+'    '+$start))
+  $Source=$Source.Replace($stdout,($pipeTimeout.TrimEnd()+$nl+'    '+$stdout))
+  $Source=$Source.Replace($socket,('$client.ReceiveTimeout = 1500'+$nl+'      $client.SendTimeout = 1500'))
+  return $Source.Replace($health,$health+' '+$marker)
+}
