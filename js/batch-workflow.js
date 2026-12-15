@@ -115,7 +115,7 @@
     const autoSaveQueue = [];
     const queuedRows = new Set();
     const canEnter = () => !ipadMode() && !pageLoading && window.GREENLOOP_PAGE_ACCESS?.canEdit === true && (!window.GREENLOOP_CAN || window.GREENLOOP_CAN("entry", "imei_entry"));
-    const cableContext = () => !cableCaptureStopped && !document.hidden && canEnter() && autoSaveEnabled() && !panel.hidden && !pasteLoading &&
+    const cableContext = () => !cableCaptureStopped && !document.hidden && canEnter() && !panel.hidden && !pasteLoading &&
       currentBatch && batchSelect.value === String(currentBatch.batch_id)
       ? [currentBatch.batch_id,loadVersion,autoSaveEpoch].join(":") : "";
     window.GREENLOOP_BATCH_CABLE_CONTEXT = cableContext;
@@ -127,8 +127,9 @@
       const status = panel.querySelector("[data-cable-batch-status]");
       if (!status || !cableContext()) return;
       status.hidden = !count && !warning;
-      const message = (count ? count + " USB connected" : "") +
-        (count && (warning || issues.length) ? " · " : "") + [warning,...issues].filter(Boolean).join(" · ");
+      const message = [count ? count + " USB connected" : "",
+        count && !autoSaveEnabled() ? "Auto Save off — review and save each line" : "",
+        warning, ...issues].filter(Boolean).join(" · ");
       if (status.textContent !== message) status.textContent = message;
       status.classList.toggle("is-error",Boolean(issues.length || warning));
     };
@@ -181,8 +182,14 @@
     }
     function scheduleRowSave(row) {
       window.clearTimeout(row._autoSaveTimer);
-      if (!autoSaveEnabled() || row.dataset.busy === "yes" || row.dataset.saved === "yes" || row.dataset.scanChecking === "yes" ||
+      if (row.dataset.busy === "yes" || row.dataset.saved === "yes" || row.dataset.scanChecking === "yes" ||
           row.dataset.cableAutoBlocked === "yes" || (row.dataset.batchCable === "yes" && !cableContext()) || !canEnter()) return;
+      if (!autoSaveEnabled()) {
+        if (row.dataset.batchCable === "yes") setRowStatus(row, rowComplete(row)
+          ? "Phone loaded — review and save"
+          : "Phone loaded — complete missing fields");
+        return;
+      }
       const estimated = row.querySelector(".batch-row-battery").dataset.estimated === "yes";
       if (!rowComplete(row)) {
         const missing = [];
@@ -202,12 +209,10 @@
     }
     function syncBulkAutoSave() {
       cancelAutoSaves();
-      const status = panel.querySelector("[data-cable-batch-status]");
-      if (status && !autoSaveEnabled()) status.hidden = true;
       const toggle = panel.querySelector(".batch-auto-save-toggle");
       if (toggle) { toggle.checked = autoSaveEnabled(); toggle.closest("label").querySelector("strong").textContent = toggle.checked ? "ON" : "OFF"; }
       panel.querySelectorAll("tbody tr").forEach(row => {
-        if (autoSaveEnabled()) scheduleRowSave(row);
+        if (autoSaveEnabled() || row.dataset.batchCable === "yes") scheduleRowSave(row);
         else if (row.dataset.saved !== "yes" && row.dataset.busy !== "yes" && !row.querySelector(".batch-row-status").classList.contains("is-error")) setRowStatus(row, "Waiting — Save manually");
       });
     }

@@ -715,7 +715,7 @@
   window.addEventListener("greenloop:device-reader-status", (event) => {
     const state = event.detail?.state;
     if (readerStatus && ["offline", "waiting", "reading", "serial_ready"].includes(state)) readerStatus.textContent = event.detail?.message || "Waiting for an unlocked phone";
-    if (readerStatus && state === "ready" && !window.GREENLOOP_LAST_DEVICE?.imei) readerStatus.textContent = "Cable reader ready — connect a phone";
+    if (readerStatus && state === "ready" && !window.GREENLOOP_LAST_DEVICE?.imei) readerStatus.textContent = event.detail.message || "Cable reader ready — connect a phone";
   });
   document.querySelector("#retry-device-reader")?.addEventListener("click", () => window.dispatchEvent(new Event("greenloop:retry-device")));
   duplicateClose?.addEventListener("click", closeDuplicateDialog);

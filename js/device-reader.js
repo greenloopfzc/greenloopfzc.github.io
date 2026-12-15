@@ -177,6 +177,10 @@
         return note ? [(platform === "ios" ? "Apple" : "Android") + " · " + key.slice(-4) + " · " + note] : [];
       });
       window.GREENLOOP_BATCH_CABLE_STATUS?.(devices.length, problems, warning);
+      const total = devices.length;
+      publishReaderState(total ? "ready" : "waiting", total
+        ? `${total} phone${total === 1 ? "" : "s"} connected by USB. Details load in Bulk IMEI entry.`
+        : warning || "Connect an unlocked phone by USB.");
     };
     let response;
     try {
@@ -216,7 +220,6 @@
       };
       for (const {key,state} of devices) if (state === "device") deliver(key);
       status(devices, payload.message || "");
-      publishReaderState(devices.length ? "ready" : "waiting", devices.length ? "" : "Connect an unlocked phone by USB.");
       const target = devices.filter(d => d.state === "device" && batchDevices.get(d.key).retryAfter <= Date.now())
         .sort((a,b) => batchDevices.get(a.key).retryAfter - batchDevices.get(b.key).retryAfter)[0];
       if (!target || !active()) return true;
@@ -285,6 +288,7 @@
       let device = null;
       let readerResponded = false;
       let readerMessage = "";
+      let readerCode = "";
       if (!window.GREENLOOP_LAST_DEVICE && !connectedIpad) publishReaderState("reading", "Reading connected phone...");
       const readerPath = forceReaderRead ? "/v1/device?refresh=1" : "/v1/device";
       forceReaderRead = false;
@@ -295,12 +299,22 @@
         const response = await request(readerPath, { cache: "no-store", timeoutMs: 24000 });
         const payload = await response.json();
         readerResponded = true;
+        readerCode = payload?.code || "";
         readerMessage = payload?.message || "Connect one unlocked phone and accept Trust if asked.";
         if (response.ok && payload?.ok !== false) device = normalise(payload);
       } catch (_) {
         // A 3uTools-only receiving PC may not run the local Greenloop helper.
       }
-      if (!current(ticket)) return;
+      if (!current(ticket) || (window.GREENLOOP_BATCH_CABLE_CONTEXT?.() || "") !== context) return;
+      if (readerCode === "multiple-devices" && window.GREENLOOP_PAGE_ACCESS?.pageKey === "imei_entry") {
+        if (document.querySelector("#device-platform")?.value !== "ipad_wifi") {
+          readerMessage = context
+            ? "Multiple phones detected. Update Cable Reader to load their details together."
+            : document.querySelector("#stock-batch")?.value
+              ? "Multiple phones detected. Wait for the receipt's Bulk IMEI entry lines to load."
+              : "Multiple phones detected. Select a supplier receipt to load their details.";
+        }
+      }
       if (readerResponded && window.GREENLOOP_PAGE_ACCESS?.pageKey==="imei_entry" && device
           && !device.imei && !device.imei2 && /^iPad\d+,\d+$/i.test(device.productType)
           && /^(?=.*[A-Z])[A-Z0-9]{5,32}$/i.test(device.serialNumber) && device.connectionId) {
