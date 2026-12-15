@@ -33,8 +33,10 @@ function ConvertTo-GreenloopMultiDeviceReader([string]$Source,[string]$Functions
 }
 
 function ConvertTo-GreenloopResponsiveReader([string]$Source) {
-  $marker="readerTransportVersion = '20261215-cable-reader-recovery-1';"
+  $marker="readerTransportVersion = '20261215-cable-reader-recovery-2';"
   if ($Source.Contains($marker)) { return $Source }
+  $previousMarker="readerTransportVersion = '20261215-cable-reader-recovery-1';"
+  if ($Source.Contains($previousMarker)) { return $Source.Replace($previousMarker,$marker) }
 
   $start='[void]$process.Start()'
   $stdout='$stdout = $stdoutTask.Result.Trim()'
