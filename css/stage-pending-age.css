@@ -17,7 +17,7 @@ html .app-page button.stage-age-card {
 
 html .app-page button.stage-age-card:hover { background: #a72b22; color: #fff; }
 html .app-page button.stage-age-card:focus-visible { outline: 2px solid #b42c23; outline-offset: 3px; }
-.stage-age-card strong { color: inherit; font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+html .app-page button.stage-age-card > strong { color: #fff; font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .stage-age-icon { display: inline-flex; }
 .stage-age-icon svg { width: 1.1rem; height: 1.1rem; }
 .stage-age-card[hidden], .stage-age-dialog [hidden] { display: none !important; }
