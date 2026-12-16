@@ -1,0 +1,49 @@
+.stage-age-card {
+  margin-block: .7rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--nm-line, #cbd8df);
+  border-radius: 14px;
+  background: var(--nm-card, #f4f7fa);
+}
+
+.stage-age-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.stage-age-card h3, .stage-age-card p { margin: 0; }
+.stage-age-card p { margin-top: .5rem; font-size: .82rem; }
+.stage-age-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: .45rem;
+  margin-top: .55rem;
+}
+
+.stage-age-counts button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .45rem;
+  padding: .48rem .7rem;
+  border: 1px solid var(--nm-line, #cbd8df);
+  border-radius: 8px;
+  background: var(--nm-well, #e5edf2);
+  color: inherit;
+  text-align: left;
+}
+
+.stage-age-counts button:not(:disabled):hover { border-color: currentColor; }
+.stage-age-counts button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.stage-age-counts strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stage-age-counts button:nth-child(4) strong, .stage-age-long { color: var(--nm-danger, #ad241a); font-weight: 750; }
+.stage-age-card[hidden], .stage-age-counts button[hidden], .stage-age-dialog [hidden] { display: none !important; }
+.stage-age-dialog { width: min(64rem, calc(100% - 1rem)); max-width: none; }
+.stage-age-dialog .stage-model-scroll { align-self: stretch; width: auto; }
+.stage-age-dialog table { min-width: 100%; }
+.stage-age-dialog :is(th, td) { white-space: nowrap; padding-block: .42rem; }
+.stage-age-dialog small { display: block; margin-top: .2rem; }
+.stage-age-status { margin: .5rem 0 0; }

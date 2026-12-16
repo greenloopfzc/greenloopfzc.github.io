@@ -4606,5 +4606,13 @@
   },
   "get_bdept_final_qc_routing_version": {
     "read": true
+  },
+  "get_stage_pending_age_v1": {
+    "dynamic": "filter_source",
+    "parameter": "p_stage",
+    "initial_qc": {"page": "initial_qc", "capability": "view", "read": true},
+    "qc_issuance": {"page": "qc_issuance", "capability": "view", "read": true},
+    "final_qc": {"page": "final_qc", "capability": "view", "read": true},
+    "frame_department": {"page": "frame_department", "capability": "view", "read": true}
   }
 }

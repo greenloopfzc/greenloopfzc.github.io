@@ -259,3 +259,13 @@
     receive_lab_rework_v1: {page:"lab_glass",capability:"entry"}
   });
 })(typeof window!=="undefined"?window:globalThis);
+
+;(function (root) {
+  root.GREENLOOP_RPC_CAPABILITIES.rpcs.get_stage_pending_age_v1 = {
+    dynamic: "filter_source", parameter: "p_stage",
+    initial_qc: {page: "initial_qc", capability: "view", read: true},
+    qc_issuance: {page: "qc_issuance", capability: "view", read: true},
+    final_qc: {page: "final_qc", capability: "view", read: true},
+    frame_department: {page: "frame_department", capability: "view", read: true}
+  };
+})(typeof window !== "undefined" ? window : globalThis);

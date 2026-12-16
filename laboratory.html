@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="css/lab-transfer-readiness.css?v=20261118-lab-phone-search-1">
 <script defer src="js/lab-transfer-readiness.js?v=20261207-bdept-name-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261216-lab-assigned-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261216-stage-pending-age-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
@@ -34,7 +34,7 @@
 <script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
 <script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
 <script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
-  <script defer src="js/config.js?v=20261207-model-summary-suppliers-1"></script>
+  <script defer src="js/config.js?v=20261216-stage-pending-age-1"></script>
 <link rel="stylesheet" href="css/cable-workspace.css?v=20261111-replacement-cable-1">
 <script defer src="js/reader-connection.js?v=20261106-reader-port-fallback-1"></script>
 <script defer src="js/device-reader.js?v=20261124-cable-reader-latency-1"></script>
@@ -69,6 +69,8 @@
 <script defer src="js/lab-overdue.js?v=20261207-manual-refresh-1"></script>
   <link rel="stylesheet" href="css/stage-model-summary.css?v=20261210-model-summary-view-1">
   <script defer src="js/stage-model-summary.js?v=20261210-model-summary-view-1"></script>
+  <link rel="stylesheet" href="css/stage-pending-age.css?v=20261216-stage-pending-age-1">
+  <script defer src="js/stage-pending-age.js?v=20261216-stage-pending-age-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -94,6 +96,7 @@
             <div id="frame-view-controls" class="frame-view-controls" hidden><div id="frame-view-tabs" class="frame-view-tabs" role="tablist" aria-label="B-DEPT views" hidden><button id="frame-pending-tab" class="frame-view-tab" type="button" role="tab" aria-selected="true" aria-controls="frame-pending-panel" data-frame-view="pending">Pending Work <span id="frame-pending-tab-count">0</span></button><button id="frame-history-tab" class="frame-view-tab" type="button" role="tab" aria-selected="false" aria-controls="frame-report-panel" tabindex="-1" data-frame-view="history">History <span id="frame-history-tab-count">0</span></button></div><button type="button" class="secondary-button stage-model-trigger" data-stage-model-summary="frame_department" data-capability="view" data-capability-page="frame_department" data-search-read-only aria-haspopup="dialog">Model Summary</button><a id="open-b-dept-report" class="frame-view-tab bdr-report-link" href="b-dept-report.html" data-capability="view" data-capability-page="frame_department" hidden>B-DEPT Performance Report</a></div>
             <section id="frame-pending-panel" class="technician-lines-panel">
               <div class="technician-lines-heading"><div><p id="lines-kicker" class="panel-kicker">Selected technician</p><h2 id="technician-lines-title">Assigned phone lines</h2><p id="technician-lines-help">Review the lower line, order required parts, then complete the job after Parts has issued them.</p></div><div class="technician-line-tools"><div class="frame-lines-actions"><span id="technician-lines-count" class="queue-count">0 lines</span><button id="save-frame-all" class="primary-button" type="button" data-capability="entry" data-capability-page="frame_department" disabled hidden>Complete selected</button><button id="refresh-frame" class="secondary-button" type="button" hidden>Refresh</button></div></div></div>
+              <section data-stage-pending-age="frame_department" hidden></section>
               <p id="lab-board-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
               <section id="lab-technician-summary" class="lab-technician-summary" aria-labelledby="lab-summary-title" hidden>
                 <h3 id="lab-summary-title">Pending phones summary</h3>

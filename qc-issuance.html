@@ -24,7 +24,7 @@
 <script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
 <script defer src="js/scan-ready.js?v=20261211-rapid-imei-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261119-parts-queue-membership-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261216-stage-pending-age-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
@@ -33,7 +33,7 @@
 <script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
 <script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
 <script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
-  <script defer src="js/config.js?v=20261207-model-summary-suppliers-1"></script>
+  <script defer src="js/config.js?v=20261216-stage-pending-age-1"></script>
 <link rel="stylesheet" href="css/cable-workspace.css?v=20261111-replacement-cable-1">
 <script defer src="js/reader-connection.js?v=20261106-reader-port-fallback-1"></script>
 <script defer src="js/device-reader.js?v=20261124-cable-reader-latency-1"></script>
@@ -66,6 +66,8 @@
   <link rel="stylesheet" href="css/qc-stock-scope.css?v=20261105-qc-direct-ready-1">
   <link rel="stylesheet" href="css/stage-model-summary.css?v=20261210-model-summary-view-1">
   <script defer src="js/stage-model-summary.js?v=20261210-model-summary-view-1"></script>
+  <link rel="stylesheet" href="css/stage-pending-age.css?v=20261216-stage-pending-age-1">
+  <script defer src="js/stage-pending-age.js?v=20261216-stage-pending-age-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -97,6 +99,7 @@
           <p id="permission-message" class="access-message" role="alert" hidden></p>
           <section id="issuance-app" hidden>
             <section class="qc-bulk-toolbar"><div><p class="panel-kicker">Saved inspections</p><h2>Scan phones to prepare the handover</h2><p>Saved grades, parts and services are shown below.</p></div><div class="qc-bulk-toolbar-actions"><span class="queue-count"><strong id="issuance-count">0</strong> awaiting</span><button type="button" class="secondary-button stage-model-trigger" data-stage-model-summary="qc_issuance" data-capability="view" data-capability-page="qc_issuance" data-search-read-only aria-haspopup="dialog">Model Summary</button><button id="issuance-load-all" type="button" class="secondary-button" data-capability="view">Load all awaiting</button><button id="issuance-refresh" type="button" class="secondary-button" data-capability="view">Refresh</button><span id="issuance-lines" class="queue-count tray-count">10 lines</span><button id="issuance-add" type="button" class="secondary-button" data-capability="entry">+ Add 10 lines</button><button id="issuance-clear" type="button" class="secondary-button" data-capability="entry">Clear tray</button></div></section>
+            <section data-stage-pending-age="qc_issuance" hidden></section>
             <p class="qc-excel-paste-help">Paste an IMEI column from Excel into an empty IMEI line to load the whole list.</p>
             <p id="issuance-message" class="form-message" role="status" aria-live="polite" hidden></p>
             <p class="qc-excel-paste-help issuance-carry-help">First-line technician and destination selections carry down automatically. Change any other line individually when needed.</p>

@@ -24,7 +24,7 @@
 <script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
 <script defer src="js/scan-ready.js?v=20261211-rapid-imei-1"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-<script defer src="js/rpc-capabilities.js?v=20261211-ready-stock-rework-destinations-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261216-stage-pending-age-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
 <script defer src="js/office-access.js?v=20261024-office-access-1"></script>
@@ -33,7 +33,7 @@
 <script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
 <script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
 <script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
-<script defer src="js/config.js?v=20261207-model-summary-suppliers-1"></script>
+<script defer src="js/config.js?v=20261216-stage-pending-age-1"></script>
 <link rel="stylesheet" href="css/cable-workspace.css?v=20261111-replacement-cable-1">
 <script defer src="js/reader-connection.js?v=20261106-reader-port-fallback-1"></script>
 <script defer src="js/device-reader.js?v=20261124-cable-reader-latency-1"></script>
@@ -61,6 +61,8 @@
   <script defer src="js/suspicious-badge.js?v=20261207-manual-refresh-1"></script>
   <link rel="stylesheet" href="css/stage-model-summary.css?v=20261210-model-summary-view-1">
   <script defer src="js/stage-model-summary.js?v=20261210-model-summary-view-1"></script>
+  <link rel="stylesheet" href="css/stage-pending-age.css?v=20261216-stage-pending-age-1">
+  <script defer src="js/stage-pending-age.js?v=20261216-stage-pending-age-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -92,6 +94,7 @@
               <div><p class="panel-kicker">Final QC work tray</p><h2>Scan IMEIs, then tick the correct result</h2><p>Ready Stock requires a Final Grade. Fail returns the phone to the workshop shown under its IMEI.</p></div>
               <div class="final-bulk-toolbar-actions"><button id="queue-count" class="final-queue-count" type="button">0 waiting</button><button type="button" class="secondary-button stage-model-trigger" data-stage-model-summary="final_qc" data-capability="view" data-capability-page="final_qc" data-search-read-only aria-haspopup="dialog">Model Summary</button><button id="auto-pick-pending" class="secondary-button auto-pick-button" type="button">Auto pick all</button><span id="tray-count" class="final-tray-count">10 lines</span><button id="add-ten-rows" class="secondary-button" type="button">+ Add 10 lines</button><button id="clear-tray" class="secondary-button" type="button">Clear tray</button><button id="refresh-queue" class="secondary-button" type="button">Refresh</button></div>
             </section>
+            <section data-stage-pending-age="final_qc" hidden></section>
             <p class="qc-excel-paste-help">Paste an IMEI column from Excel into an empty IMEI line to load the whole list.</p>
             <p id="final-qc-message" class="form-message receiving-message" role="status" aria-live="polite"></p>
             <form id="final-qc-form" class="final-bulk-form" novalidate>
