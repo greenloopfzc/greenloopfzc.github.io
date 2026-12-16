@@ -14,7 +14,8 @@
   function validate(r){if(!r||!Array.isArray(r.headers)||r.headers[0]!=='S.No'||!Array.isArray(r.rows)||r.rows.some(row=>row.length!==r.headers.length)||(r.footerRow&&r.footerRow.length!==r.headers.length))throw Error('Invalid report columns.');}
   async function pdf(r){
     validate(r);const lib=await library('PDFLib','js/vendor/pdf-lib-1.17.1.min.js'),doc=await lib.PDFDocument.create(),font=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold);
-    const W=841.89,H=595.28,M=25,available=W-M*2;
+    const [W,H]=r.pdfPortrait===true?[595.28,841.89]:[841.89,595.28];
+    const M=25,available=W-M*2;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),pages=[];
     let page,y,widths;
     const fixed=[0,1,2],maxItems=10,sections=[];
@@ -43,50 +44,53 @@
           :/IMEI|Batch|Invoice|Supplier|Customer|Code|Date|Received|Exported/.test(h)?1.5:1);
       const sum=weights.reduce((a,b)=>a+b,0);
       widths=weights.map(v=>available*v/sum);
+      const summaryLines=[r.subtitle||'',...(r.summaryRows||[]),...(label?[label]:[])]
+        .flatMap(summary=>wrap(summary,available,8).map(text=>({text,heavy:!!label&&summary===label})));
       const startPage=()=>{
         page=doc.addPage([W,H]);
         text('GREENLOOP FZC',M,H-(singlePage?16:20),singlePage?13:16,true);
         text(r.title,M,H-(singlePage?34:43),singlePage?11:12,true);
         text('Date: '+date(new Date())+' | '+r.rows.length+' records',M,H-(singlePage?49:63),8);
         y=H-(singlePage?62:80);
-        for(const summary of [r.subtitle||'',...(r.summaryRows||[]),...(label?[label]:[])]){
-          for(const s of wrap(summary,available,8)){text(s,M,y,8,!!label&&summary===label);y-=11;}
-        }
+        for(const summary of summaryLines){text(summary.text,M,y,8,summary.heavy);y-=11;}
       };
       const rows=r.footerRow?[...r.rows,r.footerRow]:r.rows;
       const wrapCells=values=>values.map((v,i)=>wrap(v,widths[i]-8));
       const lineCount=cells=>Math.max(...cells.map(c=>c.length));
       if(singlePage){
-        startPage();
         const layout=()=>[wrapCells(headers),...rows.map(row=>wrapCells(indices.map(i=>row[i])))];
         const height=(grid,padding)=>grid.reduce((sum,row)=>sum+lineCount(row)*line+padding,0);
-        const original=layout(), room=y-34;
+        const original=layout(),room=H-62-summaryLines.length*11-34;
         let padding=1.55;
         const scale=Math.min(1,room/height(original,padding));
         if(scale<=0)throw Error('The PDF report heading is too tall to fit.');
-        size*=scale;
-        line*=scale;
-        padding*=scale;
-        const rewrapped=layout();
-        const grid=height(rewrapped,padding)<=room?rewrapped:original;
-        grid.forEach((row,i)=>cells(row,lineCount(row)*line+padding,
-          i===0||(i===grid.length-1&&!!r.footerRow)));
-        continue;
+        if(size*scale>=(r.pdfMinFontSize??0)){
+          startPage();
+          size*=scale;
+          line*=scale;
+          padding*=scale;
+          const rewrapped=layout();
+          const grid=height(rewrapped,padding)<=room?rewrapped:original;
+          grid.forEach((row,i)=>cells(row,lineCount(row)*line+padding,
+            i===0||(i===grid.length-1&&!!r.footerRow)));
+          continue;
+        }
       }
+      const rowPadding=singlePage&&r.pdfMinFontSize?4:10;
       const startTablePage=()=>{
         startPage();
         const heads=wrapCells(headers);
-        cells(heads,lineCount(heads)*line+10,true);
+        cells(heads,lineCount(heads)*line+rowPadding,true);
       };
       startTablePage();
       for(const [index,row] of rows.entries()){
         const parts=indices.map((i,j)=>wrap(row[i],widths[j]-8)),count=Math.max(...parts.map(v=>v.length));
         let pos=0;
         while(pos<count){
-          let fit=Math.floor((y-35-10)/line);
-          if(fit<1||(pos===0&&count<=40&&count>fit)){startTablePage();fit=Math.floor((y-35-10)/line);}
+          let fit=Math.floor((y-35-rowPadding)/line);
+          if(fit<1||(pos===0&&count<=40&&count>fit)){startTablePage();fit=Math.floor((y-35-rowPadding)/line);}
           const take=Math.min(count-pos,fit);
-          cells(parts.map(v=>v.slice(pos,pos+take)),take*line+10,index===r.rows.length);
+          cells(parts.map(v=>v.slice(pos,pos+take)),take*line+rowPadding,index===r.rows.length);
           pos+=take;
           if(pos<count)startTablePage();
         }

@@ -42,8 +42,9 @@
 
 
 
-<link rel="stylesheet" href="css/lab-overdue.css?v=20261106-issuance-width-red-1">
-<script defer src="js/lab-overdue.js?v=20261207-manual-refresh-1"></script>
+<link rel="stylesheet" href="css/lab-overdue.css?v=20261216-overdue-downloads-1">
+<script defer src="js/report-downloads.js?v=20261216-overdue-downloads-1"></script>
+<script defer src="js/lab-overdue.js?v=20261216-overdue-downloads-1"></script>
 </head>
 <body class="app-page">
     <div class="app-shell">
@@ -60,7 +61,7 @@
         <section id="lab-overdue-app" hidden>
           <div class="lo-topline"><div class="lo-summary"><span><strong id="lo-phone-total">…</strong>overdue phones</span><span><strong id="lo-employee-total">…</strong>technicians</span></div><small id="lo-updated"></small></div>
           <p class="lo-note">Time continues from the original Lab arrival, including phones returned from Final QC. Each phone is counted once.</p>
-          <section class="lo-panel"><header class="lo-panel-heading"><h2 id="lo-view-title">Technicians with overdue phones</h2><div class="lo-actions"><button id="lo-back" class="secondary-button" type="button" data-capability="view" data-capability-page="lab_glass" data-search-read-only hidden>← Technicians</button><button id="lo-refresh" class="secondary-button" type="button" data-capability="view" data-capability-page="lab_glass" data-search-read-only>Refresh</button></div></header>
+          <section class="lo-panel"><header class="lo-panel-heading"><h2 id="lo-view-title">Technicians with overdue phones</h2><div class="lo-actions"><button id="lo-back" class="secondary-button" type="button" data-capability="view" data-capability-page="lab_glass" data-search-read-only hidden>← Technicians</button><button id="lo-pdf" class="secondary-button" type="button" data-capability="report_technician_work_download" data-capability-page="reports" hidden disabled>Download PDF</button><button id="lo-excel" class="secondary-button" type="button" data-capability="report_technician_work_download" data-capability-page="reports" hidden disabled>Download Excel</button><button id="lo-refresh" class="secondary-button" type="button" data-capability="view" data-capability-page="lab_glass" data-search-read-only>Refresh</button></div></header>
           <p id="lo-message" class="lo-message" role="status" aria-live="polite"></p>
           <div id="lo-employees-view"><div id="lo-employees" class="lo-employees"></div></div>
           <div id="lo-phones-view" hidden><div class="lo-table-wrap"><table class="lo-table"><thead><tr><th>S.No</th><th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>BH</th><th>Supplier code</th><th>Stock / Invoice</th><th>Department</th><th>Original arrival · UAE</th><th>Pending time</th></tr></thead><tbody id="lo-phone-rows"></tbody></table></div></div>

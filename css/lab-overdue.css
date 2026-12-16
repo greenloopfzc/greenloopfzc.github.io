@@ -9,3 +9,5 @@ html .lab-overdue-launch *,html[data-mode="dark"] .lab-overdue-launch strong:las
 
 /* The live count ID has its own legacy important color rule. */
 html .app-page .lab-overdue-launch #lab-overdue-count,html[data-mode="dark"] .app-page .lab-overdue-launch #lab-overdue-count{color:#fff!important}
+
+.lo-actions{flex-wrap:wrap}
