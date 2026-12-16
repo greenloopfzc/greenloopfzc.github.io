@@ -17,7 +17,8 @@
     ['name','Technician / Department'],
     ...workGrades.map(grade=>[gradeKey(grade),gradeLabel(grade)]),
     ['total','Total'],
-    ...workGrades.map(grade=>['avg_'+grade.toLowerCase(),'Avg '+grade+' / Day'])
+    ...workGrades.map(grade=>['avg_'+grade.toLowerCase(),'Avg '+grade+' / Day']),
+    ['avg_total','Avg Total / Day']
   ];
   const average = new Intl.NumberFormat('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
   const displayCompletion = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'});
@@ -161,14 +162,16 @@
   async function readGrades(start, full = false, expected = null, detail = null) {
     const [from, to] = range;
     const {kind,desc} = detail ? defaultGradeSort : gradeSort;
+    // All rows use the same date range, so total and total per day have the same order.
+    const reportSort = kind === 'avg_total' ? 'total' : kind;
     const {data,error} = await window.GREENLOOP_GET_CLIENT().rpc('get_technician_grade_report_v3',{
-      p_from:from,p_to:to,p_offset:start,p_sort:kind,p_desc:desc,p_export:full,p_expected:expected,
+      p_from:from,p_to:to,p_offset:start,p_sort:reportSort,p_desc:desc,p_export:full,p_expected:expected,
       p_grade:detail?.grade ?? null,p_employee_key:detail?.key ?? null
     });
     if (error) throw error;
     const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
     if (!data || data.from!==from || data.to!==to || data.offset!==start || data.days!==days
-        || data.sort!==kind || data.desc!==desc || data.export!==full
+        || data.sort!==reportSort || data.desc!==desc || data.export!==full
         || data.grade!==(detail?.grade ?? null) || data.employee_key!==(detail?.key ?? null)
         || !/^[a-f0-9]{32}$/.test(data.snapshot) || (expected && data.snapshot!==expected)
         || !count(data.total) || !validGradeCounts(data) || !count(data.unique_phones)
@@ -197,7 +200,10 @@
         + esc('View ' + row.name + ' · ' + gradeLabel(grade) + ' · ' + text) + '">' + text + '</button>';
     const counts = workGrades.map(grade=>button(gradeQuantity(row,grade),grade,number.format(gradeQuantity(row,grade))));
     const averages = workGrades.map(grade=>button(gradeQuantity(row,grade),grade,average.format(gradeQuantity(row,grade)/days)));
-    return [...counts,button(row.total,'all',number.format(row.total)),...averages]
+    return [
+      ...counts, button(row.total,'all',number.format(row.total)), ...averages,
+      button(row.total,'all',average.format(row.total/days))
+    ]
       .map(value=>'<td>'+value+'</td>').join('');
   }
 
@@ -217,7 +223,7 @@
     $('#twr-rows').innerHTML = data.rows.length
       ? data.rows.map((row,index)=>'<tr><td>'+(offset+index+1)+'</td><th scope="row">'+esc(row.name)
         +'</th>'+gradeCells(row,index,data.days)+'</tr>').join('')
-      : '<tr><td colspan="9">No completed Grade A, B or D jobs in this date range.</td></tr>';
+      : '<tr><td colspan="'+(gradeColumns.length+1)+'">No completed Grade A, B or D jobs in this date range.</td></tr>';
     const totals = {...data,total:gradeTotal(data),name:'Total completed work'};
     table.createTFoot().innerHTML = '<tr><th scope="row" colspan="2">Total completed work</th>' + gradeCells(totals,-1,data.days) + '</tr>';
     $('#twr-unique-phones').textContent = number.format(data.unique_phones) + ' unique ' + (data.unique_phones===1?'phone':'phones');
@@ -360,7 +366,7 @@
     const dayAverage = n => Math.round(n * 100 / data.days) / 100;
     const nums = row => {
       const counts = workGrades.map(grade=>gradeQuantity(row,grade));
-      return [...counts,row.total,...counts.map(dayAverage)];
+      return [...counts,row.total,...counts.map(dayAverage),dayAverage(row.total)];
     };
     const totals = nums({...data,total:gradeTotal(data)});
     return {
@@ -368,7 +374,8 @@
       summaryRows:[number.format(data.unique_phones)+' unique phones · Averages over '+data.days+' UAE calendar days'],
       headers:['S.No',...gradeColumns.map(([,label])=>label)],
       rows:data.rows.map((row,index)=>[index+1,row.name,...nums(row)]),
-      footerRow:['','Total completed work',...totals],numericColumns:[0,2,3,4,5,6,7,8],wrapWords:true
+      footerRow:['','Total completed work',...totals],
+      numericColumns:[0,...totals.map((_,index)=>index+2)],wrapWords:true
     };
   }
 
