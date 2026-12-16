@@ -93,7 +93,28 @@
   // Anchor elapsed time to the server using a monotonic local clock; no timer RPCs.
   let phoneClock=null;
   function phoneNow(){return phoneClock?phoneClock.server+Math.max(0,performance.now()-phoneClock.local):NaN;}
-  function elapsedPhoneTime(start){const minutes=Math.floor(Math.max(0,phoneNow()-start)/60000);if(!Number.isFinite(minutes))return 'Not recorded';if(minutes===0)return 'Less than 1 min';const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60;return [days?days+'d':'',hours?hours+'h':'',mins?mins+'m':''].filter(Boolean).join(' ');}
+  function formatElapsed(milliseconds){const minutes=Math.floor(Math.max(0,milliseconds)/60000);if(!Number.isFinite(minutes))return 'Not recorded';if(minutes===0)return 'Less than 1 min';const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),mins=minutes%60;return [days?days+'d':'',hours?hours+'h':'',mins?mins+'m':''].filter(Boolean).join(' ');}
+  function elapsedPhoneTime(start){return formatElapsed(phoneNow()-start);}
+  const uaeDay = timestamp => Math.floor((timestamp + 4 * 3600000) / 86400000);
+  function assignmentTime(clock, now = phoneNow()) {
+    const snapshot = Date.parse(clock.as_of);
+    const elapsed = clock.running ? Math.max(0, now - snapshot) : 0;
+    const days = clock.days + uaeDay(snapshot + elapsed) - uaeDay(snapshot);
+    const duration = formatElapsed(clock.seconds * 1000 + elapsed);
+    if (clock.receipt_id) return `${days ? 'Day ' + days + ' · ' + duration + ' · ' : ''}Awaiting receipt`;
+    return days ? `Day ${days} · ${duration}` : duration;
+  }
+  function validAssignmentClock(clock) {
+    return clock === null || (clock && Number.isFinite(Date.parse(clock.as_of)) &&
+      Number.isSafeInteger(clock.days) && clock.days >= 0 &&
+      Number.isSafeInteger(clock.seconds) && clock.seconds >= 0 &&
+      typeof clock.running === 'boolean' &&
+      (clock.receipt_id === null || (!clock.running && /^[0-9a-f-]{36}$/i.test(clock.receipt_id))));
+  }
+  function receiptButton(row) {
+    return row.assignment_clock?.receipt_id && editable()
+      ? `<button type="button" class="line-save" data-lab-receive-return="${escapeHtml(row.step_id)}">Receive from Final QC</button>` : '';
+  }
   function phoneTime(row){
     for(const [key,label]of [['lab_entered_at','Time in Lab & Glass'],['technician_assigned_at','Time with technician'],['line_created_at','Work line age']]){
       const start=row[key]?Date.parse(row[key]):NaN;if(!Number.isFinite(start)||start>phoneNow())continue;
@@ -103,8 +124,11 @@
     return '<div class="lab-phone-time is-unrecorded"><span>Time in Lab &amp; Glass</span><strong>Time not recorded</strong></div>';
   }
   function updatePhoneAges(){if(isFrameMode||document.hidden||app.hidden||!app.isConnected)return;for(const el of technicianWorkRows.querySelectorAll('[data-lab-phone-age]')){const start=Date.parse(el.dataset.startedAt),text=elapsedPhoneTime(start);if(el.textContent!==text)el.textContent=text;el.closest('.lab-phone-time').classList.toggle('is-overdue',phoneNow()-start>=172800000);}
+    const clocks = new Map(technicianRows.map(row => [row.step_id, row.assignment_clock]));
     if (!technicianSummary.hidden) for (const age of summaryRows.querySelectorAll("[data-lab-assigned-age]")) {
-      const value = elapsedPhoneTime(Date.parse(age.dataset.labAssignedAge));
+      const clock = clocks.get(age.dataset.labAssignedAge);
+      if (!clock) continue;
+      const value = assignmentTime(clock);
       if (age.textContent !== value) age.textContent = value;
     }
   }
@@ -124,25 +148,27 @@
     summaryTechnicianId = technician.id;
     const now = phoneNow();
     const sorted = rows.map(row => {
-      const assigned = Date.parse(row.technician_assigned_at);
-      const start = !row.unassigned && Number.isFinite(assigned) && assigned <= now ? assigned : Infinity;
-      return {row, start};
-    }).sort((a,b) => (a.start === b.start ? a.row.imei.localeCompare(b.row.imei) : a.start - b.start));
-    summaryRows.innerHTML = sorted.length ? sorted.map(({row,start}, index) => {
+      const clock = row.assignment_clock;
+      const seconds = clock ? clock.seconds + (clock.running ? Math.max(0, now - Date.parse(clock.as_of)) / 1000 : 0) : -1;
+      return {row, seconds};
+    }).sort((a,b) => b.seconds - a.seconds || a.row.imei.localeCompare(b.row.imei));
+    summaryRows.innerHTML = sorted.length ? sorted.map(({row}, index) => {
       const step = escapeHtml(row.step_id);
-      const time = Number.isFinite(start)
-        ? '<span data-lab-assigned-age="'+escapeHtml(new Date(start).toISOString())+'">'+escapeHtml(elapsedPhoneTime(start))+'</span>'
+      const time = row.assignment_clock
+        ? '<span data-lab-assigned-age="'+step+'">'+escapeHtml(assignmentTime(row.assignment_clock, now))+'</span>'
         : 'Not recorded';
       return `<tr><td>${index + 1}</td><td>${escapeHtml(row.model || "Unknown model")}</td>
         <td><button type="button" data-lab-summary-phone="${step}" data-capability="view" data-capability-page="lab_glass"
           data-search-read-only title="Go to phone details"><bdi data-gl-copy-identifier>${escapeHtml(row.imei)}</bdi></button></td>
         <td>${escapeHtml(row.storage_gb == null ? "—" : row.storage_gb+" GB")}</td>
-        <td>${escapeHtml(row.color || "—")}</td><td>${time}</td></tr>`;
+        <td>${escapeHtml(row.color || "—")}</td><td>${time} ${receiptButton(row)}</td></tr>`;
     }).join("") : '<tr><td colspan="6" class="technician-lines-empty">No pending phones.</td></tr>';
     technicianSummary.hidden = false;
   }
 
   summaryRows.addEventListener("click", async event => {
+    const receipt = event.target.closest("[data-lab-receive-return]");
+    if (receipt) { await confirmLabReceipt(receipt); return; }
     const phone = event.target.closest("[data-lab-summary-phone]");
     if (!phone) return;
     const technicianId = activeTechnicianId;
@@ -371,7 +397,7 @@
   function rowData(rowElement) { return technicianRows.find(item=>String(item.step_id)===String(rowElement?.dataset.stepId)); }
   function phoneCardHeader(row,status,serial) {
     const active=String(row.step_id)===activePhoneStepId;
-    return `<header class="lab-card-header"><div class="lab-card-identity"><span class="lab-card-kicker">S.No ${serial} · IMEI</span><h3 id="lab-phone-${escapeHtml(row.step_id)}" class="lab-card-imei"><bdi>${escapeHtml(row.imei||"—")}</bdi>${row.returned_from_final_qc===true?'<strong class="lab-final-qc-return">Failed &amp; Returned from Final QC</strong>':''}</h3><p class="lab-card-model">${escapeHtml(row.model||"—")}</p></div><div class="lab-card-meta">${phoneTime(row)}<div class="lab-card-status"><span>${escapeHtml(status)}</span></div><span class="lab-active-indicator" ${active?'':'hidden'}>Active phone</span></div></header>`;
+    return `<header class="lab-card-header"><div class="lab-card-identity"><span class="lab-card-kicker">S.No ${serial} · IMEI</span><h3 id="lab-phone-${escapeHtml(row.step_id)}" class="lab-card-imei"><bdi>${escapeHtml(row.imei||"—")}</bdi>${row.returned_from_final_qc===true?'<strong class="lab-final-qc-return">Failed &amp; Returned from Final QC</strong>':''}</h3><p class="lab-card-model">${escapeHtml(row.model||"—")}</p></div><div class="lab-card-meta">${phoneTime(row)}${receiptButton(row)}<div class="lab-card-status"><span>${escapeHtml(status)}</span></div><span class="lab-active-indicator" ${active?'':'hidden'}>Active phone</span></div></header>`;
   }
   function activatePhoneCard(event) {
     if(isFrameMode||event.type==='pointerdown'&&event.button!==0)return;
@@ -535,7 +561,7 @@
   function validateWorkbench(data){
     const rows=data?.rows,parts=data?.work_options?.parts,services=data?.work_options?.services;
     if(data?.damage_version!=='20261117-parts-request-damage-1'||!Array.isArray(rows)||
-       !rows.every(row=>typeof row.returned_from_final_qc==='boolean'&&typeof row.step_id==='string'&&row.step_id&&typeof row.job_id==='string'&&/^[0-9]{15}$/.test(row.imei)&&['laboratory','glass'].includes(row.department))||
+       !rows.every(row=>typeof row.returned_from_final_qc==='boolean'&&typeof row.step_id==='string'&&row.step_id&&typeof row.job_id==='string'&&/^[0-9]{15}$/.test(row.imei)&&['laboratory','glass'].includes(row.department)&&validAssignmentClock(row.assignment_clock))||
        new Set(rows.map(row=>row.step_id)).size!==rows.length||new Set(rows.map(row=>row.imei)).size!==rows.length||
        !Number.isFinite(Date.parse(data.server_now))||!Array.isArray(parts)||!Array.isArray(services)||
        ![...parts,...services].every(o=>typeof o.name==='string'&&o.name.trim()))throw new Error('Phone lines could not be verified.');
@@ -544,7 +570,7 @@
   async function readWorkbench(args) {
     const key=JSON.stringify(args);
     if(!workbenchReads.has(key)){
-      const request=labRead(getClient().rpc('get_lab_damage_workbench_v1',args)).then(({data,error})=>{if(error)throw error;return validateWorkbench(data);}).finally(()=>workbenchReads.delete(key));
+      const request=labRead(getClient().rpc('get_lab_assignment_workbench_v1',args)).then(({data,error})=>{if(error)throw error;return validateWorkbench(data);}).finally(()=>workbenchReads.delete(key));
       workbenchReads.set(key,request);
     }
     return workbenchReads.get(key);
@@ -588,10 +614,8 @@
     const current=()=>!labStopped&&searchable()&&version===rowLoadVersion&&editsAtStart===editVersion&&app.isConnected
       &&!technicianEditorIsActive()&&!window.GREENLOOP_LAB_PENDING_CONTEXT.hasDrafts();
     try{
-      const {data,error}=await labRead(getClient().rpc('get_lab_stock_workbench_v1',{p_filters:filters,p_page:page}));
+      const data=await readWorkbench({p_filters:filters,p_page:page});
       if(!current())return;
-      if(error)throw error;
-      validateWorkbench(data);
       const {total,page:loadedPage,rows}=data;
       if(!Number.isSafeInteger(total)||total<0||loadedPage!==Math.min(page,Math.max(1,Math.ceil(total/50)))||
          rows.length!==Math.min(50,Math.max(0,total-(loadedPage-1)*50)))throw new Error('Selected stock page could not be verified.');
@@ -1084,8 +1108,33 @@
   });
   technicianWorkRows.addEventListener("pointerdown",activatePhoneCard);
   technicianWorkRows.addEventListener("focusin",activatePhoneCard);
+  async function confirmLabReceipt(button) {
+    const step = button.dataset.labReceiveReturn;
+    const row = technicianRows.find(item => item.step_id === step);
+    const receipt = row?.assignment_clock?.receipt_id;
+    if (!editable() || !receipt || button.disabled || labStopped) return;
+    const buttons = [...app.querySelectorAll("[data-lab-receive-return]")].filter(item => item.dataset.labReceiveReturn === step);
+    for (const item of buttons) item.disabled = true;
+    const current = () => !labStopped && editable() && technicianRows.includes(row) && row.assignment_clock?.receipt_id === receipt;
+    try {
+      const {data, error} = await getClient().rpc('receive_lab_rework_v1', {p_step_id:step, p_inspection_id:receipt});
+      if (!current()) return;
+      if (error) throw error;
+      if (!validAssignmentClock(data) || !data?.running || data.receipt_id !== null) throw Error('Receipt could not be verified. Refresh the phone.');
+      row.assignment_clock = data;
+      for (const item of buttons) item.remove();
+      updatePhoneAges();
+      showToast('Phone received from Final QC.');
+    } catch (error) {
+      if (current()) setBoardMessage(error.message || 'Phone could not be received.');
+    } finally {
+      for (const item of buttons) item.disabled = false;
+    }
+  }
   technicianWorkRows.addEventListener("click", (event) => {
     if (!editable()) return;
+    const receipt = event.target.closest("[data-lab-receive-return]");
+    if (receipt) { void confirmLabReceipt(receipt); return; }
     const add = event.target.closest("[data-add-choice]"); if (add) { addChoice(add); return; }
     const remove = event.target.closest("[data-remove-choice]"); if (remove) {
       const row = remove.closest("tr");

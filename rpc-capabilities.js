@@ -251,3 +251,11 @@
 })(typeof window!=="undefined"?window:globalThis);
 
 (function(root){Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs,{"get_parts_removal_order_v1":{"page":"parts","capability":"view","read":true},"remove_issued_part_v1":{"page":"parts","capability":"return"},"review_parts_return_with_removal_v1":{"page":"parts","capability":"return"},"get_parts_remove_version":{"read":true}});})(typeof window!=="undefined"?window:globalThis);
+
+
+(function(root){
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, {
+    get_lab_assignment_workbench_v1: {page:"lab_glass",capability:"view",read:true},
+    receive_lab_rework_v1: {page:"lab_glass",capability:"entry"}
+  });
+})(typeof window!=="undefined"?window:globalThis);

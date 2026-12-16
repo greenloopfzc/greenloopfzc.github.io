@@ -249,6 +249,15 @@
       "capability": "view",
       "read": true
     },
+    "get_lab_assignment_workbench_v1": {
+      "page": "lab_glass",
+      "capability": "view",
+      "read": true
+    },
+    "receive_lab_rework_v1": {
+      "page": "lab_glass",
+      "capability": "entry"
+    },
     "get_parts_damage_order_v1": {
       "page": "parts",
       "capability": "view",
