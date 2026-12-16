@@ -6,22 +6,30 @@
  const can=()=>window.GREENLOOP_CAN?.('view','ready_stock')===true;
  const gb=v=>v==null?'Not recorded':window.GREENLOOP_STORAGE.label(v);
  const allowEsim=scope=>scope.mode==='current'&&scope.totalEsim===true;
+ const modelMode=scope=>scope.esim?'current_esim':scope.mode;
+ function request(scope,view,page,model=null,cell=null,snapshot=null){
+  return GREENLOOP_GET_CLIENT().rpc('get_ready_stock_models_v1',{
+   p_mode:modelMode(scope),p_date:scope.date,p_groups:scope.groups,p_date_from:scope.from,p_date_to:scope.to,
+   p_view:view,p_model:model,p_cell:cell,p_offset:page,p_limit:50,p_expected_snapshot:snapshot
+  });
+ }
  const within=(qty,total)=>Number.isSafeInteger(qty)&&qty>=0&&qty<=total;
  const sameCell=(server,requested)=>server&&Object.keys(server).length===Object.keys(requested).length&&
   Object.entries(requested).every(([key,value])=>server[key]===value);
  let context=null,cell=null,offset=0,matrixOffset=0,generation=0,result=null;
  function valid(d,view,scope,page,token=null){
-  if(!d||d.version!=='20261113-ready-stock-models-1'||d.view!==view||d.mode!==scope.mode||d.date!==(scope.mode==='current'?null:scope.date)||d.offset!==page||d.limit!==50||!Number.isSafeInteger(d.total)||d.total<0||!Number.isSafeInteger(d.phone_total)||d.phone_total<0||!Array.isArray(d.rows)||d.rows.length!==Math.min(50,Math.max(0,d.total-page))||!/^[a-f0-9]{32}$/.test(d.snapshot)||token&&token!==d.snapshot)return false;
+  if(!d||d.version!=='20261113-ready-stock-models-1'||d.view!==view||d.mode!==modelMode(scope)||d.date!==(scope.mode==='current'?null:scope.date)||d.offset!==page||d.limit!==50||!Number.isSafeInteger(d.total)||d.total<0||!Number.isSafeInteger(d.phone_total)||d.phone_total<0||!Array.isArray(d.rows)||d.rows.length!==Math.min(50,Math.max(0,d.total-page))||!/^[a-f0-9]{32}$/.test(d.snapshot)||token&&token!==d.snapshot)return false;
   if(view==='models')return new Set(d.rows.map(r=>r.key)).size===d.rows.length&&d.rows.every(r=>typeof r.key==='string'&&r.key&&typeof r.model==='string'&&r.model&&Number.isSafeInteger(r.quantity)&&r.quantity>0)&&d.rows.reduce((n,r)=>n+r.quantity,0)<=d.phone_total;
   if(!Number.isSafeInteger(d.model_total)||d.model_total<0||!Array.isArray(d.grades)||new Set(d.grades.map(g=>g.key)).size!==d.grades.length||d.grades.some(g=>typeof g.key!=='string'||!g.key||typeof g.label!=='string'||!Number.isSafeInteger(g.quantity)||g.quantity<1)||d.grades.reduce((n,g)=>n+g.quantity,0)!==d.model_total)return false;
   if(allowEsim(scope)&&!within(d.model_esim_total,d.model_total))return false;
+  if(scope.esim&&d.model_esim_total!==d.model_total)return false;
   if(view==='phones'){
    if(!d.cell||typeof d.cell!=='object')return false;
    if(d.cell.esim===true)return allowEsim(scope)&&d.total<=d.model_esim_total&&d.rows.every(r=>
     /^\d{15}$/.test(r.imei)&&r.model_key===d.model_key&&r.esim_only===true&&
     (!Object.hasOwn(d.cell,'storage_gb')||r.storage_gb===d.cell.storage_gb));
    return d.rows.every(r=>/^\d{15}$/.test(r.imei)&&r.model_key===d.model_key&&
-    r.storage_gb===d.cell.storage_gb&&r.grade_key===d.cell.grade_key);
+    r.storage_gb===d.cell.storage_gb&&r.grade_key===d.cell.grade_key&&(!scope.esim||r.esim_only===true));
   }
   if(allowEsim(scope)){
    const pageEsim=d.rows.reduce((sum,r)=>sum+r.esim_quantity,0);
@@ -70,7 +78,8 @@
  async function load(){
   if(!context||!dialog.open||!can())return;const selected=context,chosen=cell,page=offset,id=++generation;result=null;controls(true);$('ready-model-rows').replaceChildren();$('ready-model-head').replaceChildren();$('ready-model-status').textContent='Loading '+(chosen?'phones':'GB / Grade breakdown')+'…';$('ready-model-total').textContent='';$('ready-model-page').textContent='';
   try{
-   const s=selected.scope,{data,error}=await(s.activity?GREENLOOP_STOCK_ACTIVITY.request(s.activity,{p_view:chosen?'phones':'breakdown',p_model:selected.row.key,p_cell:chosen,p_offset:page,p_model_snapshot:selected.snapshot}):window.GREENLOOP_GET_CLIENT().rpc('get_ready_stock_models_v1',{p_mode:s.mode,p_date:s.date||null,p_groups:s.groups||null,p_date_from:s.from||null,p_date_to:s.to||null,p_view:chosen?'phones':'breakdown',p_model:selected.row.key,p_cell:chosen,p_offset:page,p_limit:50,p_expected_snapshot:selected.snapshot}));if(error)throw error;
+   const s=selected.scope,view=chosen?'phones':'breakdown';
+   const {data,error}=await(s.activity?GREENLOOP_STOCK_ACTIVITY.request(s.activity,{p_view:view,p_model:selected.row.key,p_cell:chosen,p_offset:page,p_model_snapshot:selected.snapshot}):request(s,view,page,selected.row.key,chosen,selected.snapshot));if(error)throw error;
    if(id!==generation||selected!==context||chosen!==cell||!dialog.open||!can())return;
    if(!valid(data,chosen?'phones':'breakdown',s,page,selected.snapshot)||data.model_key!==selected.row.key||data.model_total!==selected.row.quantity||chosen&&(!sameCell(data.cell,chosen)||data.total!==selected.cellQuantity))throw Error('Model quantities could not be verified. Refresh Model Summary.');
    result=data;draw();
@@ -98,5 +107,5 @@
  $('ready-model-prev').onclick=()=>{if(offset){offset=Math.max(0,offset-50);void load();}};$('ready-model-next').onclick=()=>{if(result&&offset+result.rows.length<result.total){offset+=50;void load();}};$('ready-model-back').onclick=()=>{cell=null;offset=matrixOffset;void load();};$('ready-model-close').onclick=close;
  $('ready-model-refresh').onclick=()=>{close();window.dispatchEvent(new Event('greenloop:ready-models-refresh'));};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});dialog.addEventListener('close',()=>{if(context&&!dialog.open)close();});
  for(const event of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(event,close);
- window.GREENLOOP_READY_MODELS={valid,renderList,open,close};
+ window.GREENLOOP_READY_MODELS={valid,request,renderList,open,close};
 })();
