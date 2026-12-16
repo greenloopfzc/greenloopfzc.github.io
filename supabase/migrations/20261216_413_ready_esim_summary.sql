@@ -12,10 +12,23 @@ begin
   perform set_config('lock_timeout','5s',true);
   perform pg_advisory_xact_lock(hashtextextended('greenloop.ready_esim_summary_413',0));
 
-  if public.get_ready_model_esim_version() is distinct from '20261125-ready-model-esim-1'
-     or public.get_ready_stock_esim_version() is distinct from '20261125-ready-stock-esim-1'
-     or public.get_ready_stock_models_version() is distinct from '20261113-ready-stock-models-1' then
-    raise exception 'Verified Ready Stock Model Summary and eSIM readers are required.';
+  if public.get_ready_model_esim_version() is distinct from '20261125-ready-model-esim-1' then
+    raise exception 'The existing Ready Stock Model Summary eSIM reader could not be verified.';
+  end if;
+  if public.get_ready_stock_esim_version() is distinct from '20261125-ready-stock-esim-1'
+     or public.get_ready_stock_groups_version() is distinct from '20261111-ready-stock-groups-1' then
+    raise exception 'The existing Ready Stock eSIM or grouped stock reader could not be verified.';
+  end if;
+  -- The original model version also depends on a global permissions catalog
+  -- version. Check the model API's grants and rule directly.
+  if not has_function_privilege('authenticated',api,'EXECUTE')
+     or has_function_privilege('anon',api,'EXECUTE')
+     or not exists (
+       select 1 from greenloop_private.capability_rpc_rules
+       where rpc_name='get_ready_stock_models_v1'
+         and rule='{"page":"ready_stock","capability":"view","read":true}'::jsonb
+     ) then
+    raise exception 'Ready Stock Model Summary access could not be verified.';
   end if;
 
   select to_regprocedure(implementation) into strict reader
@@ -74,21 +87,28 @@ begin
     create or replace function public.get_ready_esim_summary_version()
     returns text language sql stable security definer set search_path=pg_catalog as $version$
       select case when public.get_ready_model_esim_version()='20261125-ready-model-esim-1'
-        and public.get_ready_stock_models_version()='20261113-ready-stock-models-1'
         and public.get_ready_stock_esim_version()='20261125-ready-stock-esim-1'
+        and public.get_ready_stock_groups_version()='20261111-ready-stock-groups-1'
         and exists (
           select 1 from greenloop_private.office_routines r
           where to_regprocedure(r.identity)=to_regprocedure('public.get_ready_stock_models_v1(text,date,jsonb,date,date,text,text,jsonb,integer,integer,text)')
+            and has_function_privilege('authenticated',to_regprocedure(r.identity),'EXECUTE')
+            and not has_function_privilege('anon',to_regprocedure(r.identity),'EXECUTE')
             and strpos(pg_get_functiondef(to_regprocedure(r.implementation)),'-- ready-esim-summary-413')>0
             and strpos(pg_get_functiondef(to_regprocedure(r.implementation)),'or b.esim_only;')>0
         )
-      then '20261216-ready-esim-summary-1' end
+        and exists (
+          select 1 from greenloop_private.capability_rpc_rules
+          where rpc_name='get_ready_stock_models_v1'
+            and rule='{"page":"ready_stock","capability":"view","read":true}'::jsonb
+        )
+      then '20261216-ready-esim-summary-2' end
     $version$;
     revoke all on function public.get_ready_esim_summary_version() from public,anon,authenticated;
     grant execute on function public.get_ready_esim_summary_version() to anon,authenticated;
   $version_ddl$;
 
-  if public.get_ready_esim_summary_version() is distinct from '20261216-ready-esim-summary-1' then
+  if public.get_ready_esim_summary_version() is distinct from '20261216-ready-esim-summary-2' then
     raise exception 'The Ready Stock eSIM Model Summary update could not be verified.';
   end if;
   notify pgrst,'reload schema';
