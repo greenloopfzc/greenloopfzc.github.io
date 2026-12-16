@@ -1,49 +1,47 @@
-.stage-age-card {
-  margin-block: .7rem;
-  padding: .75rem 1rem;
-  border: 1px solid var(--nm-line, #cbd8df);
-  border-radius: 14px;
-  background: var(--nm-card, #f4f7fa);
-}
-
-.stage-age-card header {
-  display: flex;
-  justify-content: space-between;
+html .app-page button.stage-age-card {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  flex-wrap: wrap;
   gap: .5rem;
+  padding: .35rem .75rem;
+  min-height: 42px;
+  border: 1px solid #da6b62;
+  border-radius: 12px;
+  background: linear-gradient(150deg, #c83229, #a72b22);
+  box-shadow: var(--nm-shadow-sm, 3px 5px 7px #7f95a580);
+  color: #fff;
+  font-size: .82rem;
+  font-weight: 750;
+  white-space: nowrap;
 }
 
-.stage-age-card h3, .stage-age-card p { margin: 0; }
-.stage-age-card p { margin-top: .5rem; font-size: .82rem; }
-.stage-age-counts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: .45rem;
-  margin-top: .55rem;
-}
+html .app-page button.stage-age-card:hover { background: #a72b22; color: #fff; }
+html .app-page button.stage-age-card:focus-visible { outline: 2px solid #b42c23; outline-offset: 3px; }
+.stage-age-card strong { color: inherit; font-size: 1.25rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.stage-age-icon { display: inline-flex; }
+.stage-age-icon svg { width: 1.1rem; height: 1.1rem; }
+.stage-age-card[hidden], .stage-age-dialog [hidden] { display: none !important; }
 
-.stage-age-counts button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: .45rem;
-  padding: .48rem .7rem;
-  border: 1px solid var(--nm-line, #cbd8df);
-  border-radius: 8px;
-  background: var(--nm-well, #e5edf2);
-  color: inherit;
-  text-align: left;
+.stage-age-dialog {
+  width: calc(100% - 1.5rem);
+  max-width: 122rem;
+  padding: 0;
+  border-radius: 20px;
 }
-
-.stage-age-counts button:not(:disabled):hover { border-color: currentColor; }
-.stage-age-counts button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.stage-age-counts strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-.stage-age-counts button:nth-child(4) strong, .stage-age-long { color: var(--nm-danger, #ad241a); font-weight: 750; }
-.stage-age-card[hidden], .stage-age-counts button[hidden], .stage-age-dialog [hidden] { display: none !important; }
-.stage-age-dialog { width: min(64rem, calc(100% - 1rem)); max-width: none; }
-.stage-age-dialog .stage-model-scroll { align-self: stretch; width: auto; }
+.stage-age-dialog .stage-model-heading { padding: 1rem 1.25rem; background: var(--nm-raised, #f6f8fa); }
+.stage-age-status { margin: .3rem 1.25rem .65rem; color: var(--nm-muted, #526b79); font-size: .85rem; }
+.stage-age-dialog .stage-model-scroll {
+  align-self: stretch;
+  width: auto;
+  margin: 0;
+  border-inline: 0;
+  border-radius: 0;
+}
 .stage-age-dialog table { min-width: 100%; }
-.stage-age-dialog :is(th, td) { white-space: nowrap; padding-block: .42rem; }
-.stage-age-dialog small { display: block; margin-top: .2rem; }
-.stage-age-status { margin: .5rem 0 0; }
+.stage-age-dialog :is(th, td) { white-space: nowrap; padding: .75rem .55rem; font-size: .84rem; }
+.stage-age-dialog th { text-transform: uppercase; font-size: .72rem; }
+.stage-age-dialog bdi { font-weight: 700; font-variant-numeric: tabular-nums; }
+.stage-age-dialog small { display: block; margin-top: .25rem; color: var(--nm-muted, #526b79); }
+.stage-age-dialog .stage-age-long { color: var(--danger, #bd2e25); font-weight: 750; }
+html[data-mode="dark"] .stage-age-dialog .stage-age-long { color: #ff9b91; }
+.stage-age-dialog .stage-model-pages { padding: .7rem 1.25rem; }
