@@ -20,6 +20,8 @@
 .handover-summary .handover-card strong { font-size: 1.1rem; }
 .handover-summary tfoot :is(th, td) { border-top: 1px solid var(--nm-line, #c8d5dd); }
 .handover-summary tfoot .handover-card { background: var(--nm-surface, var(--nm-card, #f5f7fa)); font-weight: 700; }
+.handover-balance th:first-child { width: 30%; }
+.handover-balance td { font-variant-numeric: tabular-nums; }
 .handover-card {
   display: grid;
   align-content: space-between;

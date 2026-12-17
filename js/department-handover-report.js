@@ -8,6 +8,8 @@
     issuance: "Issuance To Lab → Laboratory & B-DEPT"
   };
   const departments = { laboratory: "Laboratory", b_dept: "B-DEPT" };
+  const balanceDepartments = { ...departments, last_qc: "Last QC" };
+  const balanceColumns = { opening: "Opening", in: "In", out: "Out", closing: "Closing" };
   const formatDate = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dubai", dateStyle: "medium", timeStyle: "medium"
   });
@@ -59,10 +61,10 @@
       const count = data.totals[route].sent;
       button.querySelector("strong").textContent = number.format(count);
       button.setAttribute("aria-label", routeLabel(route) + " · Transferred · " + number.format(count));
-      button.setAttribute("aria-pressed", String(route === data.route));
+      button.setAttribute("aria-pressed", String(state.view === "transfer" && route === data.route));
     }
 
-    state.results.hidden = !data.route;
+    state.results.hidden = !data.route || state.view !== "transfer";
     state.body.replaceChildren();
     if (!data.route) return;
     state.heading.textContent = routeLabel(data.route) + " · Transferred";
@@ -143,6 +145,105 @@
     </td></tr>`;
   }
 
+  function balanceCard() {
+    return `<section class="handover-direction">
+      <h3 id="department-balance-title">Department Balance</h3>
+      <table class="handover-summary handover-balance" aria-labelledby="department-balance-title"
+        data-no-table-filters data-no-serial data-preserve-table-layout>
+        <thead><tr><th scope="col">Department</th>
+          ${Object.values(balanceColumns).map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+        <tbody>${Object.entries(balanceDepartments).map(([key, name]) => `
+          <tr data-balance-row="${key}"><th scope="row">${name}</th>
+            <td data-balance-value="opening">—</td>
+            <td data-balance-value="in">—</td>
+            <td data-balance-value="out">—</td>
+            <td><button type="button" class="handover-card" data-balance-department="${key}" aria-pressed="false" disabled>
+              <strong data-balance-value="closing">—</strong>
+            </button></td>
+          </tr>`).join("")}</tbody>
+      </table>
+      <p class="activity-log-status" data-balance-status role="status"></p>
+    </section>`;
+  }
+
+  function validBalance(data, department, offset, asOf) {
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    return data?.version === "20261217-department-balance-1" && data.department === department &&
+      data.offset === offset && Number.isFinite(Date.parse(data.as_of)) && (!asOf || data.as_of === asOf) &&
+      Number.isFinite(Date.parse(data.closing_at)) && data.ambiguous === 0 && count(data.total) &&
+      Object.keys(balanceDepartments).every(key => {
+        const row = data.totals?.[key];
+        return row && Object.keys(balanceColumns).every(field => count(row[field])) &&
+          row.opening + row.in - row.out === row.closing;
+      }) && data.total === (department ? data.totals[department].closing : 0) &&
+      Array.isArray(data.rows) && data.rows.length === Math.max(0, Math.min(pageSize, data.total - offset)) &&
+      data.rows.every(row => row.id && Number.isFinite(Date.parse(row.entered_at))) &&
+      new Set(data.rows.map(row => row.id)).size === data.rows.length;
+  }
+
+  async function loadBalance(state, department = null, offset = 0, refresh = false) {
+    if (mounted !== state || !allowed()) return;
+    const balance = state.balance;
+    const ticket = ++balance.ticket;
+    const current = () => mounted === state && ticket === balance.ticket && allowed();
+    const asOf = refresh ? null : balance.snapshot;
+    balance.status.textContent = "Loading department balances…";
+    balance.status.classList.remove("is-error");
+    balance.previous.disabled = balance.next.disabled = true;
+    if (refresh) balance.buttons.forEach(button => { button.disabled = true; });
+    try {
+      const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc("get_department_balance_v1", {
+        ...state.filters, p_department: department, p_offset: offset, p_as_of: asOf
+      });
+      if (!current()) return;
+      if (error) throw error;
+      if (!validBalance(data, department, offset, asOf)) throw Error("Department balances could not be verified. Select Refresh.");
+      balance.snapshot = data.as_of;
+      balance.department = department;
+      balance.offset = offset;
+      balance.status.textContent = "Closing at " + formatDate.format(new Date(data.closing_at)) + " UAE";
+      for (const row of balance.rows) {
+        const key = row.dataset.balanceRow;
+        for (const value of row.querySelectorAll("[data-balance-value]")) {
+          value.textContent = number.format(data.totals[key][value.dataset.balanceValue]);
+        }
+        const button = row.querySelector("[data-balance-department]");
+        button.disabled = false;
+        button.setAttribute("aria-pressed", String(state.view === "balance" && key === department));
+        button.setAttribute("aria-label", balanceDepartments[key] + " · Closing · " + number.format(data.totals[key].closing));
+      }
+      balance.body.replaceChildren();
+      balance.results.hidden = state.view !== "balance" || !department;
+      if (balance.results.hidden) return;
+      balance.heading.textContent = balanceDepartments[department] + " · Closing Balance";
+      data.rows.forEach((item, index) => {
+        const row = balance.body.insertRow();
+        put(row, offset + index + 1);
+        const identifier = document.createElement("bdi");
+        identifier.textContent = item.imei || item.serial_number || "Not recorded";
+        if (item.imei || item.serial_number) identifier.setAttribute("data-gl-copy-identifier", "");
+        put(row, "").append(identifier);
+        put(row, item.model || "—");
+        put(row, item.storage_gb != null ? item.storage_gb + " GB" : "—");
+        put(row, item.color || "—");
+        put(row, formatDate.format(new Date(item.entered_at)));
+      });
+      balance.range.textContent = data.rows.length
+        ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + number.format(data.total)
+        : "0 phones";
+      balance.previous.disabled = offset === 0;
+      balance.next.disabled = offset + pageSize >= data.total;
+    } catch (error) {
+      if (!current()) return;
+      balance.results.hidden = true;
+      balance.body.replaceChildren();
+      balance.rows.forEach(row => row.querySelectorAll("[data-balance-value]").forEach(value => { value.textContent = "—"; }));
+      balance.buttons.forEach(button => { button.disabled = true; });
+      balance.status.textContent = error.message || "Department balances could not be loaded.";
+      balance.status.classList.add("is-error");
+    }
+  }
+
   function mount(host, rowCount) {
     unmount();
     if (!host || !allowed()) return;
@@ -168,7 +269,7 @@
               <tbody>${Object.entries(departments).map(([department, name]) => summaryRow(key + ":" + department, name)).join("")}</tbody>
               <tfoot>${summaryRow(key, "Total")}</tfoot>
             </table>
-          </section>`).join("")}</div>
+          </section>`).join("")}${balanceCard()}</div>
         <p class="activity-log-status" role="status" aria-live="polite"></p>
         <section data-handover-results hidden>
           <h3 data-handover-heading></h3>
@@ -182,6 +283,20 @@
             <button type="button" class="secondary-button" data-handover-next disabled>Next</button>
           </div>
         </section>
+        <section data-balance-results hidden>
+          <h3 data-balance-heading></h3>
+          <div class="handover-table" role="region" aria-label="Closing balance phone list" tabindex="0">
+            <table data-no-table-filters data-no-serial data-preserve-table-layout>
+              <thead><tr><th>S.No</th><th>IMEI / Serial</th><th>Model</th><th>GB</th><th>Color</th><th>In department since · UAE</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="activity-log-pages">
+            <button type="button" class="secondary-button" data-balance-prev disabled>Previous</button>
+            <span data-balance-range aria-live="polite"></span>
+            <button type="button" class="secondary-button" data-balance-next disabled>Next</button>
+          </div>
+        </section>
         <div data-lab-breakdown-host hidden></div>
       </section>`;
     const section = host.querySelector(".handover-report");
@@ -192,8 +307,22 @@
       status: find("[role=status]"), results: find("[data-handover-results]"), body: find("[data-handover-results] tbody"),
       heading: find("[data-handover-heading]"), range: find("[data-handover-range]"),
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
-      snapshot: null, route: null, offset: 0
+      snapshot: null, route: null, offset: 0, view: null,
+      balance: {
+        ticket: 0, snapshot: null, department: null, offset: 0,
+        buttons: [...section.querySelectorAll("[data-balance-department]")],
+        rows: [...section.querySelectorAll("[data-balance-row]")],
+        status: find("[data-balance-status]"), results: find("[data-balance-results]"),
+        body: find("[data-balance-results] tbody"), heading: find("[data-balance-heading]"),
+        range: find("[data-balance-range]"), previous: find("[data-balance-prev]"), next: find("[data-balance-next]")
+      }
     };
+    const balance = state.balance;
+
+    function refreshReports() {
+      void load(state, state.view === "transfer" ? state.route : null, 0, true);
+      void loadBalance(state, state.view === "balance" ? balance.department : null, 0, true);
+    }
 
     function today() {
       const fields = Object.fromEntries(formatField.formatToParts(new Date()).map(part => [part.type, part.value]));
@@ -201,7 +330,8 @@
       form.elements.p_from.value = day + "T00:00";
       form.elements.p_to.value = day + "T23:59";
       state.filters = {};
-      void load(state, null, 0, true);
+      state.view = null;
+      refreshReports();
     }
 
     for (const control of section.querySelectorAll("[data-date-filter]")) control.hidden = !canFilter();
@@ -209,10 +339,10 @@
       event.preventDefault();
       if (!canFilter()) return;
       state.filters = { p_from: form.elements.p_from.value, p_to: form.elements.p_to.value };
-      void load(state, state.route, 0, true);
+      refreshReports();
     });
     find("[data-handover-today]").addEventListener("click", today);
-    find("[data-handover-refresh]").addEventListener("click", () => void load(state, state.route, 0, true));
+    find("[data-handover-refresh]").addEventListener("click", refreshReports);
     const breakdown = find("[data-lab-breakdown-host]");
     find("[data-lab-breakdown]").addEventListener("click", event => {
       breakdown.hidden = !breakdown.hidden;
@@ -222,7 +352,22 @@
     });
     state.previous.addEventListener("click", () => void load(state, state.route, state.offset - pageSize));
     state.next.addEventListener("click", () => void load(state, state.route, state.offset + pageSize));
-    state.transferButtons.forEach(button => button.addEventListener("click", () => void load(state, button.dataset.route)));
+    state.transferButtons.forEach(button => button.addEventListener("click", () => {
+      state.view = "transfer";
+      state.route = button.dataset.route;
+      balance.results.hidden = true;
+      balance.buttons.forEach(count => count.setAttribute("aria-pressed", "false"));
+      void load(state, state.route);
+    }));
+    balance.buttons.forEach(button => button.addEventListener("click", () => {
+      state.view = "balance";
+      balance.department = button.dataset.balanceDepartment;
+      state.results.hidden = true;
+      state.transferButtons.forEach(count => count.setAttribute("aria-pressed", "false"));
+      void loadBalance(state, balance.department);
+    }));
+    balance.previous.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset - pageSize));
+    balance.next.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset + pageSize));
     today();
   }
 
