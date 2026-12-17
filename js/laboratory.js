@@ -381,7 +381,9 @@
   function actionCell(row) {
     const p=row.pf_plan||{},st=lineWorkflowState(row),d=lineDrafts.get(String(row.step_id))||{},servicesReady=p.services_saved||!p.services?.length,ready=!row.handover_unverified&&st.allIssued&&!st.pendingReturns.length&&servicesReady&&!d.partsDirty&&!d.servicesDirty;
     const send=st.hasParts||st.submitted||d.partsDirty;
-    return `${additionalMode(row)?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}" ${d.partsDirty&&d.parts?.length?'':'disabled'}>Order Additional Parts</button>`:send?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}">${st.submitted?'Update Parts list':'Send to Parts'}</button>`:''}<button type="button" class="line-save job-completed" data-complete-lab="${escapeHtml(row.step_id)}" ${ready?'':'disabled'}>Job Completed</button><small class="line-status" data-line-status>${row.handover_unverified?'Readiness not verified. Refresh this phone before transfer.':d.partsDirty||d.servicesDirty?'Save the changed list before completing the job':st.pendingReturns.length?'Waiting for Parts return review':!servicesReady?'Save the Lab services list':ready?'Ready to send to Final QC':!st.submitted?'Send the parts list to Parts':'Waiting for required parts'}</small>`;
+    const canHold=editable()&&st.submitted&&st.hasParts&&!st.allIssued&&row.assignment_clock?.running&&!d.partsDirty&&!d.servicesDirty;
+    const holdButton=canHold?'<button type="button" class="line-save" data-lab-parts-hold data-capability="entry" data-capability-page="lab_glass">Receive for Parts</button>':'';
+    return `${additionalMode(row)?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}" ${d.partsDirty&&d.parts?.length?'':'disabled'}>Order Additional Parts</button>`:send?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}">${st.submitted?'Update Parts list':'Send to Parts'}</button>`:''}<button type="button" class="line-save job-completed" data-complete-lab="${escapeHtml(row.step_id)}" ${ready?'':'disabled'}>Job Completed</button>${holdButton}<small class="line-status" data-line-status>${row.handover_unverified?'Readiness not verified. Refresh this phone before transfer.':d.partsDirty||d.servicesDirty?'Save the changed list before completing the job':st.pendingReturns.length?'Waiting for Parts return review':!servicesReady?'Save the Lab services list':ready?'Ready to send to Final QC':!st.submitted?'Send the parts list to Parts':'Waiting for required parts'}</small>`;
   }
   function activePartList(row){const parts=row.pf_plan?.parts||[];return parts.length?'<ul class="pp-active-parts">'+parts.map(p=>`<li><span>${escapeHtml(p.name)} × ${escapeHtml(p.quantity)} ${damageBadge(p)} <small>${Number(p.issued)>=Number(p.quantity)?'Issued':'Awaiting issue'}</small></span>${p.can_cancel?`<button type="button" data-cancel-part="${escapeHtml(p.request_id)}" aria-label="Remove unissued ${escapeHtml(p.name)}">Remove</button>`:''}</li>`).join('')+'</ul>':'<small>No active parts.</small>';}
   function returnableParts(row) {
@@ -1131,8 +1133,49 @@
       for (const item of buttons) item.disabled = false;
     }
   }
+  const partsHoldActions = new Map();
+  let receivingPartsHold = false;
+  async function receivePartsHold(button) {
+    const element = button.closest("tr[data-step-id]");
+    const row = rowData(element);
+    if (!row || labStopped || receivingPartsHold || !editable()) return;
+    if (window.GREENLOOP_LAB_PENDING_CONTEXT.hasDrafts()) {
+      setBoardMessage("Save or cancel your changes before receiving a phone.");
+      return;
+    }
+    const revision = row.pf_plan?.revision;
+    if (!Number.isSafeInteger(revision)) return;
+    if (!window.confirm("Confirm that you have received IMEI " + row.imei + " from the technician for Pending for Parts.")) return;
+    const key = row.step_id + ":" + revision;
+    const request = partsHoldActions.get(key) || crypto.randomUUID();
+    partsHoldActions.set(key,request);
+    button.disabled = true;
+    receivingPartsHold = true;
+    try {
+      const {data,error} = await getClient().rpc("receive_lab_parts_hold_v1",{
+        p_step_id:row.step_id, p_revision:revision, p_request_id:request
+      });
+      if (labStopped || !editable()) return;
+      if (error) throw error;
+      if (data?.held !== true || data.hold_id !== request) throw Error("Refresh to verify receipt.");
+      partsHoldActions.delete(key);
+      technicianRows = technicianRows.filter(phone => phone.step_id !== row.step_id);
+      if (focusedStepId === row.step_id) clearImeiFocus(false);
+      renderTechnicianLines();
+      document.dispatchEvent(new Event("greenloop:notifications-changed"));
+      await refreshAll();
+      if (!labStopped && editable()) showToast("Received into Pending for Parts.");
+    } catch (error) {
+      if (!labStopped && editable()) setBoardMessage(error.message || "Phone could not be received.");
+    } finally {
+      receivingPartsHold = false;
+      if (button.isConnected && !labStopped && editable()) button.disabled = false;
+    }
+  }
   technicianWorkRows.addEventListener("click", (event) => {
     if (!editable()) return;
+    const hold = event.target.closest("[data-lab-parts-hold]");
+    if (hold) { void receivePartsHold(hold); return; }
     const receipt = event.target.closest("[data-lab-receive-return]");
     if (receipt) { void confirmLabReceipt(receipt); return; }
     const add = event.target.closest("[data-add-choice]"); if (add) { addChoice(add); return; }

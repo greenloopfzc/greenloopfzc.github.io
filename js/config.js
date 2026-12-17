@@ -138,7 +138,7 @@ window.GREENLOOP_CONFIG = Object.freeze({
       }
       // Metadata never needs a complete phone inventory. Share only concurrent
       // reads; completed responses are not cached across workflow/access changes.
-      const leanReads=new Set(['get_rma_intake_v1','get_rma_cases_v1','get_rma_ready_report_v1','get_ready_stock_total_esim_v1','get_ready_stock_esim_v1','get_esim_stock_v1','get_lab_qc_handover_v1','get_pending_model_summary_v1','get_pending_model_summary_v2','get_stage_pending_age_v1','get_lab_technician_stock_summary_v1','get_lab_stock_workbench_v1','list_open_export_box_drafts_v1','get_qc_issuance_choices_v2','get_operational_receipt_labels_v1','get_lab_employee_board_v1','get_lab_technician_visibility_v1','get_stock_return_candidates_v1','get_stock_activity_reports_v1','get_ready_stock_daily_metrics_v2','get_ready_stock_received_activity_v1','get_scan_imei_identities_v1','get_sidebar_notification_counts_v1','get_workflow_notification_counts','get_qc_stage_notification_counts_v1','get_parts_pending_imei_counts_v1','get_shared_employees_v1','get_assignable_technicians','get_ranked_qc_dropdowns_v1','get_qc_work_options_v1','get_qc_issuance_options_v1','get_qc_issuance_choices_v1','get_final_qc_failure_options_v1','get_final_qc_rework_part_options_v1','get_final_qc_return_context_v1','get_imei_duplicate_stage_v1','get_entry_options','list_entry_options','get_suspicious_summary_v1','get_closing_stock_access_catalog_v1','get_damage_tv_employee_access_v1','get_office_access_settings_v1','get_user_tv_rotation_v1']);
+      const leanReads=new Set(['get_rma_intake_v1','get_rma_cases_v1','get_rma_ready_report_v1','get_ready_stock_total_esim_v1','get_ready_stock_esim_v1','get_esim_stock_v1','get_lab_qc_handover_v1','get_pending_model_summary_v1','get_pending_model_summary_v2','get_stage_pending_age_v1','get_lab_parts_holds_v1','get_lab_technician_stock_summary_v1','get_lab_stock_workbench_v1','list_open_export_box_drafts_v1','get_qc_issuance_choices_v2','get_operational_receipt_labels_v1','get_lab_employee_board_v1','get_lab_technician_visibility_v1','get_stock_return_candidates_v1','get_stock_activity_reports_v1','get_ready_stock_daily_metrics_v2','get_ready_stock_received_activity_v1','get_scan_imei_identities_v1','get_sidebar_notification_counts_v1','get_workflow_notification_counts','get_qc_stage_notification_counts_v1','get_parts_pending_imei_counts_v1','get_shared_employees_v1','get_assignable_technicians','get_ranked_qc_dropdowns_v1','get_qc_work_options_v1','get_qc_issuance_options_v1','get_qc_issuance_choices_v1','get_final_qc_failure_options_v1','get_final_qc_rework_part_options_v1','get_final_qc_return_context_v1','get_imei_duplicate_stage_v1','get_entry_options','list_entry_options','get_suspicious_summary_v1','get_closing_stock_access_catalog_v1','get_damage_tv_employee_access_v1','get_office_access_settings_v1','get_user_tv_rotation_v1']);
       const leanPending=new Map();let leanEpoch=0;
       const clearLean=()=>{leanEpoch++;leanPending.clear();};
       sharedClient.auth.onAuthStateChange(event=>{if(['SIGNED_OUT','SIGNED_IN','USER_UPDATED'].includes(event))clearLean();});
@@ -279,6 +279,7 @@ document.addEventListener("click", (event) => {
     item("Lab & Glass Issuance", "qc-issuance.html", "⇥", page === "qc-issuance.html"),
     item("Return/Replacement", "stock-return.html", "↩", page === "stock-return.html"),
     item("Lab & Glass", "laboratory.html", "⌁", (page === "laboratory.html" || page === "glass.html" || page === "lab-bulk-transfer.html" || page === "lab-overdue.html") && window.location.hash !== "#frame"),
+    item("Pending for Parts", "pending-for-parts.html", "◷", page === "pending-for-parts.html"),
     item("Parts", "parts.html", "▦", page === "parts.html"),
     item("Final QC", "final-qc.html", "◉", page === "final-qc.html"),
     item("B-DEPT", "laboratory.html#frame", "□", (page === "laboratory.html" && window.location.hash === "#frame") || page === "b-dept-report.html"),
@@ -451,6 +452,7 @@ document.querySelectorAll('a[href="receiving.html"]').forEach((link) => {
     "qc-issuance.html": "qc_issuance",
     "stock-return.html": "supplier_returns",
     "laboratory.html": "lab_glass",
+    "pending-for-parts.html": "lab_glass",
     "lab-bulk-transfer.html": "lab_glass",
     "lab-overdue.html": "lab_glass",
     "b-dept-report.html": "frame_department",

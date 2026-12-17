@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-global-imei-search="off">
+  <head>
+    <meta charset="utf-8">
+  <script src="js/appearance.js?v=20261111-ruby-obsidian-1"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d5c43">
+    <meta name="description" content="Phones received from Lab & Glass while waiting for parts.">
+    <title>Pending for Parts | Greenloop</title>
+  <script defer src="js/department-labels.js?v=20261207-bdept-name-1"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="js/imei-canonical.js?v=20261117-primary-imei-1"></script>
+<script defer src="js/imei-scan.js?v=20261118-lab-single-notice-1"></script>
+<script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
+  <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
+<script defer src="js/rpc-capabilities.js?v=20261217-lab-parts-hold-1"></script>
+<script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
+<link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
+<script defer src="js/office-access.js?v=20261024-office-access-1"></script>
+<link rel="stylesheet" href="css/stock-consistency.css?v=20261114-imei-transfer-desk-1">
+
+<script defer src="js/stock-consistency.js?v=20261207-manual-refresh-1"></script>
+<script defer src="js/batch-quantity-display.js?v=20261107-batch-quantity-labels-1"></script>
+<script src="complete-lists.js?v=20261113-stock-units-1" defer></script>
+  <script defer src="js/config.js?v=20261217-lab-parts-hold-1"></script>
+  <script defer src="js/login-activity.js?v=20261207-manual-refresh-1"></script>
+  <link rel="stylesheet" href="css/record-search.css?v=20261017-find-record-popup-1">
+  <script defer src="js/record-search.js?v=20261105-stock-consistency-1"></script>
+    <script defer src="js/part-notifications.js?v=20261207-manual-refresh-1"></script>
+      <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
+    <link rel="stylesheet" href="css/imei-stage-notice.css?v=20261102-imei-scan-location-1">
+  <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
+  <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
+  <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
+  <link rel="stylesheet" href="css/clean-layout.css?v=20261118-remove-workflow-help-2">
+  <script defer src="js/clean-layout.js?v=20261118-remove-workflow-help-2"></script>
+  <script defer src="js/suspicious-badge.js?v=20261207-manual-refresh-1"></script>
+
+
+
+<link rel="stylesheet" href="css/lab-overdue.css?v=20261216-overdue-downloads-1">
+
+
+  <script defer src="js/storage-options.js"></script>
+  <script defer src="js/pending-for-parts.js?v=20261217-lab-parts-hold-1"></script>
+  </head>
+<body class="app-page">
+    <div class="app-shell">
+      <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+        <div class="sidebar-top"><a class="app-brand" href="dashboard.html"><span class="gl-wordmark"><img src="assets/greenloop-fzc-logo.jpg" alt="Greenloop FZC" width="1280" height="427"></span></a><button id="close-menu" hidden aria-hidden="true" tabindex="-1" class="icon-button close-menu" type="button" aria-label="Close menu">×</button></div>
+        <nav class="sidebar-nav"></nav>
+        <div class="sidebar-user"><span class="user-avatar">SA</span><span><strong>System Admin</strong><small>Super Admin</small></span></div>
+      </aside>
+      <div id="menu-backdrop" class="menu-backdrop" hidden></div>
+      <main class="app-main">
+        <header class="topbar"><button id="open-menu" class="icon-button menu-button" type="button" aria-label="Open menu">☰</button><div class="breadcrumb"><a href="dashboard.html">Dashboard</a><span>/</span><strong>Pending for Parts</strong></div><div class="topbar-actions"><span class="live-chip">Live database</span></div></header>
+        <div class="page-content lo-page">
+          <section class="page-heading"><div><h1>Pending for Parts</h1></div>
+            <a class="secondary-button" href="laboratory.html">← Back to Lab &amp; Glass</a>
+          </section>
+          <p id="permission-message" class="access-message" role="status" hidden></p>
+          <section id="parts-hold-app" class="lo-panel" aria-label="Phones pending for parts" hidden>
+            <header class="lo-panel-heading">
+              <h2><strong id="parts-hold-count">—</strong> phones on hold</h2>
+              <button id="parts-hold-refresh" class="secondary-button" type="button" data-capability="view" data-search-read-only>Refresh</button>
+            </header>
+            <p id="parts-hold-message" class="lo-message" role="status" aria-live="polite"></p>
+            <div class="lo-table-wrap" role="region" aria-label="Pending for Parts list" tabindex="0">
+              <table class="lo-table" data-no-table-filters data-no-serial data-preserve-table-layout>
+                <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Model</th><th scope="col">GB</th>
+                  <th scope="col">Supplier</th><th scope="col">Stock / Batch</th><th scope="col">Technician</th>
+                  <th scope="col">Missing Parts</th><th scope="col">Received · UAE</th><th scope="col">Parts Wait</th><th scope="col">Action</th></tr></thead>
+                <tbody id="parts-hold-rows"></tbody>
+              </table>
+            </div>
+            <footer class="lo-pager">
+              <button id="parts-hold-prev" class="secondary-button" type="button" data-capability="view" data-search-read-only>Previous</button>
+              <span id="parts-hold-range" aria-live="polite"></span>
+              <button id="parts-hold-next" class="secondary-button" type="button" data-capability="view" data-search-read-only>Next</button>
+            </footer>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
