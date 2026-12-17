@@ -12,7 +12,15 @@
   background: var(--nm-card, #f5f7fa);
 }
 .handover-direction h3 { margin: 0 0 12px; font-size: 1rem; }
-.handover-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.handover-summary { width: 100%; table-layout: fixed; border-spacing: 0; }
+.handover-summary :is(th, td) { padding: 5px 3px; text-align: center; overflow-wrap: anywhere; }
+.handover-summary :is(th, td):first-child { width: 29%; text-align: left; }
+.handover-summary thead th { font-size: .78rem; line-height: 1.2; }
+.handover-summary tbody th, .handover-summary tfoot th { font-size: .85rem; }
+.handover-summary .handover-card { width: 100%; min-width: 0; padding: 7px 2px; }
+.handover-summary .handover-card strong { font-size: 1.1rem; }
+.handover-summary tfoot :is(th, td) { border-top: 1px solid var(--nm-line, #c8d5dd); }
+.handover-summary tfoot .handover-card { background: var(--nm-surface, var(--nm-card, #f5f7fa)); font-weight: 700; }
 .handover-card {
   display: grid;
   align-content: space-between;

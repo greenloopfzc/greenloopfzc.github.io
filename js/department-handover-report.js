@@ -7,6 +7,7 @@
     from_qc: "Last QC → Laboratory & B-DEPT",
     issuance: "Issuance To Lab → Laboratory & B-DEPT"
   };
+  const departments = { laboratory: "Laboratory", b_dept: "B-DEPT" };
   const metrics = { sent: "Sent", received: "Received", awaiting: "Awaiting Receive" };
   const formatDate = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dubai", dateStyle: "medium", timeStyle: "medium"
@@ -24,6 +25,14 @@
     window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
     mounted?.section.remove();
     mounted = null;
+  }
+
+  function routeLabel(scope) {
+    const [direction, department] = scope.split(":");
+    if (!department) return directions[direction];
+    const name = departments[department];
+    if (direction === "to_qc") return name + " → Last QC";
+    return (direction === "from_qc" ? "Last QC" : "Issuance To Lab") + " → " + name;
   }
 
   function label(code) {
@@ -58,14 +67,14 @@
       const count = data.totals[button.dataset.route][button.dataset.metric];
       const { route, metric } = button.dataset;
       button.querySelector("strong").textContent = number.format(count);
-      button.setAttribute("aria-label", directions[route] + " · " + metrics[metric] + " · " + number.format(count));
+      button.setAttribute("aria-label", routeLabel(route) + " · " + metrics[metric] + " · " + number.format(count));
       button.setAttribute("aria-pressed", String(route === data.route && metric === data.metric));
     }
 
     state.results.hidden = !data.route;
     state.body.replaceChildren();
     if (!data.route) return;
-    state.heading.textContent = directions[data.route] + " · " + metrics[data.metric];
+    state.heading.textContent = routeLabel(data.route) + " · " + metrics[data.metric];
     data.rows.forEach((item, index) => {
       const row = state.body.insertRow();
       put(row, data.offset + index + 1);
@@ -93,14 +102,22 @@
 
   function isValid(data, route, metric, offset) {
     const count = n => Number.isSafeInteger(n) && n >= 0;
+    const [direction, department] = route?.split(":") || [];
+    const validGroup = group => group && Object.keys(metrics).every(name => count(group[name])) &&
+      group.sent === group.received + group.awaiting;
     return data?.version === "20261217-department-handovers-1" && Number.isFinite(Date.parse(data.as_of)) &&
       data.route === route && data.metric === metric && data.offset === offset && count(data.total) &&
       Object.keys(directions).every(key => {
-        const group = data.totals?.[key];
-        return group && Object.keys(metrics).every(name => count(group[name])) && group.sent === group.received + group.awaiting;
+        const combined = data.totals?.[key];
+        const breakdown = Object.keys(departments).map(desk => data.totals?.[key + ":" + desk]);
+        return validGroup(combined) && breakdown.every(validGroup) && Object.keys(metrics).every(name =>
+          combined[name] === breakdown.reduce((sum, group) => sum + group[name], 0));
       }) &&
+      data.total === (route ? data.totals[route][metric] : 0) &&
       Array.isArray(data.rows) && data.rows.length === Math.max(0, Math.min(pageSize, data.total - offset)) &&
-      data.rows.every(row => count(row.elapsed_seconds) && Number.isFinite(Date.parse(row.sent_at)) &&
+      data.rows.every(row => row.route === direction && Object.hasOwn(departments, row.department) &&
+        (!department || row.department === department) &&
+        count(row.elapsed_seconds) && Number.isFinite(Date.parse(row.sent_at)) &&
         (!row.received_at || Number.isFinite(Date.parse(row.received_at))));
   }
 
@@ -139,6 +156,13 @@
     }
   }
 
+  function summaryRow(route, name) {
+    const cells = Object.keys(metrics).map(metric =>
+      '<td><button type="button" class="handover-card" data-route="' + route + '" data-metric="' + metric +
+      '" aria-pressed="false" disabled><strong>—</strong></button></td>');
+    return '<tr><th scope="row">' + name + '</th>' + cells.join("") + '</tr>';
+  }
+
   function mount(host, rowCount) {
     unmount();
     if (!host || !allowed()) return;
@@ -156,11 +180,15 @@
           </div>
         </form>
         <div class="handover-cards">${Object.entries(directions).map(([key, title]) => `
-          <section class="handover-direction"><h3>${title}</h3><div class="handover-metrics">
-            ${Object.entries(metrics).map(([metric, name]) => `<button type="button" class="handover-card"
-              data-route="${key}" data-metric="${metric}" aria-pressed="false" disabled>
-              <span>${name}</span><strong>—</strong></button>`).join("")}
-          </div></section>`).join("")}</div>
+          <section class="handover-direction">
+            <h3 id="handover-route-${key}">${title}</h3>
+            <table class="handover-summary" aria-labelledby="handover-route-${key}"
+              data-no-table-filters data-no-serial data-preserve-table-layout>
+              <thead><tr><th scope="col">Department</th>${Object.values(metrics).map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+              <tbody>${Object.entries(departments).map(([department, name]) => summaryRow(key + ":" + department, name)).join("")}</tbody>
+              <tfoot>${summaryRow(key, "Total")}</tfoot>
+            </table>
+          </section>`).join("")}</div>
         <p class="handover-note">Dates filter when phones were sent. Awaiting Receive includes visits with no receipt recorded.</p>
         <p class="activity-log-status" role="status" aria-live="polite"></p>
         <section data-handover-results hidden>
@@ -182,7 +210,7 @@
     const form = find("form");
     const state = mounted = {
       section, ticket: 0, filters: {}, metricButtons: [...section.querySelectorAll("[data-route]")],
-      status: find("[role=status]"), results: find("[data-handover-results]"), body: find("tbody"),
+      status: find("[role=status]"), results: find("[data-handover-results]"), body: find("[data-handover-results] tbody"),
       heading: find("[data-handover-heading]"), range: find("[data-handover-range]"),
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
       snapshot: null, route: null, metric: null, offset: 0
