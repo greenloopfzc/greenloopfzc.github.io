@@ -382,8 +382,8 @@
     const p=row.pf_plan||{},st=lineWorkflowState(row),d=lineDrafts.get(String(row.step_id))||{},servicesReady=p.services_saved||!p.services?.length,ready=!row.handover_unverified&&st.allIssued&&!st.pendingReturns.length&&servicesReady&&!d.partsDirty&&!d.servicesDirty;
     const send=st.hasParts||st.submitted||d.partsDirty;
     const canHold=editable()&&st.submitted&&st.hasParts&&!st.allIssued&&row.assignment_clock?.running&&!d.partsDirty&&!d.servicesDirty;
-    const holdButton=canHold?'<button type="button" class="line-save" data-lab-parts-hold data-capability="entry" data-capability-page="lab_glass">Receive for Parts</button>':'';
-    return `${additionalMode(row)?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}" ${d.partsDirty&&d.parts?.length?'':'disabled'}>Order Additional Parts</button>`:send?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}">${st.submitted?'Update Parts list':'Send to Parts'}</button>`:''}<button type="button" class="line-save job-completed" data-complete-lab="${escapeHtml(row.step_id)}" ${ready?'':'disabled'}>Job Completed</button>${holdButton}<small class="line-status" data-line-status>${row.handover_unverified?'Readiness not verified. Refresh this phone before transfer.':d.partsDirty||d.servicesDirty?'Save the changed list before completing the job':st.pendingReturns.length?'Waiting for Parts return review':!servicesReady?'Save the Lab services list':ready?'Ready to send to Final QC':!st.submitted?'Send the parts list to Parts':'Waiting for required parts'}</small>`;
+    const holdButton=`<button type="button" class="line-save" data-lab-parts-hold data-capability="entry" data-capability-page="lab_glass" aria-label="Send to Pending for Parts" ${canHold?'':'disabled title="Available after submitting a parts order with unissued parts"'}>Send To Pendings</button>`;
+    return `${additionalMode(row)?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}" ${d.partsDirty&&d.parts?.length?'':'disabled'}>Order Additional Parts</button>`:send?`<button type="button" class="line-save order-parts" data-order-parts="${escapeHtml(row.step_id)}">${st.submitted?'Update Parts list':'Send to Parts'}</button>`:''}<div class="lab-destination-actions"><button type="button" class="line-save job-completed" data-complete-lab="${escapeHtml(row.step_id)}" ${ready?'':'disabled'}>Job Completed</button>${holdButton}</div><small class="line-status" data-line-status>${row.handover_unverified?'Readiness not verified. Refresh this phone before transfer.':d.partsDirty||d.servicesDirty?'Save the changed list before completing the job':st.pendingReturns.length?'Waiting for Parts return review':!servicesReady?'Save the Lab services list':ready?'Ready to send to Last QC':!st.submitted?'Send the parts list to Parts':'Waiting for required parts'}</small>`;
   }
   function activePartList(row){const parts=row.pf_plan?.parts||[];return parts.length?'<ul class="pp-active-parts">'+parts.map(p=>`<li><span>${escapeHtml(p.name)} × ${escapeHtml(p.quantity)} ${damageBadge(p)} <small>${Number(p.issued)>=Number(p.quantity)?'Issued':'Awaiting issue'}</small></span>${p.can_cancel?`<button type="button" data-cancel-part="${escapeHtml(p.request_id)}" aria-label="Remove unissued ${escapeHtml(p.name)}">Remove</button>`:''}</li>`).join('')+'</ul>':'<small>No active parts.</small>';}
   function returnableParts(row) {
@@ -801,7 +801,7 @@
   function markLineChanged(row,kind='part') {
     editVersion+=1;row.dataset.dirty='true';
     const actions=row.querySelector('.lab-line-actions'),template=document.createElement('template');template.innerHTML=actionCell(rowData(row));
-    for(const selector of ['[data-order-parts]','[data-complete-lab]','[data-line-status]']){const next=template.content.querySelector(selector),current=actions.querySelector(selector);if(current&&next){current.textContent=next.textContent;current.disabled=next.disabled;}else if(next)actions.prepend(next);}
+    for(const selector of ['[data-order-parts]','[data-complete-lab]','[data-lab-parts-hold]','[data-line-status]']){const next=template.content.querySelector(selector),current=actions.querySelector(selector);if(current&&next){current.textContent=next.textContent;current.disabled=next.disabled;}else if(next)actions.prepend(next);}
 
     const serviceButton=row.querySelector('[data-save-services]');if(kind==='service'&&serviceButton)serviceButton.disabled=false;
   }
@@ -848,7 +848,7 @@
     setSubmitting(button, false);
     if (error) { setBoardMessage(error.message);await transferReadiness().show([transferReadiness().errorIssue(saved.imei,error)],{input:technicianImeiScan,isCurrent:current,title:'Transfer not confirmed',summary:'Refresh this phone before retrying.'});return; }
     button.closest("tr").dataset.saved = "yes";
-    showToast("Job completed. Phone sent to Final QC.");
+    showToast("Job completed. Phone sent to Last QC.");
     document.dispatchEvent(new CustomEvent("greenloop:notifications-changed"));
     await refreshAll();
   }
@@ -976,7 +976,7 @@
       });
       document.dispatchEvent(new CustomEvent("greenloop:notifications-changed"));
       await refreshAll();
-      showToast(data.count+" phone(s) sent to Final QC.");
+      showToast(data.count+" phone(s) sent to Last QC.");
     } catch(error){
       if(!canSaveFrame()) return;
       setBoardMessage(saved?"Phones were sent. Select Refresh to update the queue.":error.message||"Could not confirm completion. Retry the same selection.");

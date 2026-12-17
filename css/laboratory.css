@@ -54,6 +54,8 @@ body:not(.frame-mode) .technician-lines-table > tbody > tr > td { border-right: 
 .lab-repeat-select { width: 100%; min-height: 31px; border: 1px solid #cfe0d5; border-radius: 6px; padding: 4px 6px; color: #294334; background: #fff; font: inherit; font-size: .61rem; }
 .lab-repeat-select:disabled { color: #89958e; background: #f4f6f5; cursor: not-allowed; }
 .lab-line-actions { display: grid; align-content: center; gap: 5px; padding: 9px; background: #edf7f1; }
+.lab-destination-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; grid-column: 1 / -1; }
+.lab-destination-actions .line-save { min-width: 0; height: 100%; white-space: normal; }
 .lab-line-actions .line-save.complete { background: #155d83; }
 .line-save.order-parts { background: #087451; }
 .line-save.job-completed { background: #196b91; }

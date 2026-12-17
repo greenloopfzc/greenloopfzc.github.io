@@ -273,6 +273,8 @@
 ;(function (root) {
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, {
     get_lab_parts_holds_v1: {page: "lab_glass", capability: "view", read: true},
+    lookup_lab_bulk_destinations_v1: {page: "lab_glass", capability: "entry", read: true},
+    receive_lab_parts_holds_bulk_v1: {page: "lab_glass", capability: "entry"},
     receive_lab_parts_hold_v1: {page: "lab_glass", capability: "entry"},
     issue_back_lab_parts_hold_v1: {page: "lab_glass", capability: "entry"}
   });

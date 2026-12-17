@@ -2,7 +2,7 @@
   'use strict';
   const labels = ['S.No', 'IMEI', 'Model', 'GB', 'Color', 'Grade', 'Stock / Batch', 'Required parts', 'Services / work required'];
   const pageWidth = 841.89, margin = 32, columnWidths = [28,92,62,36,50,40,135,150,184.89];
-  const heading = report => report.issuance ? 'Lab & Glass Issuance' : 'Initial QC Handover';
+  const heading = report => report.issuance ? 'Issuance To Lab' : '1st QC Handover';
   const date = value => new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Dubai', day:'2-digit', month:'short', year:'numeric'}).format(new Date(value)) + ' UAE';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function validate(input) {
@@ -34,7 +34,7 @@
   const compare=new Intl.Collator('en',{numeric:true,sensitivity:'base'}).compare;
   const colorSpecificPart=/\bhousing\b|\b(?:back|rear)[\s-]+(?:glass|cover)\b/i;
   const emphasis=col=>col===1||col===5||col===6;
-  const clean=value=> (root.GREENLOOP_B_DEPT_LABEL?.(value) ?? String(value??'')).replace(/[\u2010-\u2015]/g,'-');
+  const clean=value=> (root.GREENLOOP_WORKFLOW_LABEL?.(value) ?? String(value??'')).replace(/[\u2010-\u2015]/g,'-');
 
   function batchQty(row){
     const quantity=row.batchQuantity??String(row.batch??'').match(/-\((\d+)\)$/)?.[1];
@@ -204,10 +204,10 @@
       plan.widths.map(width=>'<col style="width:'+width+'pt">').join('')+'</colgroup><thead><tr>'+
       plan.headers.map(lines=>'<th scope="col">'+lines.map(escape).join('<br>')+'</th>').join('')+'</tr></thead><tbody>'+rows+
       '</tbody><tfoot><tr><td colspan="9">PHONES ON THIS PAGE: '+plan.rows.length+'</td></tr></tfoot></table>';
-    const sheet='<section class="sheet"><header>'+brand+'<h1>Lab &amp; Glass Issuance</h1><p style="font-size:'+plan.metaSize+'pt">'+escape(plan.meta)+'</p></header>'+
+    const sheet='<section class="sheet"><header>'+brand+'<h1>Issuance To Lab</h1><p style="font-size:'+plan.metaSize+'pt">'+escape(plan.meta)+'</p></header>'+
       phoneTable+partsSummaryHtml(plan)+
       '<footer><span>'+escape(plan.report.phase)+' | S.No 1-'+plan.rows.length+'</span><span>Page 1 of 1</span></footer></section>';
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lab &amp; Glass Issuance</title><style>'+
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Issuance To Lab</title><style>'+
       '@page{size:A4 portrait;margin:30pt}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:Arial,sans-serif;color:#17342e;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
       '.sheet{width:535pt;margin-inline:auto}header{height:67pt;position:relative;text-align:center}'+
       '.sheet-logo{position:absolute;left:0;top:0;width:100pt;height:22pt;overflow:hidden;text-align:left;color:#146448}.sheet-logo img{position:absolute;width:118.519pt;height:39.537pt;left:-10.185pt;top:-9.26pt}'+
@@ -240,7 +240,7 @@
       const bytes=new Uint8Array(options.logo);
       logo=bytes[0]===137?await doc.embedPng(bytes):await doc.embedJpg(bytes);
     }
-    doc.setTitle('Lab & Glass Issuance - '+r.technician);
+    doc.setTitle('Issuance To Lab - '+r.technician);
     doc.setAuthor('Greenloop FZC');
     const page=doc.addPage([W,H]);
     const text=(value,x,y,size,heavy=false,color=ink)=>page.drawText(clean(value),{x,y,size,font:heavy?bold:font,color});
@@ -251,7 +251,7 @@
       page.drawImage(logo,{x:M-110*scale,y:base-(427-100-230)*scale,width:1280*scale,height:427*scale});
       page.pushOperators(lib.popGraphicsState());
     }else text('GREENLOOP FZC',M,H-M-15,15,true,green);
-    center('Lab & Glass Issuance',M,H-M-40,W-2*M,17,true);
+    center('Issuance To Lab',M,H-M-40,W-2*M,17,true);
     center(plan.meta,M,H-M-54,W-2*M,plan.metaSize);
     let y=H-tableOffset,x=tableX;
     plan.headers.forEach((lines,col)=>{
@@ -324,7 +324,7 @@
     const report = validate(input), logoUrl = options.logoUrl || 'assets/greenloop-fzc-logo.jpg';
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + escape(heading(report)) + ' - ' + escape(report.technician) + '</title><style>' +
       '@page{size:A4 landscape;margin:11.289mm}*{box-sizing:border-box}body{font:8.5pt Arial,sans-serif;color:#142d34;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{width:100%;max-width:100%}table{border-collapse:collapse;width:100%;table-layout:fixed}thead{display:table-header-group}th,td{border:0.5pt solid #beced2;padding:4.5pt;text-align:center;vertical-align:middle;overflow-wrap:anywhere;white-space:pre-line;line-height:1.25}tbody tr{break-inside:avoid;page-break-inside:avoid}thead .heading th{border:0;padding:0 0 10pt;background:white;font-weight:normal;white-space:normal}.brand-row{display:flex;align-items:center;justify-content:space-between;gap:16pt}.brand{flex:none;position:relative;overflow:hidden;width:160pt;height:34.074pt}.brand img{position:absolute;width:189.63pt;height:63.259pt;max-width:none;left:-16.296pt;top:-14.815pt}.document-type{min-width:0;text-align:right;overflow-wrap:anywhere;font-size:8pt;font-weight:bold;letter-spacing:1pt;color:#006d50}.title-row{display:flex;justify-content:space-between;align-items:baseline;gap:16pt;margin:13pt 0 10pt;padding-bottom:10pt;border-bottom:1pt solid #bacdce}.title{min-width:0;overflow-wrap:anywhere;font-size:16pt;font-weight:bold;margin:0}.meta{flex:none;max-width:45%;overflow-wrap:anywhere;font-size:8pt;color:#50666b;text-align:right}.summary{display:flex;gap:8pt}.summary-card{border:0.5pt solid #c0d0d4;background:#f7faf9;padding:9pt 11pt}.technician{flex:1;min-width:0}.summary-label{display:block;font-size:8pt;font-weight:bold;color:#50666b;letter-spacing:.4pt;margin-bottom:6pt}.technician-name{font-size:11pt;font-weight:bold;color:#173d35;overflow-wrap:anywhere}.phone-total{width:30%;background:#e6f2eb}.phone-total strong{font-size:18pt;color:#006d50}.columns th{background:#e5f1eb;color:#173d35;font-size:8pt;font-weight:bold;vertical-align:middle;border-bottom:1pt solid #087451}tbody tr:nth-child(even){background:#f3f7f7}.total td{font-weight:bold;background:#e5f1eb;padding:9pt}.total td:last-child{text-align:right;color:#006d50}tfoot td{border:0;padding:10pt 0 0;font-size:7.5pt;color:#50666b}</style></head><body>' +
-      '<table><colgroup>' + columnWidths.map(width => '<col style="width:' + (100*width/(pageWidth-2*margin)).toFixed(6) + '%">').join('') + '</colgroup><thead><tr class="heading"><th colspan="9"><div class="brand-row"><div class="brand"><img src="' + escape(logoUrl) + '" alt="Greenloop FZC"></div><span class="document-type">' + (report.issuance ? 'LAB &amp; GLASS / HANDOVER' : 'INITIAL QC / HANDOVER') + '</span></div><div class="title-row"><h1 class="title">' + escape(heading(report)) + '</h1><span class="meta">Prepared: ' + escape(date(report.generatedAt)) + '</span></div><div class="summary"><div class="summary-card technician"><span class="summary-label">TECHNICIAN</span><span class="technician-name">' + escape(report.technician) + '</span></div><div class="summary-card phone-total"><span class="summary-label">TOTAL PHONES</span><strong>' + report.total + '</strong></div></div></th></tr><tr class="columns">' + labels.map(l => '<th>' + escape(l) + '</th>').join('') + '</tr></thead><tbody>' +
+      '<table><colgroup>' + columnWidths.map(width => '<col style="width:' + (100*width/(pageWidth-2*margin)).toFixed(6) + '%">').join('') + '</colgroup><thead><tr class="heading"><th colspan="9"><div class="brand-row"><div class="brand"><img src="' + escape(logoUrl) + '" alt="Greenloop FZC"></div><span class="document-type">' + (report.issuance ? 'Laboratory / HANDOVER' : '1st QC / HANDOVER') + '</span></div><div class="title-row"><h1 class="title">' + escape(heading(report)) + '</h1><span class="meta">Prepared: ' + escape(date(report.generatedAt)) + '</span></div><div class="summary"><div class="summary-card technician"><span class="summary-label">TECHNICIAN</span><span class="technician-name">' + escape(report.technician) + '</span></div><div class="summary-card phone-total"><span class="summary-label">TOTAL PHONES</span><strong>' + report.total + '</strong></div></div></th></tr><tr class="columns">' + labels.map(l => '<th>' + escape(l) + '</th>').join('') + '</tr></thead><tbody>' +
       report.rows.map((r, i) => '<tr>' + values(r, i).map(v => '<td>' + escape(v) + '</td>').join('') + '</tr>').join('') + '<tr class="total"><td colspan="8">TOTAL PHONES</td><td>' + report.total + '</td></tr></tbody><tfoot><tr><td colspan="9">Greenloop FZC - ' + escape(heading(report)) + ' technician handover. Prepared from saved inspections and confirmed transfers in this page session.</td></tr></tfoot></table></body></html>';
   }
   async function create(input, options = {}) {
@@ -367,7 +367,7 @@
         page.pushOperators(lib.pushGraphicsState(),lib.rectangle(M,base,160,height),lib.clip(),lib.endPath());
         page.drawImage(logo,{x:M-crop.x*scale,y:base-(427-crop.y-crop.height)*scale,width:1280*scale,height:427*scale});page.pushOperators(lib.popGraphicsState());
       }else draw('GREENLOOP FZC',M,H-47,24,bold,green);
-      const type=report.issuance?'LAB & GLASS / HANDOVER':'INITIAL QC / HANDOVER';draw(type,W-M-bold.widthOfTextAtSize(type,8),H-38,8,bold,green);
+      const type=report.issuance?'Laboratory / HANDOVER':'1st QC / HANDOVER';draw(type,W-M-bold.widthOfTextAtSize(type,8),H-38,8,bold,green);
       draw(heading(report),M,H-80,16,bold);
       const stamp='Prepared: '+date(report.generatedAt);draw(stamp,W-M-regular.widthOfTextAtSize(stamp,8),H-80,8,regular,muted);
       page.drawLine({start:{x:M,y:H-94},end:{x:W-M,y:H-94},thickness:.75,color:line});

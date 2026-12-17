@@ -5,6 +5,12 @@
   const legacyDestination=/\b((?:sent|routed|returned|moved) to )frame\b(?=$|[.,;:!?])/gi;
   const display=value=>String(value??"").replace(legacy,"B-DEPT").replace(legacyDestination,"$1B-DEPT");
   root.GREENLOOP_B_DEPT_LABEL=display;
+  const workflowLabel=value=>display(value)
+    .replace(/\bLab\s*(?:&(?:amp;)?|and)\s*Glass\s+Issuance\b/gi,"Issuance To Lab")
+    .replace(/\b(?:Initial|1st)\s+QC\b/gi,"1st QC")
+    .replace(/\b(?:Final|Last)\s+QC\b/gi,"Last QC")
+    .replace(/\bLab\s*(?:&(?:amp;)?|and)\s*Glass(?:\s*(?:—|-)\s*(?:Laboratory|Glass)\b)?\b/gi,"Laboratory");
+  root.GREENLOOP_WORKFLOW_LABEL=workflowLabel;
 
   const document=root.document;
   if(!document) return;
@@ -15,7 +21,7 @@
     if(node.nodeType===3){
       const parent=node.parentElement;
       if(!parent || parent.closest(excluded)) return;
-      const value=display(node.data);
+      const value=workflowLabel(node.data);
       if(value===node.data) return;
       // An option without an explicit value submits its original label.
       const option=parent.closest("option");
@@ -27,7 +33,7 @@
     for(const attr of attributes){
       const old=node.getAttribute(attr);
       if(old===null) continue;
-      const value=display(old);
+      const value=workflowLabel(old);
       if(value!==old) node.setAttribute(attr,value);
     }
   }

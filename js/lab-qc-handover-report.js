@@ -4,7 +4,7 @@
   const size = 50;
   const metrics = [
     ["completed", "Lab Completed", "phones"],
-    ["received", "Final QC Received", "received"],
+    ["received", "Last QC Received", "received"],
     ["missing", "No QC Receipt Recorded", "missing"],
     ["receipts", "All QC Receipts in Range", "receipts"]
   ];
@@ -67,7 +67,7 @@
     }
     const summary = data.mode === "technicians";
     const headings = summary ? ["S.No", "Technician", ...metrics.map(([, label]) => label)]
-      : ["S.No", "IMEI / Model", "Technician", "Lab Completed · By", "Final QC Received · By", "Time to QC / Waiting"];
+      : ["S.No", "IMEI / Model", "Technician", "Lab Completed · By", "Last QC Received · By", "Time to QC / Waiting"];
     state.header.replaceChildren(...headings.map(label => {
       const th = document.createElement("th");
       th.scope = "col";
@@ -168,7 +168,7 @@
     unmount();
     rowCount.textContent = "UAE time";
     host.innerHTML = `
-      <section class="handover-report" aria-label="Lab to Final QC Handover" data-capability="report_lab_qc_handover" data-capability-page="reports">
+      <section class="handover-report" aria-label="Lab to Last QC Handover" data-capability="report_lab_qc_handover" data-capability-page="reports">
         <form class="activity-log-filters">
           <label>From (UAE)<input name="p_from" type="datetime-local" data-capability="report_lab_qc_handover_search" data-capability-page="reports" required></label>
           <label>To (UAE)<input name="p_to" type="datetime-local" data-capability="report_lab_qc_handover_search" data-capability-page="reports" required></label>
@@ -182,7 +182,7 @@
           <button type="button" class="handover-card" data-handover-card="${name}" disabled>
             <span>${label}</span><strong>—</strong>
           </button>`).join("")}</div>
-        <p class="handover-note">Final QC Received counts phones from the selected Lab completions. All QC Receipts in Range also includes Lab handovers completed before From. A rework handover counts as a separate visit.</p>
+        <p class="handover-note">Last QC Received counts phones from the selected Lab completions. All QC Receipts in Range also includes Lab handovers completed before From. A rework handover counts as a separate visit.</p>
         <p class="activity-log-status" role="status"></p>
         <div data-handover-results hidden>
           <div class="handover-result-heading"><h3></h3><button type="button" class="secondary-button" data-handover-back>Back to technicians</button></div>

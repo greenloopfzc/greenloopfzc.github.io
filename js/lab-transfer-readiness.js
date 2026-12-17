@@ -30,13 +30,13 @@
     return text.length>100?'Check failed. Refresh and retry.':text;
   }
   function valid(p){return p&&typeof p.device_id==='string'&&/^\d{15}$/.test(p.imei)&&typeof p.ready==='boolean'&&Array.isArray(p.reasons)&&p.reasons.every(s=>typeof s==='string'&&s.trim())&&typeof p.selection_token==='string'&&p.selection_token&&p.readiness_version===version&&typeof p.current_stage==='string'&&p.current_stage.trim()&&(!p.ready||typeof p.step_id==='string'&&p.step_id&&labStates.includes(p.status)&&!p.reasons.length)&&(!p.ready?p.reasons.length>0:true);}
-  async function check(imei,isCurrent=()=>true){
+  async function check(imei,isCurrent=()=>true,routine='lookup_lab_bulk_phone_v1'){
     if(!allowed()||window.GREENLOOP_CAN?.('entry','lab_glass')!==true)throw Error('Lab Job Completed access is required.');
     let timer;try{
-      const result=await Promise.race([window.GREENLOOP_GET_CLIENT().rpc('lookup_lab_bulk_phone_v1',{p_imei:imei}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Phone readiness could not be checked. Scan again to retry.')),12000);})]);
+      const result=await Promise.race([window.GREENLOOP_GET_CLIENT().rpc(routine,{p_imei:imei}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Phone readiness could not be checked. Scan again to retry.')),12000);})]);
       if(!isCurrent()||!allowed())return null;
       if(result.error)throw result.error;
-      if(!valid(result.data))throw Error('Phone readiness could not be verified. Install the Lab transfer readiness update, then refresh and retry.');
+      if(!valid(result.data)||(routine==='lookup_lab_bulk_destinations_v1'&&typeof result.data.parts_hold_ready!=='boolean'))throw Error('Phone readiness could not be verified. Install the Lab transfer readiness update, then refresh and retry.');
       return result.data;
     }finally{clearTimeout(timer);}
   }

@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const loads=new Map(),clean=v=> (root.GREENLOOP_B_DEPT_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+  const loads=new Map(),clean=v=> (root.GREENLOOP_WORKFLOW_LABEL?.(v) ?? String(v??'')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),xml=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const date=v=>v?new Date(v).toLocaleDateString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'Not recorded';
   function library(name,path){if(root[name])return Promise.resolve(root[name]);if(!loads.has(name))loads.set(name,new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=path;s.onload=()=>root[name]?resolve(root[name]):reject(Error('Export library unavailable.'));s.onerror=()=>{loads.delete(name);s.remove();reject(Error('Export library could not load. Retry.'));};document.head.append(s);}));return loads.get(name);}
   function check(allowed){if(!allowed())throw Error('Report access or selection changed. Reload and retry.');}

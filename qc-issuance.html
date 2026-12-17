@@ -11,8 +11,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0d5c43">
     <meta name="description" content="Scan-first Initial QC for Greenloop devices.">
-    <title>Lab &amp; Glass Issuance | Greenloop</title>
-  <script defer src="js/department-labels.js?v=20261207-bdept-name-1"></script>
+    <title>Issuance To Lab | Greenloop</title>
+  <script defer src="js/department-labels.js?v=20261217-lab-bulk-parts-1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -57,7 +57,7 @@
   <script defer src="js/suspicious-badge.js?v=20261207-manual-refresh-1"></script>
 <link rel="stylesheet" href="css/qc-issuance.css?v=20261211-rapid-imei-1">
 <link rel="stylesheet" href="css/qc-handover.css?v=20261030-qc-handover-1">
-<script defer src="js/qc-handover-pdf.js?v=20261207-bdept-name-1"></script>
+<script defer src="js/qc-handover-pdf.js?v=20261217-lab-bulk-parts-1"></script>
 <script defer src="js/qc-handover.js?v=20261120-issuance-readable-a4-1"></script>
   <script defer src="js/qc-fast-loader.js?v=20261117-scanner-loading-1"></script>
   <script defer src="js/qc-issuance.js?v=20261211-rapid-imei-1"></script>
@@ -67,8 +67,8 @@
   <link rel="stylesheet" href="css/stage-model-summary.css?v=20261210-model-summary-view-1">
   <script defer src="js/stage-model-summary.js?v=20261210-model-summary-view-1"></script>
   <link rel="stylesheet" href="css/stage-pending-age.css?v=20261216-pending-count-contrast-1">
-  <script defer src="js/report-downloads.js?v=20261216-overdue-downloads-1"></script>
-  <script defer src="js/stage-pending-age.js?v=20261216-stage-pending-list-1"></script>
+  <script defer src="js/report-downloads.js?v=20261217-lab-bulk-parts-1"></script>
+  <script defer src="js/stage-pending-age.js?v=20261217-lab-bulk-parts-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -96,7 +96,7 @@
       <main class="app-main">
         <header class="topbar"><button id="open-menu" class="icon-button menu-button" type="button" aria-label="Open menu">☰</button><div class="breadcrumb"><a href="dashboard.html">Dashboard</a><span aria-hidden="true">/</span><a href="initial-qc.html">Initial QC</a><span>/</span><strong>Lab &amp; Glass Issuance</strong></div><div class="topbar-actions"><span class="live-chip">Live database</span></div></header>
         <div class="page-content qc-content">
-          <section class="page-heading"><div><p class="eyebrow">Initial QC / Handover</p><h1>Lab &amp; Glass Issuance</h1><p class="heading-subtitle">Assign and transfer phones with saved Initial QC inspections.</p></div><a class="secondary-button" href="initial-qc.html">← Initial QC</a></section>
+          <section class="page-heading"><div><p class="eyebrow">Initial QC / Handover</p><h1>Issuance To Lab</h1><p class="heading-subtitle">Assign and transfer phones with saved Initial QC inspections.</p></div><a class="secondary-button" href="initial-qc.html">← Initial QC</a></section>
           <p id="permission-message" class="access-message" role="alert" hidden></p>
           <section id="issuance-app" hidden>
             <section class="qc-bulk-toolbar"><div><p class="panel-kicker">Saved inspections</p><h2>Scan phones to prepare the handover</h2><p>Saved grades, parts and services are shown below.</p></div><div class="qc-bulk-toolbar-actions"><span class="queue-count"><strong id="issuance-count">0</strong> awaiting</span><button type="button" data-stage-pending-age="qc_issuance" data-capability="view" data-capability-page="qc_issuance" data-search-read-only aria-haspopup="dialog" hidden></button><button type="button" class="secondary-button stage-model-trigger" data-stage-model-summary="qc_issuance" data-capability="view" data-capability-page="qc_issuance" data-search-read-only aria-haspopup="dialog">Model Summary</button><button id="issuance-load-all" type="button" class="secondary-button" data-capability="view">Load all awaiting</button><button id="issuance-refresh" type="button" class="secondary-button" data-capability="view">Refresh</button><span id="issuance-lines" class="queue-count tray-count">10 lines</span><button id="issuance-add" type="button" class="secondary-button" data-capability="entry">+ Add 10 lines</button><button id="issuance-clear" type="button" class="secondary-button" data-capability="entry">Clear tray</button></div></section>

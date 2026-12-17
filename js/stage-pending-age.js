@@ -7,9 +7,9 @@
   if (stage === "frame_department" && location.hash.toLowerCase() !== "#frame") return;
 
   const names = {
-    initial_qc: "Initial QC",
-    qc_issuance: "Lab & Glass Issuance",
-    final_qc: "Final QC",
+    initial_qc: "1st QC",
+    qc_issuance: "Issuance To Lab",
+    final_qc: "Last QC",
     frame_department: "B-DEPT"
   };
   const title = names[stage] + " · Pending Phones";
