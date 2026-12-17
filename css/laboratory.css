@@ -328,3 +328,15 @@ html[data-mode=dark] .lab-card-imei .lab-final-qc-return{color:#ff9b90!important
   .lab-technician-summary { margin-inline: 8px; }
   .lab-summary-table :is(th,td) { padding-inline: 8px; }
 }
+.handover-receive-dialog {
+  width: min(420px, 92vw);
+  border: 1px solid var(--nm-line, #c8d5dd);
+  border-radius: 16px;
+  padding: 20px;
+  color: var(--nm-ink, #25343d);
+  background: var(--nm-card, #f5f7fa);
+}
+.handover-receive-dialog::backdrop { background: rgb(26 43 52 / 55%); }
+.handover-receive-dialog h2 { margin-top: 0; }
+.handover-receive-dialog label { display: grid; gap: 6px; }
+.handover-receive-dialog form > div { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -104,7 +104,7 @@
       "search": "report_esim_stock_search"
     },
     "lab_qc_handover": {
-      "label": "Lab to Final QC Handover",
+      "label": "Handover Reports",
       "view": "report_lab_qc_handover",
       "actions": [
         "report_lab_qc_handover_search"

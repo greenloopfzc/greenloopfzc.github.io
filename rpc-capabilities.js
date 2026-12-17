@@ -279,3 +279,10 @@
     issue_back_lab_parts_hold_v1: {page: "lab_glass", capability: "entry"}
   });
 })(typeof window !== "undefined" ? window : globalThis);
+
+;(function (root) {
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, {
+    get_department_handovers_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
+    receive_department_handover_v1: {any: [{page: "lab_glass", capability: "entry"}, {page: "frame_department", capability: "entry"}]}
+  });
+})(typeof window !== "undefined" ? window : globalThis);

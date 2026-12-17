@@ -90,7 +90,7 @@
     stock_receipt_correction:{title:"Stock Receipt Correction",description:"Correct a mistaken received quantity with permanent history. IMEIs, returns and replacements stay preserved.",columns:[]},
     technician_work:{title:"Technician Work Report",description:"",columns:[]},
     esim_stock:{title:"eSIM Stock",description:"",columns:[]},
-    lab_qc_handover:{title:"Lab to Final QC Handover",description:"",columns:[]},
+    lab_qc_handover:{title:"Handover Reports",description:"",columns:[]},
     activity_log:{title:"Activity Log",description:"",columns:[]},
     stock_grade_analysis:{title:"Stock Grade & Work Analysis",description:"Initial QC GL grades and required Glass / Polish by supplier, stock / batch or invoice.",columns:[]},
     parts_usage: {title:"Parts Usage Report",description:"Supplier and batch-wise parts issued and installed on each model, with exact IMEI details.",columns:[]},
@@ -927,7 +927,7 @@
     window.GREENLOOP_ACTIVE_REPORT=activeReport;
     if(activeReport!=="technician_work")window.GREENLOOP_TECHNICIAN_WORK_REPORT?.unmount();
     if(activeReport!=="esim_stock")window.GREENLOOP_ESIM_STOCK?.unmount();
-    if(activeReport!=="lab_qc_handover")window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
+    if(activeReport!=="lab_qc_handover")window.GREENLOOP_DEPARTMENT_HANDOVERS?.unmount();
     if(activeReport!=="activity_log")window.GREENLOOP_ACTIVITY_LOG?.unmount();
     if(activeReport!=="stock_progress")window.GREENLOOP_COMPANY_STOCK_PROGRESS?.unmount();
     if(activeReport!=='chaman_correction')window.GREENLOOP_CHAMAN_CORRECTION?.unmount();
@@ -1003,7 +1003,7 @@
       panelKicker.textContent="Reports";
       panelTitle.textContent=reports.lab_qc_handover.title;
       panelDescription.textContent="";
-      window.GREENLOOP_LAB_QC_HANDOVER?.mount(reportContent,rowCount);
+      window.GREENLOOP_DEPARTMENT_HANDOVERS?.mount(reportContent,rowCount);
       return;
     }
     if(activeReport==="activity_log"){

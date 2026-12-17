@@ -726,6 +726,11 @@
     hasDrafts: () => [...lineDrafts.values()].some(d => d.partsDirty || d.servicesDirty) || !!technicianWorkRows.querySelector('tr[data-dirty="true"]:not([data-saved="yes"]), tr[data-editing="true"]:not([data-saved="yes"]), tr[data-busy="yes"]'),
     onTransferred: () => refreshAll()
   });
+  document.addEventListener("greenloop:department-handover-received", () => {
+    if (labStopped || isFrameMode || window.GREENLOOP_LAB_PENDING_CONTEXT.hasDrafts()) return;
+    void refreshAll().catch(error => setBoardMessage(error.message || "Receipt saved. Refresh to update the workbench."));
+  });
+
   async function refreshAll() {
     if (isFrameMode) { await loadFrameRows(); return; }
     const previous=activeTechnicianId;

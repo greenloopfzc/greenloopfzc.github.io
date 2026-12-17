@@ -57,8 +57,8 @@
 
 (function(root){
   const catalog=root.GREENLOOP_PERMISSION_CATALOG;
-  catalog.byPage.reports.capabilities.push({"key":"report_lab_qc_handover","label":"View Lab to Final QC Handover","write":false},{"key":"report_lab_qc_handover_search","label":"Change handover report dates and times","write":false});
-  catalog.reportSections.lab_qc_handover={"label":"Lab to Final QC Handover","view":"report_lab_qc_handover","actions":["report_lab_qc_handover_search"],"search":"report_lab_qc_handover_search"};
+  catalog.byPage.reports.capabilities.push({"key":"report_lab_qc_handover","label":"View Handover Reports","write":false},{"key":"report_lab_qc_handover_search","label":"Change handover report dates and times","write":false});
+  catalog.reportSections.lab_qc_handover={"label":"Handover Reports","view":"report_lab_qc_handover","actions":["report_lab_qc_handover_search"],"search":"report_lab_qc_handover_search"};
   catalog.reportDependencies.report_lab_qc_handover_search="report_lab_qc_handover";
 })(typeof window!=="undefined"?window:globalThis);
 
