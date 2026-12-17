@@ -268,38 +268,30 @@ document.addEventListener("click", (event) => {
     '<p class="nav-label">Workspace</p>',
     item("IMEI Search", "imei-search.html", "⌕", page === "imei-search.html"),
     item("Dashboard", "dashboard.html", "⌘", page === "dashboard.html"),
+    item("Chaman Shop", "chaman-shop.html", "⇄", page === "chaman-shop.html"),
+    item("Return/Replacement", "stock-return.html", "↩", page === "stock-return.html"),
     item("Lab Live Board", "lab-live-board.html", "▦", page === "lab-live-board.html"),
     item("Live Damage Report", "manual-damage-report.html", "▤", page === "manual-damage-report.html" || page === "damage-entry.html"),
-    item("Available Stock", "daily-production.html", "▥", page === "daily-production.html"),
     '<p class="nav-label">Operations</p>',
     item("Stock Received", "stock-entry.html", "+", page === "stock-entry.html" || page === "receiving.html"),
     item("RMA", "rma.html", "↶", page === "rma.html"),
     item("IMEI Entry", "imei-entry.html", "⌕", page === "imei-entry.html"),
-    item("Initial QC", "initial-qc.html", "✓", page === "initial-qc.html"),
-    item("Lab & Glass Issuance", "qc-issuance.html", "⇥", page === "qc-issuance.html"),
-    item("Return/Replacement", "stock-return.html", "↩", page === "stock-return.html"),
-    item("Lab & Glass", "laboratory.html", "⌁", (page === "laboratory.html" || page === "glass.html" || page === "lab-bulk-transfer.html" || page === "lab-overdue.html") && window.location.hash !== "#frame"),
+    item("1st QC", "initial-qc.html", "✓", page === "initial-qc.html"),
+    item("Issuance To Lab", "qc-issuance.html", "⇥", page === "qc-issuance.html"),
+    item("Laboratory", "laboratory.html", "⌁", (page === "laboratory.html" || page === "glass.html" || page === "lab-bulk-transfer.html" || page === "lab-overdue.html") && window.location.hash !== "#frame"),
     item("Pending for Parts", "pending-for-parts.html", "◷", page === "pending-for-parts.html"),
-    item("Parts", "parts.html", "▦", page === "parts.html"),
-    item("Final QC", "final-qc.html", "◉", page === "final-qc.html"),
     item("B-DEPT", "laboratory.html#frame", "□", (page === "laboratory.html" && window.location.hash === "#frame") || page === "b-dept-report.html"),
+    item("Parts", "parts.html", "▦", page === "parts.html"),
+    item("Last QC", "final-qc.html", "◉", page === "final-qc.html"),
+    item("Box Entry", "export-box.html", "&#9635;", page === "export-box.html"),
     item("Ready Stock", "ready-stock.html", "▤", page === "ready-stock.html"),
+    item("Accounts", "accounts.html", "▣", page === "accounts.html"),
+    item("Stock Exported", "stock-exported.html", "↗", page === "stock-exported.html"),
     '<p class="nav-label">Control</p>',
-    item("Chaman Shop", "chaman-shop.html", "⇄", page === "chaman-shop.html"),
     item("Reports", "reports.html", "▤", page === "reports.html"),
     item("Suspicious Activity", "suspicious-activity.html", "◇", page === "suspicious-activity.html"),
     item("User Access", "user-access.html", "☷", page === "user-access.html")
   ].join("");
-
-  const readyStock = navigation.querySelector('a[href="ready-stock.html"]');
-  if (readyStock) {
-    readyStock.insertAdjacentHTML(
-      "afterend",
-      `<a class="nav-item${page === "export-box.html" ? " active" : ""}" href="export-box.html"><span class="nav-icon" aria-hidden="true">&#9635;</span>Box Entry</a>` +
-      item("Accounts", "accounts.html", "▣", page === "accounts.html") +
-      item("Stock Exported", "stock-exported.html", "↗", page === "stock-exported.html")
-    );
-  }
 })();
 
 // A single logout control is injected into every application page.
