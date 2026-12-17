@@ -2,12 +2,6 @@
   "use strict";
 
   const size = 50;
-  const metrics = [
-    ["completed", "Lab Completed", "phones"],
-    ["received", "Last QC Received", "received"],
-    ["missing", "No QC Receipt Recorded", "missing"],
-    ["receipts", "All QC Receipts in Range", "receipts"]
-  ];
   const dubaiDay = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Dubai", year: "numeric", month: "2-digit", day: "2-digit"
   });
@@ -35,39 +29,29 @@
     return at ? dubaiTime.format(new Date(at)) + " · " + (actor || "User not recorded") : "—";
   }
 
-  function elapsed(seconds) {
-    if (seconds < 60) return "<1 min";
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor(seconds / 60) % 60;
-    return (hours ? number.format(hours) + "h " : "") + minutes + "m";
-  }
-
   function put(row, value) {
     const cell = row.insertCell();
     cell.textContent = value;
     return cell;
   }
 
-  function buttonFor(state, metric, mode, count, technician) {
+  function buttonFor(state, technician) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "secondary-button handover-count";
-    button.textContent = number.format(count);
-    button.disabled = count === 0;
-    button.setAttribute("aria-label", metric + " · " + number.format(count));
-    button.addEventListener("click", () => void load(state, mode, 0, technician));
+    button.textContent = number.format(technician.completed);
+    button.disabled = technician.completed === 0;
+    button.setAttribute("aria-label", technician.technician + " · Transferred · " + button.textContent);
+    button.addEventListener("click", () => void load(state, "phones", 0, technician));
     return button;
   }
 
   function render(state, data, technician) {
-    for (const [name] of metrics) {
-      const card = state.section.querySelector('[data-handover-card="' + name + '"]');
-      card.querySelector("strong").textContent = number.format(data.totals[name]);
-      card.disabled = data.totals[name] === 0;
-    }
+    state.card.querySelector("strong").textContent = number.format(data.totals.completed);
+    state.card.disabled = data.totals.completed === 0;
     const summary = data.mode === "technicians";
-    const headings = summary ? ["S.No", "Technician", ...metrics.map(([, label]) => label)]
-      : ["S.No", "IMEI / Model", "Technician", "Lab Completed · By", "Last QC Received · By", "Time to QC / Waiting"];
+    const headings = summary ? ["S.No", "Technician", "Transferred"]
+      : ["S.No", "IMEI / Model", "Technician", "Transferred by · UAE"];
     state.header.replaceChildren(...headings.map(label => {
       const th = document.createElement("th");
       th.scope = "col";
@@ -81,9 +65,7 @@
       put(row, number.format(data.offset + index + 1));
       if (summary) {
         put(row, item.technician);
-        for (const [key, label, mode] of metrics) {
-          put(row, "").append(buttonFor(state, item.technician + " · " + label, mode, item[key], item));
-        }
+        put(row, "").append(buttonFor(state, item));
       } else {
         const phone = put(row, "");
         const imei = document.createElement("span");
@@ -94,16 +76,13 @@
         phone.append(imei, model);
         put(row, item.technician);
         put(row, describeTime(item.completed_at, item.completed_by));
-        const receipt = put(row, item.received_at ? describeTime(item.received_at, item.received_by) : "No receipt recorded");
-        if (!item.received_at) receipt.classList.add("handover-missing");
-        put(row, elapsed(item.elapsed_seconds));
       }
     }
     state.mode = data.mode;
     state.offset = data.offset;
     state.technician = technician;
     state.back.hidden = summary;
-    const label = summary ? "Technician breakdown" : metrics.find(([, , mode]) => mode === data.mode)[1];
+    const label = summary ? "Technician breakdown" : "Transferred";
     state.heading.textContent = technician ? technician.technician + " · " + label : label;
     state.results.hidden = false;
     state.previous.disabled = data.offset === 0;
@@ -116,16 +95,13 @@
 
   function valid(data, mode, offset, asOf) {
     const count = value => Number.isSafeInteger(value) && value >= 0;
-    const counts = row => row && metrics.every(([key]) => count(row[key])) &&
-      row.completed === row.received + row.missing && row.receipts >= row.received;
     return data?.version === "20261125-lab-qc-handover-1" && data.mode === mode && data.offset === offset &&
       Number.isFinite(Date.parse(data.as_of)) && (!asOf || asOf === data.as_of) &&
-      counts(data.totals) && count(data.total) && Array.isArray(data.rows) &&
+      count(data.totals?.completed) && count(data.total) && Array.isArray(data.rows) &&
       data.rows.length === Math.min(size, Math.max(0, data.total - offset)) &&
       data.rows.every(row => row && typeof row.technician === "string" && (mode === "technicians"
-        ? typeof row.technician_key === "string" && counts(row)
-        : Number.isFinite(Date.parse(row.completed_at)) && count(row.elapsed_seconds) &&
-          (row.received_at === null || Number.isFinite(Date.parse(row.received_at)))));
+        ? typeof row.technician_key === "string" && count(row.completed)
+        : Number.isFinite(Date.parse(row.completed_at))));
   }
 
   async function load(state, mode = "technicians", offset = 0, technician = null) {
@@ -135,10 +111,8 @@
     const current = () => state === mounted && ticket === state.ticket && allowed();
     state.results.hidden = true;
     state.body.replaceChildren();
-    for (const card of state.cards.querySelectorAll("button")) {
-      card.disabled = true;
-      card.querySelector("strong").textContent = "—";
-    }
+    state.card.disabled = true;
+    state.card.querySelector("strong").textContent = "—";
     state.section.setAttribute("aria-busy", "true");
     message(state, "Loading handovers…");
     try {
@@ -178,11 +152,11 @@
             <button type="button" class="secondary-button" data-handover-refresh>Refresh</button>
           </div>
         </form>
-        <div class="handover-cards">${metrics.map(([name, label]) => `
-          <button type="button" class="handover-card" data-handover-card="${name}" disabled>
-            <span>${label}</span><strong>—</strong>
-          </button>`).join("")}</div>
-        <p class="handover-note">Last QC Received counts phones from the selected Lab completions. All QC Receipts in Range also includes Lab handovers completed before From. A rework handover counts as a separate visit.</p>
+        <div class="handover-cards">
+          <button type="button" class="handover-card" data-handover-card disabled>
+            <span>Transferred</span><strong>—</strong>
+          </button>
+        </div>
         <p class="activity-log-status" role="status"></p>
         <div data-handover-results hidden>
           <div class="handover-result-heading"><h3></h3><button type="button" class="secondary-button" data-handover-back>Back to technicians</button></div>
@@ -200,7 +174,7 @@
     const find = selector => section.querySelector(selector);
     const form = find("form");
     const state = mounted = {
-      section, status: find("[role=status]"), cards: find(".handover-cards"),
+      section, status: find("[role=status]"), card: find("[data-handover-card]"),
       results: find("[data-handover-results]"), header: find("thead tr"), body: find("tbody"),
       back: find("[data-handover-back]"), heading: find("h3"), count: find("[data-handover-range]"),
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"), filters: {},
@@ -227,9 +201,7 @@
     find("[data-handover-today]").addEventListener("click", today);
     find("[data-handover-refresh]").addEventListener("click", () => reset(state));
     state.back.addEventListener("click", () => void load(state));
-    for (const [name, , mode] of metrics) {
-      find('[data-handover-card="' + name + '"]').addEventListener("click", () => void load(state, mode));
-    }
+    state.card.addEventListener("click", () => void load(state, "phones"));
     state.previous.addEventListener("click", () => void load(state, state.mode, state.offset - size, state.technician));
     state.next.addEventListener("click", () => void load(state, state.mode, state.offset + size, state.technician));
     today();
