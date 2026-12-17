@@ -162,3 +162,5 @@ html[data-theme="ruby-obsidian"] #ready-stock-view{--rsd-green:#efb0bd;--rsd-blu
   #ready-groups-table-total tr{display:grid;grid-template-columns:1fr auto auto}
   #ready-groups-table-total th{text-align:left}
 }
+
+.rsm-dialog[data-ready-sim-details]{width:min(1320px,96vw)}

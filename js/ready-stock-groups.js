@@ -15,15 +15,15 @@
   function close(){window.GREENLOOP_READY_MODELS?.close();++ticket;scope=null;group=null;esimDrill=null;rows=[];lastData=null;clearTotalRow();if(dialog.open)dialog.close();$('ready-groups-rows').replaceChildren();if(source){source.classList.remove('is-selected');source.setAttribute('aria-expanded','false');source=null;}}
   function colorControl(){$('ready-groups-models').textContent=modelView?'Detailed View':'Model Summary';$('ready-groups-models').setAttribute('aria-pressed',String(modelView));const b=$('ready-groups-color');b.textContent=showColor?'Hide Color':'Show Color';b.setAttribute('aria-pressed',String(showColor));b.disabled=modelView;}
   function render(data){
-    lastData=data;rows=data.rows;colorControl();if(modelView){window.GREENLOOP_READY_MODELS.renderList(data,offset);return;}
-    const phoneView=inPhones(),withEsim=scope.totalEsim&&!phoneView;
-    const labels=phoneView?['S.No','IMEI','Model','GB']:['S.No','Model','GB'];if(showColor)labels.push('Color');labels.push('Grade','Stock / Batch','Supplier',phoneView?'Date':'Qty');if(withEsim)labels.push('e-Sim');if(group&&scope.mode==='export')labels.push('Box');
+    lastData=data;rows=data.rows;colorControl();if(modelView){window.GREENLOOP_READY_MODELS.renderList(data,offset,scope);return;}
+    const phoneView=inPhones(),withEsim=scope.totalEsim&&!phoneView,withSim=phoneView&&scope.mode==='current'&&!scope.activity;
+    const labels=phoneView?['S.No','IMEI','Model','GB']:['S.No','Model','GB'];if(showColor)labels.push('Color');labels.push('Grade');if(withSim)labels.push('SIM Type');labels.push('Stock / Batch','Supplier',phoneView?'Date':'Qty');if(withEsim)labels.push('e-Sim');if(group&&scope.mode==='export')labels.push('Box');
     $('ready-groups-head').innerHTML='<tr>'+labels.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr>';
     rows=data.rows;
     $('ready-groups-rows').innerHTML=rows.length?rows.map((r,i)=>{
       const groupButton=text=>'<button class="rsg-model" type="button" data-stock-group="'+i+'" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-label="'+esc(['View phones: '+r.model,storage(r.storage_gb),showColor?(r.color||'Not recorded'):null,r.final_grade,batch(r)].filter(Boolean).join(', '))+'">'+esc(text)+'</button>';
       const model=phoneView?esc(r.model):groupButton(r.model);
-      const values=[String(offset+i+1)];if(phoneView)values.push(identifier(r.imei));values.push(model,esc(storage(r.storage_gb)));if(showColor)values.push(esc(r.color||'—'));values.push(esc(r.final_grade),identifier(batch(r)),esc(supplier(r)));
+      const values=[String(offset+i+1)];if(phoneView)values.push(identifier(r.imei));values.push(model,esc(storage(r.storage_gb)));if(showColor)values.push(esc(r.color||'—'));values.push(esc(r.final_grade));if(withSim)values.push(esc(GREENLOOP_READY_MODELS.simLabel(esimDrill||scope.esim?'esim':r.sim_type)));values.push(identifier(batch(r)),esc(supplier(r)));
       if(phoneView){values.push(esc(r.occurred_at?new Date(r.occurred_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'—'));if(scope.mode==='export')values.push(esc(r.box_number||'Recorded dispatch'));}
       else values.push(esc(r.quantity));
       if(withEsim)values.push(esimButton(r.esim_quantity,[r.model,storage(r.storage_gb),
@@ -68,6 +68,8 @@
         render(data);return;
       }
       if(!data||data.show_color!==color||data.mode!==selected.mode||data.view!==(phoneView?'phones':'groups')||data.offset!==page||data.limit!==50||![data.total,data.phone_total].every(n=>Number.isSafeInteger(n)&&n>=0)||!Array.isArray(data.rows)||data.rows.length!==Math.min(50,Math.max(0,data.total-page))||selected.mode!=='current'&&data.date!==selected.date)throw Error('Stock summary could not be verified. Refresh and try again.');
+      if(phoneView&&selected.mode==='current'&&!selected.activity&&!selected.esim&&!esimDrill&&
+        data.rows.some(r=>!GREENLOOP_READY_MODELS.simLabel(r.sim_type)))throw Error('SIM types could not be verified. Refresh and try again.');
       if(data.rows.some(r=>!r.model||typeof r.final_grade!=='string'||(phoneView?!/^\d{15}$/.test(r.imei):!Array.isArray(r.group_key)||r.group_key.length!==6||!Number.isSafeInteger(r.quantity)||r.quantity<1)))throw Error('Stock details could not be verified.');
       if(totalEsimRead&&(!Number.isSafeInteger(data.esim_total)||data.esim_total<0||data.esim_total>data.phone_total||
         !validSnapshot(data.esim_snapshot)||(esimDrill
@@ -83,7 +85,7 @@
     $('ready-groups-title').textContent=scope.label;$('ready-groups-period').textContent=scope.activity?GREENLOOP_STOCK_ACTIVITY.period(scope.activity)+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE':scope.mode==='current'?(scope.from?'Ready Stock dates: '+scope.from+' – '+scope.to:'All current Ready Stock'):(new Date(scope.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE');$('ready-groups-back').hidden=true;
     if(source){source.classList.add('is-selected');source.setAttribute('aria-expanded','true');}dialog.showModal();void load();
   }
-  $('ready-groups-rows').addEventListener('click',e=>{const m=e.target.closest('[data-ready-model]');if(m&&modelView&&lastData&&scope){const row=rows[Number(m.dataset.readyModel)];if(row)window.GREENLOOP_READY_MODELS.open(scope,row,lastData.snapshot,$('ready-groups-period').textContent);return;}const button=e.target.closest('[data-stock-group]');if(!button||inPhones()||!scope)return;const row=rows[Number(button.dataset.stockGroup)];if(!row)return;summaryOffset=offset;offset=0;group=row.group_key;groupRow=row;groupColor=showColor;$('ready-groups-back').hidden=false;void load();});
+  $('ready-groups-rows').addEventListener('click',e=>{const m=e.target.closest('[data-ready-model]');if(m&&modelView&&lastData&&scope){const row=rows[Number(m.dataset.readyModel)];if(row)window.GREENLOOP_READY_MODELS.open(scope,row,lastData.snapshot,$('ready-groups-period').textContent,m.dataset.readyModelSim||null);return;}const button=e.target.closest('[data-stock-group]');if(!button||inPhones()||!scope)return;const row=rows[Number(button.dataset.stockGroup)];if(!row)return;summaryOffset=offset;offset=0;group=row.group_key;groupRow=row;groupColor=showColor;$('ready-groups-back').hidden=false;void load();});
   function openEsimPhones(event){
     const button=event.target.closest('[data-esim-group]');
     if(!button||!lastData||!scope?.totalEsim||inPhones()||modelView||!allowed())return;
