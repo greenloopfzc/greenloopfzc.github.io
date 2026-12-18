@@ -148,7 +148,7 @@
   function open(next){
     if(!allowed()||!next||!['current','ready','export'].includes(next.mode))return;close();modelView=false;showColor=groupColor=false;colorControl();source=next.source||null;
     const grade=source?.dataset.readyGrade;
-    const downloadScope=next.mode==='current'?(next.totalEsim===true?'all':['A','B'].includes(grade)?grade:null):null;
+    const downloadScope=next.mode==='current'?(next.totalEsim===true?'all':['A','B','D','BA','BB'].includes(grade)?grade:null):null;
     scope={mode:next.mode,date:next.date||null,groups:next.groups||null,from:next.from||null,to:next.to||null,label:next.label||'Ready Stock',activity:next.activity?{...next.activity}:null,esim:next.esim===true,totalEsim:next.totalEsim===true,downloadScope};offset=summaryOffset=0;group=groupRow=null;
     $('ready-groups-title').textContent=scope.label;$('ready-groups-period').textContent=scope.activity?GREENLOOP_STOCK_ACTIVITY.period(scope.activity)+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE':scope.mode==='current'?(scope.from?'Ready Stock dates: '+scope.from+' – '+scope.to:'All current Ready Stock'):(new Date(scope.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE');$('ready-groups-back').hidden=true;
     if(source){source.classList.add('is-selected');source.setAttribute('aria-expanded','true');}dialog.showModal();void load();

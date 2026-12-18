@@ -14,7 +14,7 @@ begin
   ]::public.app_role_key[]),false) then
     raise exception 'Ready Stock view permission is required.' using errcode='42501';
   end if;
-  if p_scope is null or p_scope not in ('all','A','B') or p_expected_total is null or p_expected_total<0
+  if p_scope is null or p_scope not in ('all','A','B','D','BA','BB') or p_expected_total is null or p_expected_total<0
     or (p_date_from is null)<>(p_date_to is null)
     or (p_date_from is not null and (not isfinite(p_date_from) or not isfinite(p_date_to) or p_date_from>p_date_to)) then
     raise exception 'Choose a valid Ready Stock card and date range.' using errcode='22023';
@@ -68,13 +68,13 @@ returns text language sql stable security definer set search_path=pg_catalog as 
       and rule='{"page":"ready_stock","capability":"view","read":true}'::jsonb)
     and has_function_privilege('authenticated','public.get_ready_stock_download_v1(text,integer,date,date)','EXECUTE')
     and not has_function_privilege('anon','public.get_ready_stock_download_v1(text,integer,date,date)','EXECUTE')
-  then '20261218-ready-stock-downloads-1' end;
+  then '20261218-ready-stock-downloads-2' end;
 $fn$;
 revoke all on function public.get_ready_stock_download_version() from public,anon,authenticated;
 grant execute on function public.get_ready_stock_download_version() to anon,authenticated;
 do $check$
 begin
-  if public.get_ready_stock_download_version() is distinct from '20261218-ready-stock-downloads-1' then
+  if public.get_ready_stock_download_version() is distinct from '20261218-ready-stock-downloads-2' then
     raise exception 'Verified Ready Stock membership, receipt labels and SIM breakdown are required.';
   end if;
 end;
