@@ -149,7 +149,7 @@ window.GREENLOOP_CONFIG = Object.freeze({
         // Keep the existing access and office checks when cancelling obsolete Accounts reads.
         const overviewRead=['get_accounts_stock_overview_v1','export_accounts_stock_overview_v1','get_accounts_stock_overview_imeis_v1','get_accounts_stock_overview_imeis_v2','get_accounts_stock_overview_out_export_v1'].includes(name);
         const boxDataRead=['get_box_data_table_v1','get_box_data_table_v2','get_box_data_table_v3','get_box_data_table_v4'].includes(name);
-        const signal=name==='get_accounts_card_report_v1'||overviewRead||boxDataRead?args[1]?.signal:null;
+        const signal=name==='get_accounts_card_report_v1'||name==='get_stock_grade_phone_details_v1'||overviewRead||boxDataRead?args[1]?.signal:null;
         if(signal){args[1]={...args[1]};delete args[1].signal;}
         // Versioned RPC requirements distinguish independent page actions.
         // The bootstrap readers must finish before accessReady can resolve.
