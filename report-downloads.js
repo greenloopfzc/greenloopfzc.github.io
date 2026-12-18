@@ -26,7 +26,11 @@
         sections.push({label,indices:[...fixed,...group.columns.slice(i,i+maxItems)]});
       }
     }
-    if(!sections.length)sections.push({label:'',indices:r.headers.map((_,i)=>i)});
+    if(!sections.length){
+      const indices=r.headers.map((_,i)=>i);
+      for(const group of r.pdfRowGroups||[]) sections.push({...group,indices});
+      if(!sections.length) sections.push({label:'',indices});
+    }
     const singlePage=r.pdfSinglePage===true&&sections.length===1;
     let size=singlePage?8.6:7,line=singlePage?9.2:10;
     doc.setTitle(clean(r.title));doc.setAuthor('Greenloop FZC');
@@ -34,7 +38,7 @@
     function wrap(v,w,n=size){if(r.wrapWords){const result=[];for(const para of clean(v).split('\n')){let current='';for(const word of para.split(/\s+/)){if(measure(word,n)>w){if(current){result.push(current);current='';}for(const ch of word){if(current&&measure(current+ch,n)>w){result.push(current);current='';}current+=ch;}}else if(current&&measure(current+' '+word,n)>w){result.push(current);current=word;}else current+=(current?' ':'')+word;}result.push(current);}return result;}const lines=[];for(const para of clean(v).split('\n')){let s='';for(const ch of para){if(s&&measure(s+ch,n)>w){lines.push(s);s='';}s+=ch;}lines.push(s);}return lines;}
     function text(v,x,top,n=size,heavy=false,color=lib.rgb(.14,.23,.25)){const s=clean(v).replace(/[–—‑]/g,'-'),face=heavy?bold:font;try{face.encodeText(s);page.drawText(s,{x,y:top-n,size:n,font:face,color});}catch(_){canvas.width=Math.ceil(measure(s,n)*2+4);canvas.height=Math.ceil(n*3);ctx.font=(heavy?'bold ':'')+(n*2)+'px Arial';ctx.fillStyle='#233b40';ctx.textBaseline='top';ctx.fillText(s,0,0);pages.push({page,data:canvas.toDataURL('image/png'),x,y:top-n*1.5,width:canvas.width/2,height:canvas.height/2});}}
     function cells(values,height,header=false){let x=M;values.forEach((parts,i)=>{page.drawRectangle({x,y:y-height,width:widths[i],height,color:header?lib.rgb(.87,.94,.90):lib.rgb(1,1,1),borderColor:lib.rgb(.78,.84,.86),borderWidth:.4});parts.forEach((v,j)=>text(v,x+(widths[i]-measure(clean(v)))/2,y-(height-parts.length*line)/2-j*line,size,header));x+=widths[i];});y-=height;}
-    for(const {label,indices} of sections){
+    for(const {label,indices,rows:sectionRows=r.rows} of sections){
       const headers=indices.map(i=>r.headers[i]);
       const weights=Array.isArray(r.columnWeights)&&r.columnWeights.length===r.headers.length
         &&r.columnWeights.every(n=>Number.isFinite(n)&&n>0)
@@ -47,13 +51,13 @@
         page=doc.addPage([W,H]);
         text('GREENLOOP FZC',M,H-(singlePage?16:20),singlePage?13:16,true);
         text(r.title,M,H-(singlePage?34:43),singlePage?11:12,true);
-        text('Date: '+date(new Date())+' | '+r.rows.length+' records',M,H-(singlePage?49:63),8);
+        text('Date: '+date(new Date())+' | '+sectionRows.length+' records',M,H-(singlePage?49:63),8);
         y=H-(singlePage?62:80);
         for(const summary of [r.subtitle||'',...(r.summaryRows||[]),...(label?[label]:[])]){
           for(const s of wrap(summary,available,8)){text(s,M,y,8,!!label&&summary===label);y-=11;}
         }
       };
-      const rows=r.footerRow?[...r.rows,r.footerRow]:r.rows;
+      const rows=r.footerRow?[...sectionRows,r.footerRow]:sectionRows;
       const wrapCells=values=>values.map((v,i)=>wrap(v,widths[i]-8));
       const lineCount=cells=>Math.max(...cells.map(c=>c.length));
       if(singlePage){
@@ -86,7 +90,7 @@
           let fit=Math.floor((y-35-10)/line);
           if(fit<1||(pos===0&&count<=40&&count>fit)){startTablePage();fit=Math.floor((y-35-10)/line);}
           const take=Math.min(count-pos,fit);
-          cells(parts.map(v=>v.slice(pos,pos+take)),take*line+10,index===r.rows.length);
+          cells(parts.map(v=>v.slice(pos,pos+take)),take*line+10,index===sectionRows.length);
           pos+=take;
           if(pos<count)startTablePage();
         }

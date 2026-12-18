@@ -287,3 +287,23 @@
     receive_department_handover_v1: {any: [{page: "lab_glass", capability: "entry"}, {page: "frame_department", capability: "entry"}]}
   });
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function(root){
+  const rules = {
+    "request_accounts_boxes_recheck_v1": {
+      "page": "accounts",
+      "capability": "verify"
+    },
+    "request_exported_boxes_recheck_v1": {
+      "page": "stock_exported",
+      "capability": "recheck_exported"
+    },
+    "get_selected_export_boxes_v1": {
+      "page": "stock_exported",
+      "capability": "print",
+      "read": true
+    }
+  };
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs,rules);
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES,rules);
+})(typeof window !== "undefined" ? window : globalThis);

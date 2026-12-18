@@ -4626,5 +4626,18 @@
   "issue_back_lab_parts_hold_v1": {"page": "lab_glass", "capability": "entry"},
   "get_department_handovers_v1": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
   "get_department_balance_v1": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
-  "receive_department_handover_v1": {"any": [{"page": "lab_glass", "capability": "entry"}, {"page": "frame_department", "capability": "entry"}]}
+  "receive_department_handover_v1": {"any": [{"page": "lab_glass", "capability": "entry"}, {"page": "frame_department", "capability": "entry"}]},
+  "request_accounts_boxes_recheck_v1": {
+    "page": "accounts",
+    "capability": "verify"
+  },
+  "request_exported_boxes_recheck_v1": {
+    "page": "stock_exported",
+    "capability": "recheck_exported"
+  },
+  "get_selected_export_boxes_v1": {
+    "page": "stock_exported",
+    "capability": "print",
+    "read": true
+  }
 }
