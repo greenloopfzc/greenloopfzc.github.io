@@ -873,6 +873,9 @@
     // Find phone is a work-detail reader, independent of handover readiness.
     const data=await readWorkbench({p_employee_id:null,p_imei:imei});if(!current())return null;
     const canonical=/^[0-9]{15}$/.test(data.identity?.primary_imei||'')?data.identity.primary_imei:imei;
+    if(data.identity?.current_stage==='Pending for Parts'){
+      return{issue:{imei:canonical,stage:'Pending for Parts',reason:'Phone is on hold. Check Pending for Parts.'}};
+    }
     const matched=data.rows.filter(row=>row.imei===canonical);
     if(matched.length!==1)return{issue:{imei:canonical,stage:data.identity?.found===false?'Not found in software':transferReadiness().stage(data.identity?.current_stage),reason:matched.length?'Multiple active work lines need review.':data.identity?.found===false?'This IMEI was not found in the active stock.':'This phone is not in the current Lab & Glass work queue.'}};
     return{data,row:matched[0],imei:canonical};

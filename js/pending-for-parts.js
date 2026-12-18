@@ -72,17 +72,20 @@
       line.insertCell().textContent = duration(Date.parse(data.as_of) - held);
       const action = line.insertCell();
       if (!row.technician_active) action.textContent = "Technician inactive";
-      else if (can("entry") && !row.missing_parts.length && !row.return_pending) {
+      else if (row.missing_parts.length) action.textContent = "Waiting for parts issue";
+      else if (row.return_pending) action.textContent = "Waiting for return review";
+      else if (!can("entry")) action.textContent = "Laboratory entry access required";
+      else {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "secondary-button";
+        button.className = "primary-button";
         button.dataset.issueHold = row.id;
         button.dataset.capability = "entry";
         button.dataset.capabilityPage = "lab_glass";
         button.textContent = "Issue Back";
         button.setAttribute("aria-label", "Issue " + row.imei + " back to " + row.technician_name);
         action.append(button);
-      } else action.textContent = "—";
+      }
     }
     $("count").textContent = data.total.toLocaleString("en-GB");
     $("range").textContent = data.total ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + data.total : "";
@@ -131,7 +134,7 @@
 
   async function issue(row) {
     if (busy || !row || !can("entry") || row.missing_parts.length || row.return_pending || !row.technician_active) return;
-    if (!window.confirm("Confirm that " + row.technician_name + " received IMEI " + row.imei + " back in Lab & Glass.")) return;
+    if (!window.confirm("Confirm that " + row.technician_name + " received IMEI " + row.imei + " back in Laboratory.")) return;
     const key = row.id + ":" + row.revision;
     const request = retries.get(key) || crypto.randomUUID();
     retries.set(key,request);
