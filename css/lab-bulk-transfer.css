@@ -16,3 +16,13 @@
 
 body.app-page .lbt-table tbody tr.lbt-scan-error td{background:#fbe7e5!important;color:#922a22!important}
 html[data-mode=dark] body.app-page .lbt-table tbody tr.lbt-scan-error td{background:#51363a!important;color:#f3cfca!important}
+
+.lbt-technicians { max-width:460px; margin-top:18px; }
+.lbt-technicians[hidden] { display:none; }
+.lbt-technicians h3 { margin:0 0 10px; font-size:.95rem; }
+.lbt-technicians-table { width:100%; border-collapse:collapse; font-size:.78rem; }
+.lbt-technicians-table :is(th,td) { padding:8px 12px; text-align:left; border-bottom:1px solid var(--nm-line,#d0dfe5); }
+.lbt-technicians-table :is(td:first-child,th:first-child,td:last-child,th:last-child) { text-align:center; }
+.lbt-technicians-table thead { background:var(--nm-well,#e6eef4); }
+.lbt-technicians-table tfoot { background:var(--nm-green-bg,#dcf0e6); font-weight:800; }
+.lbt-technicians-table tfoot :is(th,td) { border-bottom:0; }

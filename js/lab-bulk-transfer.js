@@ -12,6 +12,20 @@
   const destinationLookup='lookup_lab_bulk_destinations_v1';
   const retryHold=()=>Boolean(pending&&!pending.p_request_id);
   const readPhone=(imei,current)=>readiness().check(imei,current,destinationLookup);
+  function renderTechnicianSummary(){
+    const counts=new Map();
+    for(const phone of rows){
+      const name=String(phone.technician??'').trim()||'Unassigned';
+      counts.set(name,(counts.get(name)||0)+1);
+    }
+    const byName=[...counts].sort(([left],[right])=>left.localeCompare(right,'en',{sensitivity:'base'}));
+    el('technician-summary').hidden=!rows.length;
+    el('technician-rows').innerHTML=byName.map(([name,count],index)=>
+      `<tr><td>${index+1}</td><th scope="row">${esc(name)}</th><td>${count}</td></tr>`
+    ).join('');
+    el('technician-total').textContent=String(rows.length);
+  }
+
   function render(){
     if(!root)return;
     const ready=rows.filter(row=>row.ready&&!row.verification_pending).length;
@@ -23,6 +37,7 @@
       const r=entry.phone;
       if(!r)return '<tr class="'+(entry.issue?'lbt-scan-error':'lbt-scan-loading')+'"><td>'+(i+1)+'</td><td><strong>'+esc(entry.imei)+'</strong></td><td colspan="6">'+esc(entry.issue?[entry.issue.reason,entry.issue.stage&&'Current stage: '+entry.issue.stage].filter(Boolean).join(' · '):'Loading…')+'</td><td>'+(entry.issue?'<button type="button" class="secondary-button" data-lbt-remove-scan="'+i+'"'+(busy||locked?' disabled':'')+'>Remove</button>':'')+'</td></tr>';
       return `<tr class="${r.verification_pending?'lbt-unverified':r.ready?'lbt-ready':'lbt-blocked'}"><td>${i+1}</td><td><strong>${esc(r.imei)}</strong></td><td>${esc(r.model||'—')}</td><td>${esc(r.storage_gb?Number(r.storage_gb)>=1024&&Number(r.storage_gb)%1024===0?Number(r.storage_gb)/1024+' TB':r.storage_gb+' GB':'—')}</td><td>${esc(r.color||'—')}</td><td>${esc(r.technician||'Unassigned')}</td><td>${esc(r.supplier_code||'—')}</td><td><span class="lbt-state">${r.verification_pending?'Recheck required':r.ready?'Ready for Last QC':r.parts_hold_ready?'Ready for Pending for Parts':'Not ready'}</span>${!r.parts_hold_ready&&r.reasons?.length?`<small>${esc(r.reasons.join(' '))}</small>`:''}</td><td><button type="button" class="secondary-button" data-lbt-remove="${esc(r.device_id)}" data-capability="entry" data-capability-page="lab_glass"${busy||locked?' disabled':''} aria-label="Remove ${esc(r.imei)} from this transfer list">Remove</button></td></tr>`;}).join(''):'<tr><td colspan="9" class="lbt-empty">Scan phones for Last QC or Pending for Parts.</td></tr>';
+    renderTechnicianSummary();
     el('scan').disabled=locked||!canEdit();el('add').disabled=locked||!canEdit();
     el('recheck').disabled=busy||locked||!rows.length||!canEdit();
     el('hold').disabled=busy||!canEdit()||!rows.length||queue.length>0||Boolean(pending&&!retryHold())||
@@ -157,7 +172,18 @@
       <div id="lab-bulk-panel" data-lbt-panel hidden><div class="lbt-panel-heading"><h2>Laboratory phone handover</h2><button type="button" class="secondary-button" data-lbt-close data-capability="view" data-capability-page="lab_glass">Close</button></div>
       <form class="lbt-scan-form" data-lbt-form><label for="lab-bulk-imei">Scan or enter IMEI<input id="lab-bulk-imei" data-lbt-scan data-rapid-imei data-capability="entry" data-capability-page="lab_glass" inputmode="numeric" autocomplete="off" placeholder="15-digit IMEI" maxlength="15"></label><button type="submit" class="primary-button" data-lbt-add data-capability="entry" data-capability-page="lab_glass">Add phone</button></form>
       <p class="lbt-message" data-lbt-message role="status" aria-live="polite" hidden></p><div class="lbt-toolbar"><strong data-lbt-summary>0 phones · 0 ready</strong><div><button type="button" class="secondary-button" data-lbt-hold data-capability="entry" data-capability-page="lab_glass">Transfer All To Pending For Parts</button><button type="button" class="secondary-button" data-lbt-recheck data-capability="entry" data-capability-page="lab_glass">Recheck list</button><button type="button" class="primary-button" data-lbt-transfer data-capability="entry" data-capability-page="lab_glass">Transfer All to Last QC</button></div></div>
-      <div class="lbt-table-scroll"><table class="lbt-table"><thead><tr><th>#</th><th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Technician</th><th>Supplier code</th><th>Readiness</th><th>List</th></tr></thead><tbody data-lbt-rows></tbody></table></div></div>`;
+      <div class="lbt-table-scroll"><table class="lbt-table"><thead><tr><th>#</th><th>IMEI</th><th>Model</th><th>GB</th><th>Color</th><th>Technician</th><th>Supplier code</th><th>Readiness</th><th>List</th></tr></thead><tbody data-lbt-rows></tbody></table></div>
+      <section class="lbt-technicians" data-lbt-technician-summary aria-labelledby="lbt-technicians-heading" hidden>
+        <h3 id="lbt-technicians-heading">Scanned Phones by Technician</h3>
+        <div class="lbt-table-scroll">
+          <table class="lbt-technicians-table" data-preserve-table-layout data-no-serial data-no-table-filters data-no-auto-sort aria-labelledby="lbt-technicians-heading">
+            <thead><tr><th scope="col">S.No</th><th scope="col">Technician</th><th scope="col">Scanned Phones</th></tr></thead>
+            <tbody data-lbt-technician-rows></tbody>
+            <tfoot><tr><th scope="row" colspan="2">Total</th><td data-lbt-technician-total>0</td></tr></tfoot>
+          </table>
+        </div>
+      </section>
+      </div>`;
     el('open').addEventListener('click',()=>{if(dirty()){message('Save or discard changed Lab lines before preparing a bulk transfer.',true);el('panel').hidden=false;el('open').setAttribute('aria-expanded','true');return;}const open=el('panel').hidden;if((working||pending)&&!open)return;el('panel').hidden=!open;el('open').setAttribute('aria-expanded',String(open));if(open)focus();});
     el('close').addEventListener('click',()=>{if(working||pending||processing)return;el('panel').hidden=true;el('open').setAttribute('aria-expanded','false');el('open').focus();});
     el('form').addEventListener('submit',event=>{event.preventDefault();enqueue(el('scan').value);});
