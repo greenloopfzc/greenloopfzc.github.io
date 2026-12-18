@@ -4600,6 +4600,10 @@
     "page": "final_qc",
     "capability": "entry"
   },
+  "transfer_last_qc_to_laboratory_v1": {
+    "page": "final_qc",
+    "capability": "entry"
+  },
   "save_final_qc_route_v1": {
     "page": "final_qc",
     "capability": "entry"

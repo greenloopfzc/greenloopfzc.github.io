@@ -174,26 +174,38 @@
     const step=rowSteps.get(row.dataset.rowId);
     const fromBDept=step?.qcVisit?.source==="b_dept";
     const recheck=step?.qcVisit?.source==="ready_stock";
-    const passingToLab=resultValue(row)==="frame"&&fromBDept;
-    const fail=resultValue(row)==='fail'&&rowSteps.has(row.dataset.rowId), fields=row.querySelector('[data-failure-fields]');if(!fields)return;
-    fields.hidden=!fail&&!passingToLab;row.classList.toggle('is-qc-failed',fail||passingToLab);
+    const result=resultValue(row);
+    const passingToLab=result==="frame"&&fromBDept;
+    const transferring=result==="transfer_lab"&&fromBDept;
+    const fail=result==="fail"&&Boolean(step);
+    const fields=row.querySelector("[data-failure-fields]");
+    if (!fields) return;
+    const showDetails=fail||passingToLab||transferring;
+    fields.hidden=!showDetails;
+    fields.setAttribute("aria-label",transferring?"Laboratory transfer details":"Phone failure and return details");
+    row.classList.toggle("is-qc-failed",showDetails);
     window.requestAnimationFrame(syncHorizontalScrollWidth);
     const completed=row.dataset.completed==='yes'||row.dataset.saving==='yes';
     const edit=!completed&&window.GREENLOOP_CAN?.("entry","final_qc");
-    const showTechnician=passingToLab||(fail&&!fromBDept&&!recheck);
+    const showTechnician=transferring||passingToLab||(fail&&!fromBDept&&!recheck);
+    const showParts=transferring||(fail&&!fromBDept&&!recheck);
+    const transferReason=row.querySelector("[data-transfer-reason]");
+    transferReason.closest(".final-failure-field").hidden=!transferring;
+    transferReason.disabled=!transferring||!edit;
     const reason=row.querySelector("[data-failure-reason]");
     const technician=row.querySelector("[data-failure-technician]");
     reason.closest(".final-failure-field").hidden=!fail;
     technician.closest(".final-failure-field").hidden=!showTechnician;
-    technician.closest(".final-failure-field").querySelector("label").textContent=passingToLab?"Lab & Glass Technician":"Return Technician";
-    technician.setAttribute("aria-label",passingToLab?"Lab & Glass Technician":"Return Technician");
+    const technicianLabel=transferring||passingToLab?"Laboratory Technician":"Return Technician";
+    technician.closest(".final-failure-field").querySelector("label").textContent=technicianLabel;
+    technician.setAttribute("aria-label",technicianLabel);
     reason.disabled=!fail||!edit;
     technician.disabled=!showTechnician||!edit;
-    row.querySelector("[data-rework-part]").closest(".final-failure-field").hidden=!fail||fromBDept||recheck;
+    row.querySelector("[data-rework-part]").closest(".final-failure-field").hidden=!showParts;
     row.querySelectorAll('[data-add-failure-reason],[data-remove-failure-reason]').forEach(c=>c.disabled=!fail||completed||!window.GREENLOOP_CAN?.('manage_options','final_qc'));
-    syncReworkPartControls(row,fail&&!fromBDept&&!recheck&&edit);
+    syncReworkPartControls(row,showParts&&edit);
     const context=rowSteps.get(row.dataset.rowId)?.failureReturnContext;
-    row.querySelector('[data-failure-hint]').textContent=passingToLab?"Pass · assign this phone to Lab & Glass":fromBDept?"Fail · return this phone to B-DEPT":recheck?"Fail · send this phone to Initial QC":context?`IMEI ${getDevice(rowSteps.get(row.dataset.rowId))?.imei_1||''} · Return to ${context.department==='glass'?'Glass':'Laboratory'} · Previous: ${context.technician_name||'Unassigned'}`:'Scan a phone with completed Lab / Glass work before returning it.';
+    row.querySelector('[data-failure-hint]').textContent=transferring?"":passingToLab?"Pass · assign this phone to Laboratory":fromBDept?"Fail · return this phone to B-DEPT":recheck?"Fail · send this phone to Initial QC":context?`IMEI ${getDevice(rowSteps.get(row.dataset.rowId))?.imei_1||''} · Return to ${context.department==='glass'?'Glass':'Laboratory'} · Previous: ${context.technician_name||'Unassigned'}`:'Scan a phone with completed Lab / Glass work before returning it.';
   }
   async function loadFailureOptions(preferredRow,preferredReason) {
     const {data,error}=await getClient().rpc('get_final_qc_failure_options_v1',{});if(error)throw error;
@@ -216,43 +228,35 @@
   }
 
   function resultValue(row) {
-    const pass = row.querySelector('[data-result="pass"]')?.checked;
-    const frame = row.querySelector('[data-result="frame"]')?.checked;
-    const fail = row.querySelector('[data-result="fail"]')?.checked;
-    if (fail) return "fail";
-    if (frame) return "frame";
-    if (pass) return "pass";
-    return "";
+    return row.querySelector("[data-result]:checked")?.dataset.result || "";
   }
 
   function setResultSelection(row, value) {
-    row.querySelector('[data-result="pass"]').checked = value === "pass";
-    row.querySelector('[data-result="frame"]').checked = value === "frame";
-    row.querySelector('[data-result="fail"]').checked = value === "fail";
+    row.querySelectorAll("[data-result]").forEach(input=>{ input.checked=input.dataset.result===value; });
     syncFinalGradeRule(row);
   }
 
   function syncFinalGradeRule(row) {
-    syncFailureFields(row);
-    const result=resultValue(row);
     const step=rowSteps.get(row.dataset.rowId);
     const source=step?.qcVisit?.source;
+    const transfer=row.querySelector('[data-result="transfer_lab"]');
+    const canTransfer=source==="b_dept";
+    transfer.closest("label").hidden=!canTransfer;
+    transfer.disabled=!canTransfer||row.dataset.completed==="yes"||row.dataset.saving==="yes";
+    if (!canTransfer) transfer.checked=false;
+    syncFailureFields(row);
+    const result=resultValue(row);
     row.querySelector("[data-qc-next-department]").textContent=source==="b_dept"?"Lab & Glass":"B-DEPT";
     row.querySelector("[data-qc-source]").textContent=step?(source==="b_dept"?"From B-DEPT":source==="lab_glass"?"From Lab & Glass":source==="ready_stock"?"From Ready Stock":"Other intake"):"";
-    const noRelease=result==="frame"||result==="fail";
+    syncBatteryAvailability(row);
+    const noRelease=result==="frame"||result==="fail"||result==="transfer_lab";
     row.querySelectorAll("[data-final-grade], [data-add-grade], [data-remove-grade]").forEach(control=>{
       control.disabled=noRelease||row.dataset.completed==="yes"||row.dataset.saving==="yes";
     });
   }
 
   function applyResultRules(row, changedInput) {
-    const pass = row.querySelector('[data-result="pass"]');
-    const frame = row.querySelector('[data-result="frame"]');
-    const fail = row.querySelector('[data-result="fail"]');
-    if (changedInput.checked) {
-      [pass, frame, fail].filter((input) => input !== changedInput).forEach((input) => { input.checked = false; });
-    }
-    syncFinalGradeRule(row);
+    setResultSelection(row,changedInput.checked?changedInput.dataset.result:"");
   }
 
   function syncBatteryAvailability(row) {
@@ -261,12 +265,15 @@
     const checkbox = row.querySelector("[data-battery-unavailable]");
     const input = row.querySelector("[data-final-battery]");
     const issued = rowSteps.get(row.dataset.rowId)?.batteryDefault?.diagnostic_battery_installed === true;
-    input.readOnly = issued;
+    const transferring = resultValue(row)==="transfer_lab";
+    input.readOnly = issued || transferring;
+    checkbox.disabled = transferring;
     if (issued) { checkbox.checked = false; input.value = "100"; }
     label.hidden = !android;
     if (!android) checkbox.checked = false;
-    input.disabled = android && checkbox.checked;
-    if (input.disabled) input.value = "";
+    const unavailable = android && checkbox.checked;
+    input.disabled = transferring || unavailable;
+    if (unavailable) input.value = "";
   }
 
   function rowMarkup() {
@@ -287,8 +294,13 @@
       <td class="final-result-cell frame"><label><input type="checkbox" data-result="frame"><span data-qc-next-department>B-DEPT</span></label></td>
       <td class="final-result-cell fail"><label><input type="checkbox" data-result="fail"><span>Fail</span></label></td>
       <td class="final-save-cell">
+        <label class="final-lab-transfer" hidden><input type="checkbox" data-result="transfer_lab" data-capability="entry" data-capability-page="final_qc" disabled><span>Transfer to Laboratory</span></label>
         <button type="button" class="final-row-save" data-save-row>Save</button>
         <div class="final-failure-panel" data-failure-fields hidden role="group" aria-label="Phone failure and return details">
+          <div class="final-failure-field" hidden>
+            <label for="${rowId}-transfer-reason">Transfer Reason</label>
+            <input type="text" id="${rowId}-transfer-reason" data-transfer-reason maxlength="500" aria-required="true" data-capability="entry" data-capability-page="final_qc" disabled>
+          </div>
           <div class="final-failure-field"><label>Failure Reason</label><div class="final-failure-reason-control"><select data-failure-reason aria-label="Failure Reason" aria-required="true" data-capability="entry" data-capability-page="final_qc">${failureReasonOptions()}</select><button type="button" data-add-failure-reason data-capability="manage_options" data-capability-page="final_qc" title="Add failure reason">+</button><button type="button" class="remove" data-remove-failure-reason data-capability="manage_options" data-capability-page="final_qc" title="Remove failure reason">−</button></div></div>
           <div class="final-failure-field">
             <label for="${rowId}-part">Parts Required <span>(optional)</span></label>
@@ -342,6 +354,7 @@
     rowSteps.delete(row.dataset.rowId);
     row.querySelector("[data-rework-part]").value = "";
     row.querySelector("[data-rework-parts]").replaceChildren();
+    row.querySelector("[data-transfer-reason]").value="";
     row.querySelector("[data-failure-reason]").value="";row.querySelector("[data-failure-technician]").value="";syncFinalGradeRule(row);
     row.querySelector("[data-battery-unavailable]").checked = false;
     syncBatteryAvailability(row);
@@ -373,10 +386,10 @@
   }
 
   function carryResult(row) {
-    // Pass/B-DEPT defaults flow from line 1; Fail always belongs to one phone.
+    // Pass destinations can be defaults. Failure and transfer are individual decisions.
     if (row !== tableBody.firstElementChild) return;
     const value = resultValue(row);
-    if (value === "fail") return;
+    if (value==="fail"||value==="transfer_lab") return;
     let next = row.nextElementSibling;
     while (next) {
       if (next.dataset.manualResult !== "yes" && next.dataset.completed !== "yes") {
@@ -747,6 +760,7 @@
     }
     const result = resultValue(row);
     const fromBDept=step.qcVisit.source==="b_dept";
+    const transferring=result==="transfer_lab";
     const route=result==="pass"?"ready_stock":result==="frame"?(fromBDept?"lab_glass":"b_dept"):result;
     const finalGrade = row.querySelector("[data-final-grade]").value;
     const finalBatteryInput = row.querySelector("[data-final-battery]");
@@ -754,7 +768,7 @@
     const batteryUnavailable = getDevice(step)?.device_platform === "android" && row.querySelector("[data-battery-unavailable]").checked;
     const finalBattery = batteryUnavailable || finalBatteryText === "" ? null : Number(finalBatteryText);
     if (!result) {
-      const errorText = "Choose a pass destination or Fail.";
+      const errorText = "Choose an action before saving.";
       row.classList.add("is-error");
       setRowState(row, errorText, "is-error");
       return { ok: false, error: errorText };
@@ -773,7 +787,7 @@
       finalBatteryInput.focus();
       return { ok: false, error: errorText };
     }
-    if (finalBattery !== null && (!Number.isInteger(finalBattery) || finalBattery < 0 || finalBattery > 100)) {
+    if (!transferring && finalBattery !== null && (!Number.isInteger(finalBattery) || finalBattery < 0 || finalBattery > 100)) {
       const errorText = "Final Battery Health must be from 0 to 100.";
       row.classList.add("is-error");
       setRowState(row, errorText, "is-error");
@@ -786,12 +800,15 @@
     const parts = [];
     const failedRecheck=route==="fail"&&step.qcVisit.source==="ready_stock";
     const returnToLab=route==="fail"&&!fromBDept&&!failedRecheck;
-    const assignmentNeeded=route==="lab_glass"||returnToLab;
-    const validation=route==="fail"&&!failureReasons.some(r=>r.id===failureReason)?"Select a failure reason before returning this phone.":
+    const transferReason=row.querySelector("[data-transfer-reason]").value.trim();
+    const assignmentNeeded=transferring||route==="lab_glass"||returnToLab;
+    const validation=transferring&&!fromBDept?"Transfer to Laboratory is available for phones from B-DEPT.":
+      transferring&&(!transferReason||transferReason.length>500)?"Enter a transfer reason of up to 500 characters.":
+      route==="fail"&&!failureReasons.some(r=>r.id===failureReason)?"Select a failure reason before returning this phone.":
       returnToLab&&(!step.failureReturnContext||step.qcVisit.source!=="lab_glass")?"The previous workshop could not be verified. Refresh and scan again.":
-      assignmentNeeded&&!failureTechnicians.some(t=>t.id===returnTechnician)?"Select an active Lab & Glass technician.":"";
+      assignmentNeeded&&!failureTechnicians.some(t=>t.id===returnTechnician)?"Select an active Laboratory technician.":"";
     if(validation){setRowState(row,validation,"is-error");return {ok:false,error:validation};}
-    if(returnToLab){
+    if(returnToLab||transferring){
       for (const item of row.querySelector("[data-rework-parts]").children) {
         const input = item.querySelector("input");
         const quantity = input.valueAsNumber;
@@ -814,7 +831,10 @@
     try {
     setSubmitting(rowButton, true, "Saving...");
     setRowState(row, progressText, "is-loading");
-    const {data,error}=failedRecheck?await getClient().rpc("fail_ready_stock_final_qc_recheck_v1",{
+    const {data,error}=transferring?await getClient().rpc("transfer_last_qc_to_laboratory_v1",{
+      p_step_id:step.id,p_token:step.qcVisit.token,p_transfer_reason:transferReason,
+      p_technician_id:returnTechnician,p_parts:parts
+    }):failedRecheck?await getClient().rpc("fail_ready_stock_final_qc_recheck_v1",{
       p_step_id:step.id,p_token:step.qcVisit.token,p_bh:finalBattery,p_bh_unavailable:batteryUnavailable,p_reason_id:failureReason
     }):await getClient().rpc("save_final_qc_route_v1",{
       p_step_id:step.id,p_token:step.qcVisit.token,p_route:route,p_grade:route==="ready_stock"?finalGrade:null,
@@ -831,6 +851,9 @@
     }
 
     const response = Array.isArray(data)?data[0]:data;
+    if(transferring&&(response?.transferred!==true||response.destination!=="laboratory")){
+      throw Error("The Laboratory transfer could not be verified. Retry this row before clearing it.");
+    }
     if(failedRecheck&&response?.destination!=="initial_qc")throw Error("The QC recheck result could not be verified. Refresh before trying again.");
     row.dataset.completed = "yes";
     row.classList.remove("is-error");
@@ -838,7 +861,9 @@
     row.querySelectorAll("input, select, button").forEach((control) => { control.disabled = true; });
     rowButton.textContent = "Saved";
     const destination=route==="ready_stock"?"Ready Stock":route==="b_dept"?"B-DEPT":route==="lab_glass"?"Lab & Glass":failedRecheck?"Initial QC":fromBDept?"B-DEPT":(response?.technician_name||"Lab & Glass");
-    const description=(route==="fail"?"Failed · returned to ":"Passed · sent to ")+destination+
+    const description=transferring
+      ? `Transferred to Laboratory · ${response.technician_name}${parts.length?" · Parts requested":""}`
+      : (route==="fail"?"Failed · returned to ":"Passed · sent to ")+destination+
       (response?.attempt_number?" · Attempt "+response.attempt_number:"")+
       (response?.failure_reason?" · "+response.failure_reason:"")+(parts.length?" · Parts requested":"");
     setRowState(row,description,"is-completed");
@@ -894,12 +919,12 @@
       if(!result.ok)errors.push(`Line ${[...tableBody.rows].indexOf(rows[index])+1}: ${result.error}`);
       else if(result.route==='ready_stock')passed++;
       else if(result.route==='b_dept')framed++;
-      else if(result.route==="lab_glass")lab++;
-      else failed++;
+      else if(result.route==="lab_glass"||result.route==="transfer_lab")lab++;
+      else if(result.route==="fail")failed++;
     });
     setSubmitting(button, false);
     if(!pendingModal.hidden)renderPendingJobs(pendingSearch.value);
-    if (passed + framed + lab + failed) showToast(`${passed} ready, ${framed} sent to B-DEPT, ${lab} sent to Lab & Glass, and ${failed} failed.`);
+    if (passed + framed + lab + failed) showToast(`${passed} ready, ${framed} sent to B-DEPT, ${lab} sent to Laboratory, and ${failed} failed.`);
     if (errors.length) setMessage(`${passed + framed + lab + failed} completed. ${errors.length} row(s) need correction. ${errors[0]}`);
     else setMessage(`${passed + framed + lab + failed} scanned Final QC row(s) completed successfully.`, true);
   }
@@ -996,8 +1021,11 @@
     if (event.target.matches("[data-result]")) {
       applyResultRules(row, event.target);
       row.dataset.manualResult = "yes";
-      if (resultValue(row) === "fail" && rowSteps.get(row.dataset.rowId)?.qcVisit?.source==="lab_glass") void loadReworkPartOptions();
-      if (event.target.dataset.result !== "fail") carryResult(row);
+      const result=resultValue(row);
+      if (result==="transfer_lab"||(result==="fail"&&rowSteps.get(row.dataset.rowId)?.qcVisit?.source==="lab_glass")) {
+        void loadReworkPartOptions();
+      }
+      if (!["fail","transfer_lab"].includes(event.target.dataset.result)) carryResult(row);
     }
   });
 
@@ -1033,7 +1061,7 @@
   autoPickButton.addEventListener("click", () => { if (!stockScope?.busy) void autoPickAllPending(); });
   document.querySelector("#refresh-queue").addEventListener("click", () => Promise.all([
     loadQueue(),loadFailureOptions(),
-    reworkPartError || reworkPartOptions || tableBody.querySelector("tr:not([data-completed='yes']) [data-result='fail']:checked")
+    reworkPartError || reworkPartOptions || tableBody.querySelector("tr:not([data-completed='yes']) :is([data-result='fail'],[data-result='transfer_lab']):checked")
       ? loadReworkPartOptions(true) : null
   ]).then(() => showToast("Final QC queue refreshed.")).catch((error) => setMessage(error.message || "Queue could not be refreshed.")));
   queueCount.addEventListener("click", () => {
