@@ -90,9 +90,10 @@
       && Number.isInteger(b.quantity) && b.quantity>0
       && (pending ? b.state==='accounts' : (exportedPrintAllowed() && ['exported','legacy'].includes(b.state)) || canRecheck(b))):[];
     selectableBoxes=new Map(eligible.map(b=>[b.id,b]));
-    const selectionHeader=showSelection?'<th scope="col"><label class="box-select-control"><input type="checkbox" data-box-select-all data-search-read-only aria-label="Select all boxes on this page"> Select</label></th>':'';
+    const selectionAccess=`data-capability="view" data-capability-page="${page}"`;
+    const selectionHeader=showSelection?`<th scope="col"><label class="box-select-control"><input type="checkbox" data-box-select-all ${selectionAccess} aria-label="Select all boxes on this page"> Select</label></th>`:'';
     const selectionCell=box=>showSelection?`<td>${selectableBoxes.has(box.id)
-      ?`<input type="checkbox" data-box-select data-search-read-only value="${esc(box.id)}" aria-label="Select ${esc(box.box_number)}">`:''}</td>`:'';
+      ?`<input type="checkbox" data-box-select ${selectionAccess} value="${esc(box.id)}" aria-label="Select ${esc(box.box_number)}">`:''}</td>`:'';
     list.innerHTML=rows.length?'<div class="box-table-wrap"><table class="box-table"><thead><tr>'+selectionHeader+'<th>Box</th><th>Phones</th><th>Saved · UAE</th><th>Saved by</th><th>Status</th><th>'+ (pending?'Verified':'First exported') +' · UAE</th><th>'+ (pending?'Verified by':'Latest verified by') +'</th><th>Customer</th></tr></thead><tbody>'+rows.map(b=>`<tr>${selectionCell(b)}<td><button type="button" class="quiet-link" data-search-read-only data-open-box="${esc(b.id)}">${cell(b.box_number)}</button></td><td>${cell(b.quantity)}</td><td>${cell(dt(b.saved_at))}</td><td>${cell(b.saved_by_name)}</td><td>${cell(state(b.state))}</td><td>${cell(dt(pending?b.verified_at:b.first_verified_at||b.verified_at))}</td><td>${cell(b.verified_by_name)}</td><td>${cell(b.customer_name||b.customer_code)}</td></tr>`).join('')+'</tbody></table></div>':'<p class="box-empty">No boxes found for these dates.</p>';
   }
   queueSummary.addEventListener('click',e=>{if(busy||!e.target.closest('[data-show-box-list]'))return;queueCard=true;queueReveal=true;load();});
@@ -161,7 +162,8 @@
     const dialog=document.createElement('dialog');
     dialog.className='box-bulk-dialog';
     dialog.setAttribute('aria-labelledby','box-bulk-recheck-title');
-    dialog.innerHTML=`<form novalidate>
+    const capability=pending?'verify':'recheck_exported';
+    dialog.innerHTML=`<form novalidate data-capability="${capability}" data-capability-page="${page}">
       <h2 id="box-bulk-recheck-title">${title}</h2>
       <p>${boxes.length} selected · ${boxes.reduce((count,box)=>count+box.quantity,0).toLocaleString('en-GB')} phones</p>
       <label>Common reason <textarea name="common" maxlength="1000" rows="2" autofocus></textarea></label>
@@ -170,8 +172,8 @@
       ${pending?'':'<label class="box-bulk-custody"><input name="inCustody" type="checkbox"> I confirm all selected boxes are physically at Greenloop.</label>'}
       <p role="alert" data-box-bulk-error hidden></p>
       <div class="box-actions">
-        <button class="primary-button" type="submit" data-capability="${pending?'verify':'recheck_exported'}" data-capability-page="${page}">Send to Box Entry</button>
-        <button class="secondary-button" type="button" data-cancel-box-bulk data-search-read-only>Cancel</button>
+        <button class="primary-button" type="submit">Send to Box Entry</button>
+        <button class="secondary-button" type="button" data-cancel-box-bulk data-capability="view" data-capability-page="${page}">Cancel</button>
       </div>
     </form>`;
     const form=dialog.querySelector('form');
