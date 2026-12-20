@@ -21,11 +21,16 @@
     {file:'stock-exported.html',key:'stock_exported',page:'stock_exported',label:'Stock Exported',unit:'exported phones'},
     {file:'ready-stock-journey.html',key:'stock_journey',page:'ready_stock_journey',label:'Stock Journey',unit:'recorded phones'}
   ];
+  const pendingPartsStage = {
+    file: 'pending-for-parts.html', key: 'pending_for_parts', page: 'lab_glass',
+    label: 'Pending for Parts', unit: 'phones pending for parts'
+  };
   let supabaseClient;
   let inFlight = false, locked = false, pageHidden = false, epoch = 0;
   let refreshButton, userId = null;
   let autoPickTimer;
   let manualImeiAction = false;
+  let pendingPartsInFlight = false, pendingPartsQueued = false, pendingPartsRevision = 0;
 
   function getClient() {
     if (!supabaseClient && window.supabase && config.supabaseUrl && config.supabaseAnonKey) {
@@ -88,6 +93,56 @@
     } finally { window.clearTimeout(timer); }
   }
 
+  function markPendingPartsStale() {
+    const badge = findSidebarLink(pendingPartsStage.file)?.querySelector('[data-workflow-badge="pending_for_parts"]');
+    if (badge && !badge.hidden) {
+      badge.dataset.countState = 'stale';
+      badge.title = 'Last shown count · update unavailable';
+      badge.setAttribute('aria-label', badge.title);
+    }
+  }
+
+  async function refreshPendingPartsCount() {
+    if (pendingPartsInFlight || locked || pageHidden || !userId) return;
+    const badge = createBadge(pendingPartsStage);
+    if (!badge) return;
+    if (window.GREENLOOP_CAN?.('view', pendingPartsStage.page) !== true) {
+      badge.hidden = true;
+      badge.textContent = '';
+      return;
+    }
+    const client = getClient();
+    if (!client) return;
+    pendingPartsInFlight = true;
+    const requestEpoch = epoch, revision = pendingPartsRevision, requestUser = userId;
+    const current = () => requestEpoch === epoch && revision === pendingPartsRevision
+      && requestUser === userId && !locked && !pageHidden
+      && window.GREENLOOP_CAN?.('view', pendingPartsStage.page) === true;
+    try {
+      // Reuse the page's authorized, bounded reader and its complete total.
+      // The shared client coalesces concurrent first-page reads with the table.
+      const {data, error} = await withDeadline(client.rpc('get_lab_parts_holds_v1', {p_offset: 0}));
+      if (!current()) return;
+      if (error) throw error;
+      if (data?.offset !== 0 || !Number.isSafeInteger(data.total) || data.total < 0
+          || !Number.isFinite(Date.parse(data.as_of)) || !Array.isArray(data.rows)
+          || data.rows.length !== Math.min(50, data.total)
+          || data.rows.some(row => !row || typeof row.id !== 'string' || !row.id)
+          || new Set(data.rows.map(row => row.id)).size !== data.rows.length) {
+        throw new Error('Invalid Pending for Parts count');
+      }
+      setBadge(badge, data.total, pendingPartsStage.unit, true);
+    } catch (_) {
+      if (current()) markPendingPartsStale();
+    } finally {
+      pendingPartsInFlight = false;
+      if (pendingPartsQueued) {
+        pendingPartsQueued = false;
+        void refreshPendingPartsCount();
+      }
+    }
+  }
+
   async function refreshCounts() {
     if (locked || pageHidden || inFlight) return;
     inFlight = true;
@@ -104,6 +159,7 @@
       if (nextUser !== userId) hideAllBadges();
       userId = nextUser;
       if (!userId) return;
+      void refreshPendingPartsCount();
       const { data, error } = await withDeadline(client.rpc('get_sidebar_notification_counts_v1'));
       if (requestEpoch !== epoch || locked || pageHidden) return;
       if (error) throw error;
@@ -116,6 +172,7 @@
       document.dispatchEvent(new CustomEvent('greenloop:sidebar-counts-snapshot', { detail: { counts: { ...counts } } }));
     } catch (_) {
       document.querySelectorAll('[data-workflow-badge],[data-accounts-pending-badge]').forEach(badge => {
+        if (badge.dataset.workflowBadge === pendingPartsStage.key) return;
         if (!badge.hidden) {
           badge.dataset.countState = 'stale';
           badge.title = 'Last shown count · update unavailable';
@@ -127,8 +184,8 @@
     }
   }
 
-  function setBadge(badge,count,title){
-    badge.dataset.countState='ready';badge.textContent=String(count);badge.hidden=count===0;badge.title=`${count} ${title}`;badge.setAttribute('aria-label',badge.title);
+  function setBadge(badge,count,title,showZero=false){
+    badge.dataset.countState='ready';badge.textContent=String(count);badge.hidden=count===0&&!showZero;badge.title=`${count} ${title}`;badge.setAttribute('aria-label',badge.title);
   }
   function renderCounts(counts){
     for(const stage of stages){
@@ -192,17 +249,30 @@
       });
       nav.appendChild(refreshButton);
     }
-    window.addEventListener('greenloop:permissions-changed', () => { epoch++; hideAllBadges(); });
+    window.addEventListener('greenloop:permissions-changed', () => {
+      epoch++; pendingPartsRevision++; pendingPartsQueued = false; hideAllBadges();
+    });
+    document.addEventListener('greenloop:notifications-changed', () => {
+      pendingPartsRevision++;
+      markPendingPartsStale();
+      if (pendingPartsInFlight) pendingPartsQueued = true;
+      else void refreshPendingPartsCount();
+    });
     window.addEventListener('greenloop:office-locked', () => {
       locked = true;
       epoch++;
+      pendingPartsQueued = false;
       hideAllBadges();
       if (refreshButton) refreshButton.disabled = true;
+    });
+    window.addEventListener('greenloop:signed-out', () => {
+      epoch++; userId = null; pendingPartsQueued = false; hideAllBadges();
     });
     getClient()?.auth?.onAuthStateChange?.((event, session) => {
       const nextUser = session?.user?.id || null;
       if (event === 'SIGNED_OUT' || (userId && userId !== nextUser)) {
         epoch++;
+        pendingPartsQueued = false;
         hideAllBadges();
       }
       userId = nextUser;
@@ -210,6 +280,8 @@
     window.addEventListener('pagehide', () => {
       pageHidden = true;
       epoch++;
+      pendingPartsQueued = false;
+      hideAllBadges();
       window.clearInterval(autoPickTimer);
     });
     window.addEventListener('pageshow', event => {

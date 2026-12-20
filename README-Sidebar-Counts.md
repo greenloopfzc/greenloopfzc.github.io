@@ -1,6 +1,6 @@
 # Sidebar counts
 
-One permission-filtered aggregate read supplies 14 operational badges.
+One permission-filtered aggregate read supplies the operational badges. Pending for Parts additionally uses its existing authorized page reader; no new SQL is required for that badge.
 
 | Sidebar | Meaning |
 | --- | --- |
@@ -10,6 +10,7 @@ One permission-filtered aggregate read supplies 14 operational badges.
 | Lab & Glass Issuance | Saved inspections awaiting transfer |
 | Return/Replacement | Unique phones with requested/approved supplier returns |
 | Lab & Glass | Unique phones with active Lab/Glass steps |
+| Pending for Parts | The complete active phone total returned by the Pending for Parts page reader, including phones beyond its first 50-row page |
 | Parts | Unique IMEIs awaiting parts issue or pending return review, counted once across both |
 | Final QC | Unique phones with active Final QC work |
 | B-DEPT | Unique phones with active B-DEPT work |
@@ -21,8 +22,8 @@ One permission-filtered aggregate read supplies 14 operational badges.
 
 Accounts > Verify Box uses exactly the same count as the sidebar Accounts badge, independently of date/search filters and 50-row table pagination. Draft, recheck, historical and already verified boxes are excluded. Resubmitting a recheck box puts it back in the Accounts count.
 
-Exact counts are displayed, never 99+. Zero badges are hidden. Confirmed writes refresh immediately in the active browser; other tabs use commit tokens and a token-only Realtime signal. Office-only sessions retain their existing short polling fallback. Temporary count failures retain the last verified counts. Sign-out, office lock and permission changes clear counts safely.
+Exact counts are displayed, never 99+. The Pending for Parts badge displays a verified zero as `0`; other existing badges retain their current zero behavior. Counts load on page entry and Refresh sidebar counts; no passive business-data polling is added. The Pending for Parts badge also refreshes after confirmed local receive/transfer and Issue Back actions through their existing notifications-changed event. In-flight replies predating those actions are discarded and one fresh read follows. Temporary count failures retain the last verified count with a stale tooltip; malformed or failed initial reads do not invent zero. Sign-out, office lock, page hide and permission changes clear counts safely.
 
 Reports, settings, search and overview shortcuts have no invented pending counters. Counts do not grant access to a page or action, disclose names, or change a record.
 
-Run outputs/Publish-GreenLoop-Sidebar-Counts.ps1. Run any copied SQL in a NEW Supabase query, then press Enter in PowerShell after its exact version result. Final new result: installed_sidebar_counts_version = 20261107-sidebar-counts-1. Wait for LIVE - VERIFIED and press Ctrl+F5. No Edge, JWT, secret or new permission tick is required.
+For the local Mac Pending for Parts badge update, see README-Pending-Parts-Badge.md. Applying this local update does not publish the website or modify Supabase. Publishing and database changes require a separate user request.
