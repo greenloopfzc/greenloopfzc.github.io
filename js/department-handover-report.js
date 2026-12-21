@@ -209,18 +209,23 @@
       ["return_requested", "Return requested"], ["return_pending", "Pending handover"],
       ["return_handed_over", "Handed over"], ["return_cancelled", "Cancelled / rejected"]
     ]],
-    ["Replacements", [["replacement_received", "Replacement received"]]]
+    ["Replacements", [["replacement_received", "Replacement received"]]],
+    ["New Stock → Initial QC", [["new_stock_initial", "New phones received"]]],
+    ["Pending for Parts / Issued Back", [
+      ["parts_hold", "Received into Pending for Parts"],
+      ["parts_released", "Issued Back to Laboratory"]
+    ]]
   ];
   const stockLabels = Object.fromEntries(stockCards.flatMap(([, rows]) => rows));
   const reasonLabels = {
     ...stockLabels, chaman_receive_undone: "GreenLoop receiving undone",
-    chaman_removed: "Chaman dispatch removed", parts_hold: "Pending for Parts",
-    parts_released: "Issued back from Parts", rework: "Ready Stock rework",
+    chaman_removed: "Chaman dispatch removed", rework: "Ready Stock rework",
     transfer: "Stage transfer", other: "Other recorded movement", multiple_changes: "Multiple changes at the same time"
   };
   const movementStages = {
     ...balanceDepartments, chaman: "Chaman Shop", exported: "Exported",
-    supplier_return: "Supplier Return", company_receiving: "GreenLoop receiving"
+    supplier_return: "Supplier Return", company_receiving: "GreenLoop receiving",
+    new_stock: "New Stock", pending_for_parts: "Pending for Parts"
   };
   const summarySelection = { department: null, metric: null, reason: null, stock: null };
   const stageName = key => Object.hasOwn(movementStages, key) ? movementStages[key] : "Not recorded";
@@ -269,7 +274,7 @@
   function validBalance(data, selection, offset, asOf, snapshot) {
     const {department, metric, reason, stock} = selection;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (data?.version !== "20261221-stock-movements-1" || Object.keys(summarySelection).some(key => data[key] !== selection[key]) ||
+    if (data?.version !== "20261221-stock-movements-2" || Object.keys(summarySelection).some(key => data[key] !== selection[key]) ||
       data.offset !== offset || !Number.isFinite(Date.parse(data.as_of)) || (asOf && data.as_of !== asOf) ||
       !/^[a-f0-9]{32}$/.test(data.snapshot || "") || (snapshot && data.snapshot !== snapshot) ||
       !Number.isFinite(Date.parse(data.opening_at)) || !Number.isFinite(Date.parse(data.closing_at)) ||
@@ -299,11 +304,12 @@
     if (balance.results.hidden) return;
     const closing = metric === "closing";
     const paired = stock === "replacement_received";
+    const referenceHeader = stock === "new_stock_initial" ? "Batch / Original Qty" : "Reference";
     balance.heading.textContent = stock ? stockLabels[stock] : balanceDepartments[department] + " · " +
       (closing ? "Closing Balance" : balanceColumns[metric] + (reason ? " · " + reasonLabels[reason] : ""));
     const headers = ["S.No", paired ? "New IMEI" : "IMEI / Serial", "Model", "GB"];
     if (paired) headers.splice(1, 0, "Returned IMEI / Serial");
-    headers.push(...(closing ? ["Color", "In department since · UAE"] : ["Movement", "From", "To", "Reference", "User · UAE"]));
+    headers.push(...(closing ? ["Color", "In department since · UAE"] : ["Movement", "From", "To", referenceHeader, "User · UAE"]));
     balance.headers.replaceChildren(...headers.map(name => {
       const th = document.createElement("th");
       th.scope = "col";
@@ -368,7 +374,7 @@
     balance.breakdown.replaceChildren();
     if (refresh) clearBalanceCounts(balance);
     try {
-      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_stock_movements_v1", {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_stock_movements_v2", {
         ...state.filters, p_department: department, p_metric: metric, p_reason: reason,
         p_stock: stock, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
       });
