@@ -283,6 +283,7 @@
 ;(function (root) {
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs, {
     get_department_handovers_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
+    get_final_qc_ready_handovers_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
     get_department_balance_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
     receive_department_handover_v1: {any: [{page: "lab_glass", capability: "entry"}, {page: "frame_department", capability: "entry"}]}
   });

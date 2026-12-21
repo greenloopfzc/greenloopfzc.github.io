@@ -139,6 +139,85 @@
     }
   }
 
+  function readyCard() {
+    return `<section class="handover-direction" data-ready-card>
+      <h3 id="ready-handover-title">Last QC → Ready Stock</h3>
+      <table class="handover-summary" aria-labelledby="ready-handover-title"
+        data-no-table-filters data-no-serial data-preserve-table-layout>
+        <thead><tr><th scope="col">Destination</th><th scope="col">Transferred</th></tr></thead>
+        <tbody><tr><th scope="row">Ready Stock</th><td>
+          <button type="button" class="handover-card" data-ready-count aria-pressed="false" disabled><strong>—</strong></button>
+        </td></tr></tbody>
+      </table>
+      <p class="activity-log-status" data-ready-status role="status" aria-live="polite"></p>
+    </section>`;
+  }
+
+  function validReady(data, details, offset, snapshot, asOf, total) {
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    return data?.version === "20261221-final-qc-ready-handover-1" && data.details === details &&
+      data.offset === offset && count(data.total) && /^[0-9a-f]{32}$/.test(data.snapshot || "") &&
+      Number.isFinite(Date.parse(data.as_of)) && (!asOf || data.as_of === asOf) &&
+      (!snapshot || data.snapshot === snapshot && data.total === total) &&
+      Array.isArray(data.rows) && data.rows.length === (details ? Math.max(0, Math.min(pageSize, data.total - offset)) : 0) &&
+      new Set(data.rows.map(row => row.id)).size === data.rows.length &&
+      data.rows.every(row => row.id && Number.isFinite(Date.parse(row.sent_at)) &&
+        typeof row.final_battery_health_unavailable === "boolean" &&
+        (row.final_battery_health === null || Number.isInteger(row.final_battery_health) && row.final_battery_health >= 0 && row.final_battery_health <= 100) &&
+        !(row.final_battery_health_unavailable && row.final_battery_health !== null));
+  }
+
+  async function loadReady(state, details = false, offset = 0, refresh = false) {
+    if (mounted !== state || !allowed()) return;
+    const ready = state.ready, ticket = ++ready.ticket;
+    const current = () => mounted === state && ticket === ready.ticket && allowed();
+    const snapshot = refresh ? null : ready.snapshot, asOf = refresh ? null : ready.asOf;
+    ready.button.disabled = ready.previous.disabled = ready.next.disabled = true;
+    ready.status.textContent = "Loading Ready Stock transfers…";
+    ready.status.classList.remove("is-error");
+    ready.results.hidden = true;
+    ready.body.replaceChildren();
+    try {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_final_qc_ready_handovers_v1", {
+        ...state.filters, p_details: details, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
+      });
+      if (!current()) return;
+      if (error) throw error;
+      if (!validReady(data, details, offset, snapshot, asOf, ready.total)) throw Error("Ready Stock transfers could not be verified. Select Refresh.");
+      ready.snapshot = data.snapshot; ready.asOf = data.as_of; ready.total = data.total; ready.offset = offset;
+      ready.button.querySelector("strong").textContent = number.format(data.total);
+      ready.button.setAttribute("aria-label", "Last QC → Ready Stock · Transferred · " + number.format(data.total));
+      ready.button.setAttribute("aria-pressed", String(state.view === "ready"));
+      ready.button.disabled = false;
+      ready.status.textContent = data.total ? "" : "No transfers match this selection.";
+      if (!details || state.view !== "ready") return;
+      ready.results.hidden = false;
+      data.rows.forEach((item, index) => {
+        const row = ready.body.insertRow();
+        put(row, offset + index + 1);
+        const identifier = document.createElement("bdi");
+        identifier.textContent = item.imei || item.serial_number || "Not recorded";
+        if (item.imei || item.serial_number) identifier.setAttribute("data-gl-copy-identifier", "");
+        put(row, "").append(identifier);
+        put(row, item.model || "Not recorded", item.storage_gb != null ? item.storage_gb + " GB" : "");
+        put(row, item.final_grade || "Not recorded");
+        put(row, item.final_battery_health_unavailable ? "Not available" : item.final_battery_health === null ? "Not recorded" : item.final_battery_health + "%");
+        put(row, item.sent_by || item.sent_by_id || "User not recorded");
+        put(row, formatDate.format(new Date(item.sent_at)));
+      });
+      ready.range.textContent = data.rows.length ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + number.format(data.total) : "0 transfers";
+      ready.previous.disabled = offset === 0;
+      ready.next.disabled = offset + pageSize >= data.total;
+    } catch (error) {
+      if (!current()) return;
+      ready.snapshot = ready.asOf = null;
+      ready.button.querySelector("strong").textContent = "—";
+      ready.button.setAttribute("aria-pressed", "false");
+      ready.status.textContent = error.message || "Ready Stock transfers could not load. Select Refresh.";
+      ready.status.classList.add("is-error");
+    }
+  }
+
   function summaryRow(route, name) {
     return `<tr><th scope="row">${name}</th><td>
       <button type="button" class="handover-card" data-route="${route}" aria-pressed="false" disabled><strong>—</strong></button>
@@ -269,7 +348,7 @@
               <tbody>${Object.entries(departments).map(([department, name]) => summaryRow(key + ":" + department, name)).join("")}</tbody>
               <tfoot>${summaryRow(key, "Total")}</tfoot>
             </table>
-          </section>`).join("")}${balanceCard()}</div>
+          </section>`).join("")}${readyCard()}${balanceCard()}</div>
         <p class="activity-log-status" role="status" aria-live="polite"></p>
         <section data-handover-results hidden>
           <h3 data-handover-heading></h3>
@@ -281,6 +360,20 @@
             <button type="button" class="secondary-button" data-handover-prev disabled>Previous</button>
             <span data-handover-range aria-live="polite"></span>
             <button type="button" class="secondary-button" data-handover-next disabled>Next</button>
+          </div>
+        </section>
+        <section data-ready-results hidden>
+          <h3>Last QC → Ready Stock · Transferred</h3>
+          <div class="handover-table" role="region" aria-label="Ready Stock transfer phone list" tabindex="0">
+            <table data-no-table-filters data-no-serial data-preserve-table-layout>
+              <thead><tr><th>S.No</th><th>IMEI / Serial</th><th>Model / GB</th><th>Final Grade</th><th>Final BH</th><th>Transferred by</th><th>Transferred at · UAE</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="activity-log-pages">
+            <button type="button" class="secondary-button" data-ready-prev disabled>Previous</button>
+            <span data-ready-range aria-live="polite"></span>
+            <button type="button" class="secondary-button" data-ready-next disabled>Next</button>
           </div>
         </section>
         <section data-balance-results hidden>
@@ -308,6 +401,12 @@
       heading: find("[data-handover-heading]"), range: find("[data-handover-range]"),
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
       snapshot: null, route: null, offset: 0, view: null,
+      ready: {
+        ticket: 0, snapshot: null, asOf: null, total: null, offset: 0,
+        button: find("[data-ready-count]"), status: find("[data-ready-status]"), results: find("[data-ready-results]"),
+        body: find("[data-ready-results] tbody"), range: find("[data-ready-range]"),
+        previous: find("[data-ready-prev]"), next: find("[data-ready-next]")
+      },
       balance: {
         ticket: 0, snapshot: null, department: null, offset: 0,
         buttons: [...section.querySelectorAll("[data-balance-department]")],
@@ -317,9 +416,10 @@
         range: find("[data-balance-range]"), previous: find("[data-balance-prev]"), next: find("[data-balance-next]")
       }
     };
-    const balance = state.balance;
+    const balance = state.balance, ready = state.ready;
 
     function refreshReports() {
+      void loadReady(state, state.view === "ready", 0, true);
       void load(state, state.view === "transfer" ? state.route : null, 0, true);
       void loadBalance(state, state.view === "balance" ? balance.department : null, 0, true);
     }
@@ -353,6 +453,8 @@
     state.previous.addEventListener("click", () => void load(state, state.route, state.offset - pageSize));
     state.next.addEventListener("click", () => void load(state, state.route, state.offset + pageSize));
     state.transferButtons.forEach(button => button.addEventListener("click", () => {
+      ready.results.hidden = true;
+      ready.button.setAttribute("aria-pressed", "false");
       state.view = "transfer";
       state.route = button.dataset.route;
       balance.results.hidden = true;
@@ -360,6 +462,8 @@
       void load(state, state.route);
     }));
     balance.buttons.forEach(button => button.addEventListener("click", () => {
+      ready.results.hidden = true;
+      ready.button.setAttribute("aria-pressed", "false");
       state.view = "balance";
       balance.department = button.dataset.balanceDepartment;
       state.results.hidden = true;
@@ -368,6 +472,14 @@
     }));
     balance.previous.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset - pageSize));
     balance.next.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset + pageSize));
+    ready.button.addEventListener("click", () => {
+      state.view = "ready";
+      state.results.hidden = balance.results.hidden = true;
+      [...state.transferButtons, ...balance.buttons].forEach(button => button.setAttribute("aria-pressed", "false"));
+      void loadReady(state, true);
+    });
+    ready.previous.addEventListener("click", () => void loadReady(state, true, ready.offset - pageSize));
+    ready.next.addEventListener("click", () => void loadReady(state, true, ready.offset + pageSize));
     today();
   }
 

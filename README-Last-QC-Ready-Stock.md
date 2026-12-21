@@ -1,0 +1,23 @@
+# Last QC → Ready Stock
+
+Handover Reports adds a fourth transfer card before Department Balance. It uses the same selected From/To UAE minute range (inclusive To minute) and independent Handover Reports permissions. A verified empty result shows 0; unavailable/malformed results show an error and no invented count. Other cards retain their existing readers.
+
+The server counts canonical saved location movements from FINAL-QC to PRODUCTION (publicly Last QC → Ready Stock), once per movement, across the entire filter scope before 50-row paging. It excludes Initial QC direct-ready/direct-B-DEPT automatic routing evidence. Repeated saved transfers after rework remain separate transfers. This is historical transfer activity, not the current Ready Stock balance; later rework, Chaman custody and export do not erase a transfer. Existing soft-deleted job/device visibility follows the other handover readers.
+
+Click the count for S.No, copyable IMEI/serial, Model/GB, Final Grade, Final BH, actual transfer user and saved UAE date/time to seconds. Only the matching saved Final QC inspection at that transfer supplies final values; missing values remain Not recorded, and explicit battery unavailability is Not available. Initial or later QC values are not substituted. No protected supplier/customer names, costs or raw notes are returned. Date/IMEI changes and equal-total membership changes invalidate a pinned detail snapshot; Refresh starts a fresh snapshot. The server retains full timestamp precision for sorting. Pagination never fetches all pages automatically. This change adds no exports or polling.
+
+SQL434 creates one read-only report RPC, its metadata version routine, a private RLS-protected integrity receipt and its explicit report capability mapping. It does not edit workflow, inventory, holds, inspections or movement history. Existing public report readers are not replaced. Existing Office/TV/report view and independent date-search checks remain authoritative through rp_require. Repeat installation verifies the existing receipts/permissions; conflicting or incomplete installations are refused. Installer and final validation are transactional.
+
+## User-run Mac publishing
+
+Run Publish-GreenLoop-Last-QC-Ready-Stock.sh. It verifies the package, checks the required existing Handover Reports/Department Balance markers, copies only SQL434, opens the GreenLoop Supabase SQL editor and waits for the user to paste/run the SQL. Enter is never proof: the exact read-only marker must independently verify before GitHub begins. If already installed, the SQL step is skipped.
+
+The publisher reuses this Mac's Git objects, creates an independent isolated checkout of actual remote main, applies only the explicit task allowlist and uses the saved zeeeafridi contributor after verifying write permission to greenloopfzc/greenloopfzc.github.io. Unrelated drafts, commits and previous task files are preserved. It verifies the remote commit, every delivered file and the backend marker before declaring LIVE VERIFIED. It never force-pushes. Green/red/yellow/cyan status output supports NO_COLOR and plain logs. --check is entirely offline.
+
+## Local verification
+
+- tools/test-final-qc-ready-sql.cjs: actual SQL434 and existing SQL422/423 readers in disposable PGlite. Real rp_require body; reduced Office/capability dependency mocks. Checks LF/CRLF, repeat, rollback, 139-transfer fixture, exact UAE boundaries, repeat visits, mirror exclusion, absent final values, equal-total changed membership, paging, permissions and unchanged business rows. This is not a production database clone.
+- tools/test-final-qc-ready-browser.cjs: actual component, shared client, RPC catalog and permission guard with SQL-generated fixture responses. Headless Chrome at 2500/1400/390px, light/dark; zero, paging, filters, malformed/failed reads, stale responses and Office/sign-out/access clearing; all traffic intercepted.
+- Publisher integration: local bare Git + fake clipboard/browser/CLI and localhost version/deployment endpoints. Exercises missing/invalid prerequisites, SQL copy, Enter without installation, correct account/permissions, exact allowlist push, idempotent retry, failed push, stale deployment, preservation of unrelated work and local Git object reuse. No real publish is run by the agent.
+
+Run SQL tests first, then browser tests. Set PGLITE_MODULE and PLAYWRIGHT_MODULE to installed modules when needed; GREENLOOP_TEST_SOURCE defaults to this repository. READY_SQL_EVIDENCE and READY_SCREENSHOTS may override local evidence paths. Fixture SQL is synthetic and must never be pasted into Supabase.
