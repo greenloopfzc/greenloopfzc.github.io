@@ -19,7 +19,8 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
    document.documentElement.dataset.mode=mode;document.documentElement.dataset.design='neumorphism';
    window.__proof=evidence;window.__mode='normal';window.__balanceMode='normal';window.__calls=[];window.__waiting=[];window.__aborts=0;
    window.GREENLOOP_PAGE_ACCESS={pageKey:'reports'};
-   window.GREENLOOP_CAPABILITIES={reports:['view','report_lab_qc_handover','report_lab_qc_handover_search']};
+   window.GREENLOOP_CAPABILITIES={reports:['view','report_lab_qc_handover','report_lab_qc_handover_search'],stock_exported:['view']};
+   window.__exportMode='normal';
    window.GREENLOOP_ACCESS_READY=Promise.resolve();
    window.GREENLOOP_STOCK={ready:()=>{throw Error('Unexpected full stock aggregation');}};
    window.supabase={createClient:()=>({auth:{onAuthStateChange:()=>{}},rpc:(name,args)=>{
@@ -60,6 +61,18 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
      if(__balanceMode==='invalid')payload.ambiguous=1;
      return {data:payload,error:null};
     }
+    if(name==='get_handover_current_exports_v1'){
+     const {p_offset:offset,p_snapshot:snapshot}=args;
+     const fingerprint='1'.repeat(32);
+     if(__exportMode==='invalid')return {data:{offset,total:null,rows:[],snapshot:fingerprint},error:null};
+     if(__exportMode==='changed')return {data:null,error:{code:'40001',message:'Currently Exported changed. Select Refresh report.'}};
+     const total=__exportMode==='zero'?0:125;
+     const rows=offset===null?[]:Array.from({length:Math.min(50,total-offset)},(_,i)=>({
+      imei:'3999'+String(offset+i+1).padStart(11,'0'),serial_number:null,model:'Export fixture',storage_gb:128,color:'Black'
+     }));
+     if(offset!==null&&snapshot!==fingerprint)throw Error('Missing current export snapshot');
+     return {data:{offset,total,snapshot:fingerprint,rows},error:null};
+    }
     if(name==='get_lab_qc_handover_v1'){
      const summary=args.p_mode==='technicians',time='2026-12-01T09:00:00Z';
      return {data:{version:'20261125-lab-qc-handover-1',mode:args.p_mode,offset:args.p_offset,as_of:args.p_as_of||time,
@@ -74,7 +87,7 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   },{evidence,balanceEvidence,mode});
   await page.addScriptTag({content:old('js/permission-catalog.js')});
   await page.addScriptTag({content:read('js/rpc-capabilities.js')});await page.addScriptTag({content:guard});await page.addScriptTag({content:client});
-  await page.addScriptTag({content:read('js/lab-qc-handover-report.js')});
+  await page.addScriptTag({content:old('js/lab-qc-handover-report.js')});
   await page.addScriptTag({content:read('js/department-handover-report.js')});
   await page.evaluate(()=>GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host')));
   const transfer=page.locator('[data-route="issuance:laboratory"]');
@@ -93,6 +106,56 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
      !document.querySelector('[data-balance-department="ready_stock"]').disabled);
   }
   await summaryReady();
+  const currentExport=page.locator('[data-current-export-count]');
+  const exportPane=dialog.locator(':scope > [data-current-export-results]');
+  await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
+  assert.equal(await currentExport.innerText(),'125');
+  for(const heading of await page.locator('.handover-panel h3').all()){
+   const style=await heading.evaluate(node=>{
+    const css=getComputedStyle(node);
+    return {align:css.textAlign,font:parseFloat(css.fontSize),background:css.backgroundColor,color:css.color};
+   });
+   assert.equal(style.align,'center');
+   assert(style.font>=18);
+   assert.equal(style.background,'rgb(193, 226, 210)');
+   assert.equal(style.color,'rgb(18, 62, 50)');
+  }
+  assert.deepEqual(await page.locator('.handover-group th').evaluateAll(headers=>
+   [...new Set(headers.map(th=>getComputedStyle(th).backgroundColor))]),['rgb(193, 226, 210)']);
+  const exportSection=page.locator('.handover-compact-grid tbody').filter({has:currentExport});
+  assert.deepEqual(await exportSection.locator('th').allTextContents(),
+   ['Exports','Currently Exported · Unique Phones','Selected Period · Export Activity','First Export','Re-export','Sent Back for Recheck','Stock out']);
+  await open(currentExport,exportPane);
+  assert.equal(await exportPane.locator('tbody tr').count(),50);
+  assert.equal(await exportPane.locator('[data-gl-copy-identifier]').first().textContent(),'399900000000001');
+  await dialog.locator('[data-current-export-next]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-current-export-range]').textContent==='51–100 of 125');
+  assert.equal(await exportPane.locator('tbody tr td').first().textContent(),'51');
+  await dialog.locator('[data-current-export-next]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-current-export-range]').textContent==='101–125 of 125');
+  assert.equal(await exportPane.locator('tbody tr').count(),25);
+  assert(await dialog.locator('[data-current-export-next]').isDisabled());
+  await close();
+  await currentExport.focus();
+  await page.evaluate(()=>__exportMode='changed');
+  await currentExport.click();
+  await dialog.getByText('Currently Exported changed. Select Refresh report.').waitFor();
+  assert.equal(await exportPane.locator('tbody tr').count(),0);
+  await page.evaluate(()=>__exportMode='zero');
+  await dialog.locator('[data-dialog-refresh]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-current-export-count]').textContent.trim()==='0');
+  await open(currentExport,exportPane);
+  assert.equal(await exportPane.locator('[data-current-export-range]').innerText(),'0 phones');
+  await close();
+  await page.evaluate(()=>__exportMode='invalid');
+  await page.locator('[data-handover-refresh]').click();
+  await page.locator('[data-current-export-notice]').waitFor();
+  assert.equal(await currentExport.innerText(),'—');
+  assert(await currentExport.isDisabled());
+  await page.evaluate(()=>__exportMode='normal');
+  await page.locator('[data-handover-refresh]').click();
+  await summaryReady();
+  await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
   assert.equal(await transfer.innerText(),'123');
   assert.equal(await transfer.evaluate(b=>getComputedStyle(b).boxShadow),'none');
   assert.equal(await balance.innerText(),'127');
@@ -204,20 +267,38 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await open(transfer,transferPane);assert.equal(await transferPane.locator('tbody tr').count(),0);await close();
   await page.evaluate(()=>{__mode='normal';GREENLOOP_CAPABILITIES.reports=['view'];});
   const before=await page.evaluate(()=>__calls.length);
-  for(const name of ['get_workflow_handovers_v2','get_stock_movements_v3']){
+  for(const name of ['get_workflow_handovers_v2','get_stock_movements_v3','get_handover_current_exports_v1']){
    const denied=await page.evaluate(name=>GREENLOOP_GET_CLIENT().rpc(name,{}),name);
    assert.equal(denied.error?.code,'42501');
   }
   assert.equal(await page.evaluate(()=>__calls.length),before);
   await page.evaluate(()=>{GREENLOOP_CAPABILITIES.reports=['view','report_lab_qc_handover'];GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));});
   await summaryReady();assert(await page.locator('[name=p_from]').isHidden());
-  await open(balance,balancePane);
+  await open(currentExport,exportPane);
   await page.evaluate(()=>window.dispatchEvent(new Event('greenloop:office-locked')));
   assert.equal(await page.locator('[data-department-handovers]').count(),0);
   await page.evaluate(()=>GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host')));
   await summaryReady();
+  const periodReads=await page.evaluate(()=>__calls.filter(c=>c.name==='get_handover_current_exports_v1'));
+  assert(periodReads.length>0);
+  for(const {args} of periodReads)assert.deepEqual(Object.keys(args).sort(),['p_offset','p_snapshot']);
+  await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
+  await page.evaluate(()=>{
+   delete GREENLOOP_CAPABILITIES.stock_exported;
+   window.dispatchEvent(new Event('greenloop:permissions-changed'));
+   GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));
+  });
+  await summaryReady();
+  assert.equal(await currentExport.count(),0);
+  assert.equal(await page.evaluate(()=>__calls.filter(c=>c.name==='get_handover_current_exports_v1').length),periodReads.length);
+  await page.evaluate(()=>{
+   GREENLOOP_CAPABILITIES.stock_exported=['view'];
+   GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));
+  });
+  await summaryReady();
+  await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
   if(process.env.WORKFLOW_SCREENSHOTS)await page.screenshot({path:path.join(process.env.WORKFLOW_SCREENSHOTS,`handover-${width}-${mode}.png`),fullPage:true});
-  console.log('PASS',width,mode,'compact grid, all IMEI popups, mobile scroll, 50-row paging, focus, cancel, timeout recovery and permission/Office clearing');
+  console.log('PASS',width,mode,'compact grid, all IMEI popups, mobile scroll, 50-row paging, focus, cancel, timeout recovery, mint headings and date-independent export stock with separate permissions');
   await context.close();
  }
  assert.deepEqual(errors,[]);console.log('PASS all browser traffic intercepted');

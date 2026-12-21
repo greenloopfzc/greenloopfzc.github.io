@@ -67,9 +67,13 @@
 }
 [data-department-handovers] .handover-panel h3 {
   margin: 0;
-  padding: 10px 12px;
-  font-size: 1rem;
-  text-align: left;
+  padding: 12px;
+  background: #c1e2d2;
+  color: #123e32 !important;
+  font-size: clamp(1.18rem, 1.08rem + .5vw, 1.45rem);
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
 }
 [data-department-handovers] .handover-panel .activity-log-status {
   margin: 0;
@@ -97,9 +101,25 @@
 [data-department-handovers] .handover-compact-table :is(th, td):last-child,
 [data-department-handovers] .handover-compact-balance :is(th, td):not(:first-child) { text-align: right; }
 [data-department-handovers] .handover-compact-table .handover-group :is(th, td) {
-  background: var(--nm-well, #e4ebf0) !important;
+  padding-block: 6px;
+  background: #c1e2d2 !important;
+  color: #123e32 !important;
+  font-size: .95rem;
+  font-weight: 750;
+}
+[data-department-handovers] .handover-compact-table .handover-period-heading th {
+  padding-block: 6px;
+  border-top: 2px solid var(--nm-line, #c8d5dd);
+  background: var(--nm-well, #e4ebf0);
   color: var(--nm-ink, #25343d);
-  font-weight: 700;
+  font-weight: 750;
+}
+[data-department-handovers] .handover-compact-table .handover-current-export :is(th, td) {
+  padding-block: 6px;
+  font-weight: 750;
+}
+[data-department-handovers] .handover-compact-table [data-current-export-notice] td {
+  text-align: left;
 }
 [data-department-handovers] .handover-compact-balance { table-layout: fixed; }
 [data-department-handovers] .handover-compact-balance th:first-child { width: 34%; }
@@ -133,6 +153,12 @@
 [data-department-handovers] .handover-compact .handover-compact-table button.handover-number:is(:hover,:focus-visible):not(:disabled) {
   border-color: currentColor;
   background: var(--nm-well, #e4ebf0);
+}
+[data-department-handovers] .handover-compact .handover-group button.handover-number.is-zero {
+  color: inherit;
+}
+[data-department-handovers] .handover-compact .handover-group button.handover-number:is(:hover,:focus-visible):not(:disabled) {
+  background: #def3e8;
 }
 [data-department-handovers] .handover-dialog {
   box-sizing: border-box;

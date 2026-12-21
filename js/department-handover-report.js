@@ -31,6 +31,8 @@
   const allowed = () => window.GREENLOOP_CAN?.("view", "reports") &&
     window.GREENLOOP_CAN?.("report_lab_qc_handover", "reports");
   const canFilter = () => window.GREENLOOP_CAN?.("report_lab_qc_handover_search", "reports");
+  const canViewExports = () => window.GREENLOOP_CAN?.("view", "stock_exported");
+  const currentExportLabel = "Currently Exported · Unique Phones";
   let mounted;
 
   function unmount() {
@@ -40,8 +42,13 @@
     if (!state) return;
     state.request?.abort();
     state.balance.request?.abort();
+    state.exports.request?.abort();
     if (state.dialog.open) state.dialog.close();
     state.section.remove();
+  }
+
+  function hideDetailResults(state) {
+    state.results.hidden = state.balance.results.hidden = state.exports.results.hidden = state.breakdown.hidden = true;
   }
 
   function openDetails(state, view, title, trigger) {
@@ -51,7 +58,7 @@
     state.dialogStatus.textContent = "";
     state.dialogStatus.classList.remove("is-error");
     state.dialogRefresh.hidden = true;
-    state.results.hidden = state.balance.results.hidden = state.breakdown.hidden = true;
+    hideDetailResults(state);
     if (!state.dialog.open) state.dialog.showModal();
     state.dialogTitle.focus({preventScroll: true});
   }
@@ -64,11 +71,15 @@
     } else if (state.view === "balance") {
       ++state.balance.ticket;
       state.balance.request?.abort();
+    } else if (state.view === "exports") {
+      state.exports.request?.abort();
     } else if (state.view === "technicians") {
       window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
     }
     state.view = null;
-    state.results.hidden = state.balance.results.hidden = state.breakdown.hidden = true;
+    hideDetailResults(state);
+    state.exports.body.replaceChildren();
+    state.exports.button?.setAttribute("aria-pressed", "false");
     state.body.replaceChildren();
     state.balance.body.replaceChildren();
     state.balance.breakdown.replaceChildren();
@@ -115,6 +126,13 @@
       cell.append(detail);
     }
     return cell;
+  }
+
+  function putIdentifier(row, value) {
+    const identifier = document.createElement("bdi");
+    identifier.textContent = value || "Not recorded";
+    if (value) identifier.setAttribute("data-gl-copy-identifier", "");
+    put(row, "").append(identifier);
   }
 
   function transferNumber(scope) {
@@ -274,8 +292,8 @@
       ["chaman_received", "Received back by GreenLoop"], ["chaman_return_pending", "GreenLoop receiving pending"]
     ]],
     ["Exports", [
-      ["exported", "Verified export"], ["reexported", "Re-exported"],
-      ["export_recheck", "Returned for recheck"], ["stock_out", "Stock out"]
+      ["exported", "First Export"], ["reexported", "Re-export"],
+      ["export_recheck", "Sent Back for Recheck"], ["stock_out", "Stock out"]
     ]],
     ["Supplier Returns", [
       ["return_requested", "Return requested"], ["return_pending", "Pending handover"],
@@ -302,6 +320,17 @@
   const summarySelection = { department: null, metric: null, reason: null, stock: null };
   const stageName = key => Object.hasOwn(movementStages, key) ? movementStages[key] : "Not recorded";
 
+  function exportHeadings() {
+    return (canViewExports() ? `
+      <tr class="handover-current-export">
+        <th scope="row">${currentExportLabel}</th>
+        <td><button type="button" class="handover-number" aria-haspopup="dialog" aria-pressed="false"
+          data-current-export-count disabled><strong>—</strong></button></td>
+      </tr>
+      <tr data-current-export-notice hidden><td colspan="2" role="status"></td></tr>` : "") + `
+      <tr class="handover-period-heading"><th scope="row" colspan="2">Selected Period · Export Activity</th></tr>`;
+  }
+
   function stockSection() {
     return `<section class="handover-panel" aria-labelledby="stock-movements-heading">
       <h3 id="stock-movements-heading">Stock Movements</h3>
@@ -310,6 +339,7 @@
         <thead><tr><th scope="col">Movement</th><th scope="col">Phones</th></tr></thead>
         ${stockCards.map(([title, rows]) => `<tbody>
           <tr class="handover-group"><th scope="rowgroup" colspan="2">${title}</th></tr>
+          ${title === "Exports" ? exportHeadings() : ""}
           ${rows.map(([key, label]) => `
             <tr><th scope="row">${label}</th><td>
               <button type="button" class="handover-number" aria-haspopup="dialog" data-stock-button="${key}" aria-pressed="false" disabled>
@@ -400,12 +430,6 @@
         balance.breakdown.append(button);
       }
     }
-    function putIdentifier(row, value) {
-      const identifier = document.createElement("bdi");
-      identifier.textContent = value || "Not recorded";
-      if (value) identifier.setAttribute("data-gl-copy-identifier", "");
-      put(row, "").append(identifier);
-    }
     data.rows.forEach((item, index) => {
       const row = balance.body.insertRow();
       put(row, data.offset + index + 1);
@@ -492,6 +516,81 @@
     }
   }
 
+  function validCurrentExports(data, offset, summary) {
+    if (!data || !Number.isSafeInteger(data.total) || data.total < 0 ||
+        typeof data.snapshot !== "string" || !/^[a-f0-9]{32}$/.test(data.snapshot) ||
+        data.offset !== offset || !Array.isArray(data.rows)) return false;
+    if (offset === null) return data.rows.length === 0;
+    return data.total === summary.total && data.snapshot === summary.snapshot &&
+      data.rows.length === Math.min(pageSize, data.total - offset) &&
+      data.rows.every(item => item && ["imei", "serial_number", "model", "color"]
+        .every(key => item[key] === null || typeof item[key] === "string") &&
+        (item.storage_gb === null || Number.isSafeInteger(item.storage_gb)));
+  }
+
+  async function loadCurrentExports(state, offset = null) {
+    const currentExports = state.exports;
+    if (!currentExports.button || !canViewExports()) return;
+    const details = offset !== null;
+    const summary = currentExports.summary;
+    if (details && !summary) return;
+    currentExports.request?.abort();
+    const controller = currentExports.request = new AbortController();
+    if (details) {
+      currentExports.previous.disabled = currentExports.next.disabled = true;
+      currentExports.results.hidden = true;
+      currentExports.body.replaceChildren();
+      state.dialogStatus.textContent = "Loading exported phones…";
+    } else {
+      currentExports.button.disabled = true;
+      currentExports.button.removeAttribute("aria-label");
+      currentExports.button.querySelector("strong").textContent = "—";
+      currentExports.summary = null;
+      currentExports.notice.hidden = true;
+      currentExports.status.textContent = "";
+    }
+    const isCurrent = () => mounted === state && !controller.signal.aborted && canViewExports() &&
+      (!details || (state.dialog.open && state.view === "exports"));
+    try {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_handover_current_exports_v1", {
+        p_offset: offset, p_snapshot: details ? summary.snapshot : null
+      }, {signal: controller.signal});
+      if (!isCurrent()) return;
+      if (error) throw error;
+      if (!validCurrentExports(data, offset, summary)) throw Error("Currently Exported data could not be verified. Select Refresh.");
+      if (!details) {
+        currentExports.summary = {total: data.total, snapshot: data.snapshot};
+        paintNumber(currentExports.button, data.total);
+        currentExports.button.setAttribute("aria-label", currentExportLabel + " · " + number.format(data.total));
+        currentExports.button.disabled = false;
+        return;
+      }
+
+      data.rows.forEach((item, index) => {
+        const row = currentExports.body.insertRow();
+        put(row, offset + index + 1);
+        putIdentifier(row, item.imei || item.serial_number);
+        put(row, item.model || "—");
+        put(row, item.storage_gb === null ? "—" : item.storage_gb + " GB");
+        put(row, item.color || "—");
+      });
+      currentExports.offset = offset;
+      currentExports.range.textContent = data.rows.length
+        ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + number.format(data.total) : "0 phones";
+      currentExports.previous.disabled = offset === 0;
+      currentExports.next.disabled = offset + pageSize >= data.total;
+      currentExports.results.hidden = false;
+      state.dialogStatus.textContent = "";
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (details) detailError(state, error?.message || "Exported phones could not load. Select Refresh report.");
+      else {
+        currentExports.status.textContent = "Currently Exported could not load. Select Refresh to try again.";
+        currentExports.notice.hidden = false;
+      }
+    }
+  }
+
   function clearBalanceCounts(balance) {
     balance.values.forEach(value => { value.textContent = "—"; });
     balance.buttons.forEach(button => {
@@ -553,6 +652,20 @@
             <button type="button" class="secondary-button" data-balance-next disabled>Next</button>
           </div>
         </section>
+        <section data-current-export-results hidden>
+          <div class="handover-table" role="region" aria-label="Currently exported phone list" tabindex="0">
+            <table data-no-table-filters data-no-serial data-preserve-table-layout>
+              <thead><tr><th scope="col">S.No</th><th scope="col">IMEI / Serial</th><th scope="col">Model</th>
+                <th scope="col">GB</th><th scope="col">Color</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="activity-log-pages">
+            <button type="button" class="secondary-button" data-current-export-prev disabled>Previous</button>
+            <span data-current-export-range aria-live="polite"></span>
+            <button type="button" class="secondary-button" data-current-export-next disabled>Next</button>
+          </div>
+        </section>
         <div data-lab-breakdown-host hidden></div>
         </dialog>
       </section>`;
@@ -569,6 +682,12 @@
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
       finalHeaders: [...section.querySelectorAll("[data-final-field]")], resultHeader: find("[data-qc-outcome]"),
       asOf: null, snapshot: null, route: null, offset: 0, view: null,
+      exports: {
+        button: find("[data-current-export-count]"), notice: find("[data-current-export-notice]"),
+        status: find("[data-current-export-notice] td"), results: find("[data-current-export-results]"),
+        body: find("[data-current-export-results] tbody"), range: find("[data-current-export-range]"),
+        previous: find("[data-current-export-prev]"), next: find("[data-current-export-next]")
+      },
       balance: {
         ticket: 0, asOf: null, snapshot: null, selection: summarySelection, offset: 0,
         buttons: [...section.querySelectorAll("[data-department][data-metric], [data-stock-button]")],
@@ -582,7 +701,8 @@
     };
     const balance = state.balance;
 
-    function refreshReports() {
+    function refreshReports(refreshExports = false) {
+      if (refreshExports) void loadCurrentExports(state);
       void load(state, null, 0, true);
       void loadBalance(state, summarySelection, 0, true);
     }
@@ -605,13 +725,13 @@
       refreshReports();
     });
     find("[data-handover-today]").addEventListener("click", today);
-    find("[data-handover-refresh]").addEventListener("click", refreshReports);
+    find("[data-handover-refresh]").addEventListener("click", () => refreshReports(true));
     find("[data-dialog-close]").addEventListener("click", () => state.dialog.close());
     state.dialog.addEventListener("close", () => {
       clearDetails(state);
       if (state.refreshOnClose && mounted === state) {
         state.refreshOnClose = false;
-        refreshReports();
+        refreshReports(true);
       }
     });
     state.dialogRefresh.addEventListener("click", () => {
@@ -651,7 +771,16 @@
       balance.selection = {...balance.selection, reason: button.dataset.balanceReason || null};
       void loadBalance(state, balance.selection);
     });
+    const currentExports = state.exports;
+    currentExports.button?.addEventListener("click", () => {
+      openDetails(state, "exports", currentExportLabel, currentExports.button);
+      currentExports.button.setAttribute("aria-pressed", "true");
+      void loadCurrentExports(state, 0);
+    });
+    currentExports.previous.addEventListener("click", () => void loadCurrentExports(state, currentExports.offset - pageSize));
+    currentExports.next.addEventListener("click", () => void loadCurrentExports(state, currentExports.offset + pageSize));
     today();
+    void loadCurrentExports(state);
   }
 
   for (const event of ["greenloop:office-locked", "greenloop:signed-out", "greenloop:permissions-changed", "pagehide"]) {
