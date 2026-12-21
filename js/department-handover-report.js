@@ -33,6 +33,22 @@
   const canFilter = () => window.GREENLOOP_CAN?.("report_lab_qc_handover_search", "reports");
   const canViewExports = () => window.GREENLOOP_CAN?.("view", "stock_exported");
   const currentExportLabel = "Currently Exported · Unique Phones";
+  const canViewIntake = () => window.GREENLOOP_CAN?.("view", "stock_received") &&
+    window.GREENLOOP_CAN?.("view", "imei_entry");
+  const reconciliationLabels = {
+    returns: {
+      actual: "Actual Supplier Returns", archived: "Archived Return History", other_return: "Other Saved Handovers"
+    },
+    intake: {
+      stock_received: "Original Stock Received", new_intake: "New Stock with IMEI Intake",
+      pending: "Pending IMEI Entry", difference: "Intake Difference · By Batch",
+      returned_before_imei: "Returned Before IMEI Entry", rma: "RMA Excluded from New Stock",
+      outside_intake: "IMEI Entered Outside New-stock Intake",
+      reserved_before_imei: "Pending Supplier Return Before IMEI Entry", other_stock: "Other Receipt or Intake Differences"
+    }
+  };
+  const summaryOnly = new Set(["stock_received", "new_intake"]);
+  const showWhenNonzero = new Set(["other_return", "reserved_before_imei", "other_stock"]);
   let mounted;
 
   function unmount() {
@@ -43,12 +59,14 @@
     state.request?.abort();
     state.balance.request?.abort();
     state.exports.request?.abort();
+    for (const section of Object.values(state.reconciliation)) section.request?.abort();
     if (state.dialog.open) state.dialog.close();
     state.section.remove();
   }
 
   function hideDetailResults(state) {
-    state.results.hidden = state.balance.results.hidden = state.exports.results.hidden = state.breakdown.hidden = true;
+    state.results.hidden = state.balance.results.hidden = state.exports.results.hidden =
+      state.reconciliationDetails.results.hidden = state.breakdown.hidden = true;
   }
 
   function openDetails(state, view, title, trigger) {
@@ -73,6 +91,11 @@
       state.balance.request?.abort();
     } else if (state.view === "exports") {
       state.exports.request?.abort();
+    } else if (state.view === "reconciliation") {
+      const details = state.reconciliationDetails;
+      state.reconciliation[details.scope].request?.abort();
+      details.body.replaceChildren();
+      state.trigger?.setAttribute("aria-pressed", "false");
     } else if (state.view === "technicians") {
       window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
     }
@@ -331,6 +354,19 @@
       <tr class="handover-period-heading"><th scope="row" colspan="2">Selected Period · Export Activity</th></tr>`;
   }
 
+  function reconciliationRows(scope) {
+    const title = scope === "returns" ? "Handovers in Selected Period" : "Intake Reconciliation · All History";
+    return `
+      <tr class="handover-period-heading"><th scope="row" colspan="2">${title}</th></tr>
+      ${Object.entries(reconciliationLabels[scope]).map(([key, label]) => `
+        <tr data-reconciliation-row="${key}" ${showWhenNonzero.has(key) ? "hidden" : ""}>
+          <th scope="row">${label}</th><td>${summaryOnly.has(key) ? `<strong data-reconciliation-value="${key}">—</strong>` : `
+            <button type="button" class="handover-number" aria-haspopup="dialog" aria-pressed="false" data-reconciliation-button="${key}"
+              disabled><strong data-reconciliation-value="${key}">—</strong></button>`}</td>
+        </tr>`).join("")}
+      <tr data-reconciliation-notice="${scope}" hidden><td colspan="2" role="status"></td></tr>`;
+  }
+
   function stockSection() {
     return `<section class="handover-panel" aria-labelledby="stock-movements-heading">
       <h3 id="stock-movements-heading">Stock Movements</h3>
@@ -340,12 +376,14 @@
         ${stockCards.map(([title, rows]) => `<tbody>
           <tr class="handover-group"><th scope="rowgroup" colspan="2">${title}</th></tr>
           ${title === "Exports" ? exportHeadings() : ""}
-          ${rows.map(([key, label]) => `
-            <tr><th scope="row">${label}</th><td>
+          ${rows.filter(([key]) => key !== "return_handed_over").map(([key, label]) => `
+            <tr><th scope="row">${key === "new_stock_initial" ? "New Phones Received · Selected Period" : label}</th><td>
               <button type="button" class="handover-number" aria-haspopup="dialog" data-stock-button="${key}" aria-pressed="false" disabled>
                 <strong data-stock-value="${key}">—</strong>
               </button>
             </td></tr>`).join("")}
+          ${title === "Supplier Returns" ? reconciliationRows("returns") : ""}
+          ${title === "New Stock → Initial QC" && canViewIntake() ? reconciliationRows("intake") : ""}
         </tbody>`).join("")}
       </table>
     </section>`;
@@ -591,6 +629,118 @@
     }
   }
 
+  function validReconciliation(data, scope, key, offset, previous) {
+    if (!data || data.offset !== offset || typeof data.snapshot !== "string" || !/^[a-f0-9]{32}$/.test(data.snapshot) ||
+      !Array.isArray(data.rows) || !Object.keys(reconciliationLabels[scope]).every(field => {
+        const value = data.counts?.[field];
+        return Number.isSafeInteger(value) && (value >= 0 || ["difference", "other_stock"].includes(field));
+      })) return false;
+    if (!key) return data.rows.length === 0;
+    const total = scope === "intake" ? data.row_count : data.counts[key];
+    if (!Number.isSafeInteger(total) || total < offset || data.snapshot !== previous.snapshot ||
+        data.rows.length !== Math.min(pageSize, total - offset) ||
+        !Object.keys(data.counts).every(field => data.counts[field] === previous.counts[field])) return false;
+    return data.rows.every(row => row && (row.batch === null || typeof row.batch === "string") &&
+      (scope === "intake" ? Object.keys(reconciliationLabels.intake).every(field => Number.isSafeInteger(row[field])) :
+        [row.return_number, row.imei].every(value => value === null || typeof value === "string") &&
+        Number.isFinite(Date.parse(row.handed_over_at)) &&
+        (row.archived_at === null || Number.isFinite(Date.parse(row.archived_at)))));
+  }
+
+  function renderReconciliationDetails(state, scope, data, key, offset) {
+    const details = state.reconciliationDetails;
+    const columns = scope === "returns" ? ["S.No", "Return Reference", "IMEI / Serial", "Batch", "Handed Over · UAE", "Archived · UAE"] :
+      ["S.No", "Batch", "Original Stock", "New Intake", "Pending IMEI", "Difference",
+        ...(key === "difference" ? ["Returned Before IMEI", "RMA", "Outside New Intake", "Reserved", "Other"] : key === "pending" ? [] : [reconciliationLabels.intake[key]])];
+    details.headers.replaceChildren(...columns.map(label => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      return th;
+    }));
+    for (const [index, item] of data.rows.entries()) {
+      const row = details.body.insertRow();
+      put(row, offset + index + 1);
+      if (scope === "returns") {
+        put(row, item.return_number || "Not recorded");
+        putIdentifier(row, item.imei);
+        putIdentifier(row, item.batch);
+        put(row, formatDate.format(new Date(item.handed_over_at)));
+        put(row, item.archived_at ? formatDate.format(new Date(item.archived_at)) : "—");
+      } else {
+        putIdentifier(row, item.batch);
+        const measures = ["stock_received", "new_intake", "pending", "difference"];
+        if (key === "difference") measures.push("returned_before_imei", "rma", "outside_intake", "reserved_before_imei", "other_stock");
+        else if (key !== "pending") measures.push(key);
+        for (const field of measures) put(row, number.format(item[field]));
+      }
+    }
+    const total = scope === "intake" ? data.row_count : data.counts[key];
+    details.offset = offset;
+    details.range.textContent = data.rows.length
+      ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + number.format(total)
+      : scope === "intake" ? "0 batches" : "0 returns";
+    details.previous.disabled = offset === 0;
+    details.next.disabled = offset + pageSize >= total;
+    details.results.hidden = false;
+    state.dialogStatus.textContent = "";
+  }
+
+  async function loadReconciliation(state, scope, key = null, offset = null) {
+    const section = state.reconciliation[scope];
+    const details = state.reconciliationDetails;
+    if (!section.notice || (scope === "intake" && !canViewIntake())) return;
+    const previous = section.summary;
+    if (key && !previous) return;
+    section.request?.abort();
+    const controller = section.request = new AbortController();
+    if (key) {
+      details.results.hidden = true;
+      details.body.replaceChildren();
+      details.previous.disabled = details.next.disabled = true;
+      state.dialogStatus.textContent = "Loading breakdown…";
+    } else {
+      section.summary = null;
+      section.notice.hidden = true;
+      section.values.forEach(node => { node.textContent = "—"; });
+      section.buttons.forEach(button => { button.disabled = true; });
+    }
+    const isCurrent = () => mounted === state && !controller.signal.aborted &&
+      (scope !== "intake" || canViewIntake()) && (!key || (state.dialog.open && state.view === "reconciliation"));
+    try {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_handover_returns_intake_v1", {
+        ...(scope === "returns" ? state.filters : {}), p_scope: scope, p_metric: key,
+        p_offset: offset, p_snapshot: key ? previous.snapshot : null
+      }, {signal: controller.signal});
+      if (!isCurrent()) return;
+      if (error) throw error;
+      if (!validReconciliation(data, scope, key, offset, previous)) throw Error("Breakdown could not be verified. Select Refresh.");
+      if (key) {
+        renderReconciliationDetails(state, scope, data, key, offset);
+      } else {
+        section.summary = {snapshot: data.snapshot, counts: data.counts};
+        for (const value of section.values) {
+          const field = value.dataset.reconciliationValue;
+          const total = data.counts[field];
+          value.textContent = number.format(total);
+          if (showWhenNonzero.has(field)) value.closest("tr").hidden = total === 0;
+        }
+        for (const button of section.buttons) {
+          const field = button.dataset.reconciliationButton;
+          button.setAttribute("aria-label", reconciliationLabels[scope][field] + " · " + number.format(data.counts[field]));
+          button.disabled = false;
+        }
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (key) detailError(state, reportError(error, "Breakdown could not load. Select Refresh report."));
+      else {
+        section.notice.querySelector("td").textContent = reportError(error, "Breakdown could not load. Select Refresh.");
+        section.notice.hidden = false;
+      }
+    }
+  }
+
   function clearBalanceCounts(balance) {
     balance.values.forEach(value => { value.textContent = "—"; });
     balance.buttons.forEach(button => {
@@ -666,6 +816,18 @@
             <button type="button" class="secondary-button" data-current-export-next disabled>Next</button>
           </div>
         </section>
+        <section data-reconciliation-results hidden>
+          <div class="handover-table" role="region" aria-label="Handover reconciliation details" tabindex="0">
+            <table data-no-table-filters data-no-serial data-preserve-table-layout>
+              <thead><tr></tr></thead><tbody></tbody>
+            </table>
+          </div>
+          <div class="activity-log-pages">
+            <button type="button" class="secondary-button" data-reconciliation-prev disabled>Previous</button>
+            <span data-reconciliation-range aria-live="polite"></span>
+            <button type="button" class="secondary-button" data-reconciliation-next disabled>Next</button>
+          </div>
+        </section>
         <div data-lab-breakdown-host hidden></div>
         </dialog>
       </section>`;
@@ -682,6 +844,17 @@
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
       finalHeaders: [...section.querySelectorAll("[data-final-field]")], resultHeader: find("[data-qc-outcome]"),
       asOf: null, snapshot: null, route: null, offset: 0, view: null,
+      reconciliation: Object.fromEntries(Object.keys(reconciliationLabels).map(scope => {
+        const keys = Object.keys(reconciliationLabels[scope]);
+        const select = attribute => keys.map(key => find("[" + attribute + '="' + key + '"]')).filter(Boolean);
+        return [scope, {notice: find('[data-reconciliation-notice="' + scope + '"]'),
+          values: select("data-reconciliation-value"), buttons: select("data-reconciliation-button")}];
+      })),
+      reconciliationDetails: {
+        results: find("[data-reconciliation-results]"), headers: find("[data-reconciliation-results] thead tr"),
+        body: find("[data-reconciliation-results] tbody"), range: find("[data-reconciliation-range]"),
+        previous: find("[data-reconciliation-prev]"), next: find("[data-reconciliation-next]")
+      },
       exports: {
         button: find("[data-current-export-count]"), notice: find("[data-current-export-notice]"),
         status: find("[data-current-export-notice] td"), results: find("[data-current-export-results]"),
@@ -702,7 +875,11 @@
     const balance = state.balance;
 
     function refreshReports(refreshExports = false) {
-      if (refreshExports) void loadCurrentExports(state);
+      if (refreshExports) {
+        void loadCurrentExports(state);
+        void loadReconciliation(state, "intake");
+      }
+      void loadReconciliation(state, "returns");
       void load(state, null, 0, true);
       void loadBalance(state, summarySelection, 0, true);
     }
@@ -779,8 +956,21 @@
     });
     currentExports.previous.addEventListener("click", () => void loadCurrentExports(state, currentExports.offset - pageSize));
     currentExports.next.addEventListener("click", () => void loadCurrentExports(state, currentExports.offset + pageSize));
+    const details = state.reconciliationDetails;
+    for (const [scope, section] of Object.entries(state.reconciliation)) {
+      for (const button of section.buttons) button.addEventListener("click", () => {
+        details.scope = scope;
+        details.key = button.dataset.reconciliationButton;
+        openDetails(state, "reconciliation", reconciliationLabels[scope][details.key], button);
+        button.setAttribute("aria-pressed", "true");
+        void loadReconciliation(state, scope, details.key, 0);
+      });
+    }
+    details.previous.addEventListener("click", () => void loadReconciliation(state, details.scope, details.key, details.offset - pageSize));
+    details.next.addEventListener("click", () => void loadReconciliation(state, details.scope, details.key, details.offset + pageSize));
     today();
     void loadCurrentExports(state);
+    void loadReconciliation(state, "intake");
   }
 
   for (const event of ["greenloop:office-locked", "greenloop:signed-out", "greenloop:permissions-changed", "pagehide"]) {

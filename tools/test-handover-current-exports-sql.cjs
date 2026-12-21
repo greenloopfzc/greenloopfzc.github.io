@@ -88,7 +88,9 @@ const marker = db => value(db, "select public.get_handover_current_exports_versi
 const list = (db,offset=null,snapshot=null) => value(db,"select public.get_handover_current_exports_v1($1,$2) v",[offset,snapshot]);
 const imei = i => "3999" + String(i).padStart(11,"0");
 
-(async () => {
+module.exports = {fixture};
+
+if (require.main === module) (async () => {
   for (const crlf of [false,true]) {
     const db = new PGlite();
     try {

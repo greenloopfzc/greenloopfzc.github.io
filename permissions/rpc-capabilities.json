@@ -4635,6 +4635,7 @@
   "get_stock_movements_v2": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
   "get_stock_movements_v3": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
   "get_handover_current_exports_v1": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
+  "get_handover_returns_intake_v1": {"page": "reports", "capability": "report_lab_qc_handover", "read": true},
   "receive_department_handover_v1": {"any": [{"page": "lab_glass", "capability": "entry"}, {"page": "frame_department", "capability": "entry"}]},
   "request_accounts_boxes_recheck_v1": {
     "page": "accounts",

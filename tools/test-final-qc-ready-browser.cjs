@@ -19,7 +19,8 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
    document.documentElement.dataset.mode=mode;document.documentElement.dataset.design='neumorphism';
    window.__proof=evidence;window.__mode='normal';window.__balanceMode='normal';window.__calls=[];window.__waiting=[];window.__aborts=0;
    window.GREENLOOP_PAGE_ACCESS={pageKey:'reports'};
-   window.GREENLOOP_CAPABILITIES={reports:['view','report_lab_qc_handover','report_lab_qc_handover_search'],stock_exported:['view']};
+   window.GREENLOOP_CAPABILITIES={reports:['view','report_lab_qc_handover','report_lab_qc_handover_search'],stock_exported:['view'],stock_received:['view'],imei_entry:['view']};
+   window.__reconcileMode='normal';
    window.__exportMode='normal';
    window.GREENLOOP_ACCESS_READY=Promise.resolve();
    window.GREENLOOP_STOCK={ready:()=>{throw Error('Unexpected full stock aggregation');}};
@@ -72,6 +73,24 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
      }));
      if(offset!==null&&snapshot!==fingerprint)throw Error('Missing current export snapshot');
      return {data:{offset,total,snapshot:fingerprint,rows},error:null};
+    }
+    if(name==='get_handover_returns_intake_v1'){
+     const {p_scope:scope,p_offset:offset,p_metric:key,p_snapshot:snapshot}=args;
+     const fingerprint='2'.repeat(32),returns=scope==='returns';
+     const counts=returns?{actual:78,archived:96,other_return:0}:{stock_received:4765,new_intake:4625,pending:117,
+       difference:23,returned_before_imei:13,reserved_before_imei:0,rma:9,outside_intake:1,other_stock:0};
+     const rowCount=returns?(counts[key]||0):9;
+     const data={offset,snapshot:fingerprint,counts,row_count:key?rowCount:0,rows:[]};
+     if(__reconcileMode==='bad')delete data.counts[returns?'archived':'pending'];
+     if(__reconcileMode==='changed')return {data:null,error:{code:'40001',message:'The Handover breakdown changed.'}};
+     if(offset!==null){
+      if(snapshot!==fingerprint)throw Error('Reconciliation page is missing its snapshot');
+      data.rows=Array.from({length:Math.min(50,rowCount-offset)},(_,i)=>returns?
+       {return_number:'SR-'+(offset+i+1),imei:'399900000000001',batch:'BATCH-2026-0002-(342)',
+        handed_over_at:'2026-10-01T01:02:03Z',archived_at:key==='archived'?'2026-10-14T01:02:03Z':null}:
+       {...counts,batch:'BATCH-2026-0002-(342)'});
+     }
+     return {data,error:null};
     }
     if(name==='get_lab_qc_handover_v1'){
      const summary=args.p_mode==='technicians',time='2026-12-01T09:00:00Z';
@@ -156,6 +175,42 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await page.locator('[data-handover-refresh]').click();
   await summaryReady();
   await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
+  const returned=page.locator('[data-reconciliation-button=actual]');
+  const archived=page.locator('[data-reconciliation-button=archived]');
+  const pending=page.locator('[data-reconciliation-button=pending]');
+  const diff=page.locator('[data-reconciliation-button=difference]');
+  const reconciliationPane=dialog.locator(':scope > [data-reconciliation-results]');
+  await page.waitForFunction(()=>!document.querySelector('[data-reconciliation-button=difference]').disabled);
+  for(const [button,total] of [[returned,'78'],[archived,'96'],[pending,'117'],[diff,'23']])
+   assert.equal(await button.innerText(),total);
+  assert.equal(await page.locator('[data-reconciliation-value=returned_before_imei]').innerText(),'13');
+  assert.equal(await page.locator('[data-reconciliation-value=rma]').innerText(),'9');
+  assert.equal(await page.locator('[data-reconciliation-value=outside_intake]').innerText(),'1');
+  assert(await page.locator('[data-reconciliation-row=other_return]').isHidden());
+  await open(archived,reconciliationPane);
+  assert.equal(await reconciliationPane.locator('tbody tr').count(),50);
+  assert.match(await reconciliationPane.locator('tbody tr').first().innerText(),/SR-1.*BATCH-2026-0002-\(342\)/s);
+  await dialog.locator('[data-reconciliation-next]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-reconciliation-range]').textContent==='51–96 of 96');
+  assert.equal(await reconciliationPane.locator('tbody tr').count(),46);
+  await close();
+  await open(returned,reconciliationPane);await close();
+  await open(pending,reconciliationPane);
+  assert.equal(await reconciliationPane.locator('thead th').count(),6);
+  assert.equal(await reconciliationPane.locator('tbody tr').first().locator('td').count(),6);
+  await close();
+  await open(diff,reconciliationPane);
+  assert.equal(await reconciliationPane.locator('tbody tr').count(),9);
+  assert.match(await reconciliationPane.locator('thead').innerText(),/Returned Before IMEI.*RMA.*Outside New Intake/s);
+  await close();
+  await page.evaluate(()=>__reconcileMode='bad');
+  await page.locator('[data-handover-refresh]').click();
+  await page.locator('[data-reconciliation-notice=intake]').waitFor();
+  assert.equal(await pending.innerText(),'—');
+  await page.evaluate(()=>__reconcileMode='normal');
+  await page.locator('[data-handover-refresh]').click();
+  await summaryReady();
+  await page.waitForFunction(()=>!document.querySelector('[data-reconciliation-button=difference]').disabled);
   assert.equal(await transfer.innerText(),'123');
   assert.equal(await transfer.evaluate(b=>getComputedStyle(b).boxShadow),'none');
   assert.equal(await balance.innerText(),'127');
@@ -279,20 +334,26 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   assert.equal(await page.locator('[data-department-handovers]').count(),0);
   await page.evaluate(()=>GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host')));
   await summaryReady();
+  const auditCalls=await page.evaluate(()=>__calls.filter(c=>c.name==='get_handover_returns_intake_v1'));
+  assert(auditCalls.some(c=>c.args.p_scope==='returns'&&c.args.p_from==='2026-11-01T00:00'));
+  assert(auditCalls.filter(c=>c.args.p_scope==='intake').every(c=>!('p_from' in c.args)));
   const periodReads=await page.evaluate(()=>__calls.filter(c=>c.name==='get_handover_current_exports_v1'));
   assert(periodReads.length>0);
   for(const {args} of periodReads)assert.deepEqual(Object.keys(args).sort(),['p_offset','p_snapshot']);
   await page.waitForFunction(()=>!document.querySelector('[data-current-export-count]').disabled);
   await page.evaluate(()=>{
    delete GREENLOOP_CAPABILITIES.stock_exported;
+   delete GREENLOOP_CAPABILITIES.imei_entry;
    window.dispatchEvent(new Event('greenloop:permissions-changed'));
    GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));
   });
   await summaryReady();
   assert.equal(await currentExport.count(),0);
+  assert.equal(await pending.count(),0);
   assert.equal(await page.evaluate(()=>__calls.filter(c=>c.name==='get_handover_current_exports_v1').length),periodReads.length);
   await page.evaluate(()=>{
    GREENLOOP_CAPABILITIES.stock_exported=['view'];
+   GREENLOOP_CAPABILITIES.imei_entry=['view'];
    GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));
   });
   await summaryReady();
