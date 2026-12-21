@@ -4,7 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=p=>fs.readFileSync(path.join(root,p),'utf8'),old=p=>fs.readFileSync(path.join(source,p),'utf8');
 const evidence=JSON.parse(fs.readFileSync(process.env.WORKFLOW_EVIDENCE||path.join(root,'work/workflow-handovers/sql-evidence.json'),'utf8'));
-const balanceEvidence=JSON.parse(fs.readFileSync(process.env.BALANCE_SQL_EVIDENCE||path.join(root,'work/stage-balances/sql-evidence.json'),'utf8'));
+const balanceEvidence=JSON.parse(fs.readFileSync(process.env.STOCK_SQL_EVIDENCE||path.join(root,'work/stock-movements/sql-evidence.json'),'utf8'));
 const config=read('js/config.js'),client=config.slice(0,config.indexOf('\n})();')+7);
 const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  const fieldSelector='))+'})();';
 (async()=>{
@@ -42,12 +42,15 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
      if(__mode==='delay')return new Promise(resolve=>__waiting.push(()=>resolve(serve())));
      return serve();
     }
-    if(name==='get_department_balance_v2'){
-     const {p_department:department,p_offset:offset}=args;
-     const p=__balanceMode==='zero'?balanceEvidence.zero:balanceEvidence.summary;
-     const rows=__balanceMode==='zero'||!department?[]:balanceEvidence.rows[department];
-     if(__balanceMode==='changed')return {data:null,error:{message:'Department balance changed. Select Refresh.'}};
-     const payload={...p,department,offset,total:rows.length,rows:rows.slice(offset,offset+50)};
+    if(name==='get_stock_movements_v1'){
+     const {p_department:department,p_offset:offset,p_metric:metric,p_reason:reason,p_stock:stock}=args;
+     const p=__balanceMode==='zero'?balanceEvidence.empty:balanceEvidence.summary;
+     const selected=__balanceMode==='zero'?null:stock?balanceEvidence.stocks[stock]:
+       department?balanceEvidence.balance[department+':'+(metric||'closing')]:null;
+     const all=(selected?.rows||[]).filter(row=>!reason||row.kind===reason);
+     if(__balanceMode==='changed')return {data:null,error:{message:'Stock movements changed. Select Refresh.'}};
+     const payload={...p,department,metric,reason,stock,offset,breakdown:selected?.breakdown||{},
+       total:all.length,rows:all.slice(offset,offset+50)};
      if(__balanceMode==='invalid')payload.ambiguous=1;
      return {data:payload,error:null};
     }
@@ -62,8 +65,8 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   const results=page.locator('[data-handover-results]');
   await page.waitForFunction(()=>!document.querySelector('[data-route="issuance:laboratory"]').disabled);
   assert.equal(await button.innerText(),'123');
-  assert.equal(await page.locator('.handover-cards > section').count(),7);
-  assert.deepEqual(await page.locator('.handover-cards > section h3').allTextContents(),[
+  assert.equal(await page.locator('[data-department-handovers] > .handover-cards > section').count(),7);
+  assert.deepEqual(await page.locator('[data-department-handovers] > .handover-cards > section h3').allTextContents(),[
     'Initial QC → Next Stage','Issuance → Next Stage','Laboratory & B-DEPT → Last QC',
     'Last QC → Laboratory & B-DEPT','Last QC → Ready Stock','Ready Stock → Rework','Department Balance']);
   for(const [scope,count] of [['initial',5],['issuance',125],['to_qc',2],['from_qc',2],['qc_ready',3],['rework',5]]){
@@ -96,15 +99,43 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>__calls.length),n,'No passive polling');
   await page.locator('[data-balance-department="last_qc"]').click();assert(await results.isHidden());
   await page.locator('[data-balance-results]').waitFor({state:'visible'});
+  assert.deepEqual(await page.locator('[aria-labelledby="stock-movements-heading"] .handover-direction h3').allTextContents(),
+    ['Chaman Transfers','Exports','Supplier Returns','Replacements']);
+  const movementDetail=page.locator('[data-balance-results]');
+  for(const [kind,n,pattern] of [
+    ['chaman_return_pending',0,/0 movements/],
+    ['chaman_out_pending',1,/Laboratory.*Chaman Shop.*CH-OUT/s],
+    ['reexported',1,/Ready Stock.*Exported/s],
+    ['return_pending',1,/SERIAL-OLD.*SR-0003/s],
+    ['replacement_received',2,/399900000000018.*399900000000019.*Ready Stock.*Initial QC/s]
+  ]){
+    const count=page.locator(`[data-stock-button="${kind}"]`);
+    assert.equal(await count.innerText(),String(n));
+    await count.click();await movementDetail.waitFor({state:'visible'});
+    assert.equal(await movementDetail.locator('tbody tr').count(),n);
+    assert(await page.locator('[data-balance-heading]').evaluate(node=>node===document.activeElement));
+    assert.match(await movementDetail.innerText(),pattern);
+  }
+  const readyOut=page.locator('[data-balance-activity="ready_stock"][data-metric="out"]');
+  assert.equal(await readyOut.innerText(),'10');await readyOut.click();await movementDetail.waitFor({state:'visible'});
+  assert.equal(await movementDetail.locator('tbody tr').count(),10);
+  await page.locator('[data-balance-reason="return_requested"]').click();await movementDetail.waitFor({state:'visible'});
+  assert.equal(await movementDetail.locator('tbody tr').count(),2);
+  assert.match(await movementDetail.innerText(),/399900000000018.*Ready Stock.*Supplier Return/s);
+  await page.locator('[data-balance-reason=""]').click();await movementDetail.waitFor({state:'visible'});
+  assert.equal(await movementDetail.locator('tbody tr').count(),10);
+  await page.locator('[data-balance-activity="initial_qc"][data-metric="in"]').click();await movementDetail.waitFor({state:'visible'});
+  await page.locator('[data-balance-reason="replacement_received"]').click();await movementDetail.waitFor({state:'visible'});
+  assert.equal(await movementDetail.locator('tbody tr').count(),2);
   const closing=page.locator('[data-balance-results]');
   assert.deepEqual(await page.locator('[data-balance-row] th').allTextContents(),
     ['Initial QC','Issuance','Laboratory','B-DEPT','Last QC','Ready Stock']);
-  for(const [stage,expected] of [['initial_qc',1],['issuance',2],['ready_stock',127]]){
+  for(const [stage,expected] of [['initial_qc',4],['issuance',2],['ready_stock',127]]){
    const count=page.locator(`[data-balance-department="${stage}"]`);
    assert.equal(await count.innerText(),String(expected));
    await count.click();await closing.waitFor({state:'visible'});
    assert.equal(await closing.locator('tbody tr').count(),Math.min(50,expected));
-   const last=await page.evaluate(()=>__calls.filter(c=>c.name==='get_department_balance_v2').at(-1).args);
+   const last=await page.evaluate(()=>__calls.filter(c=>c.name==='get_stock_movements_v1').at(-1).args);
    assert.equal(last.p_department,stage);
    assert.equal(last.p_snapshot,balanceEvidence.summary.snapshot);
    assert.equal(last.p_as_of,balanceEvidence.summary.as_of);
@@ -173,7 +204,7 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await page.evaluate(()=>{GREENLOOP_CAPABILITIES.reports=['view'];});
   const before=await page.evaluate(()=>__calls.length);
   const denied=await page.evaluate(()=>GREENLOOP_GET_CLIENT().rpc('get_workflow_handovers_v1',{}));assert.equal(denied.error?.code,'42501',JSON.stringify(await page.evaluate(()=>({rule:GREENLOOP_RPC_RULE('get_workflow_handovers_v1'),allowed:GREENLOOP_RPC_ALLOWED('get_workflow_handovers_v1'),can:GREENLOOP_CAN('report_lab_qc_handover','reports'),client:GREENLOOP_GET_CLIENT().rpc.toString().slice(0,130),grants:GREENLOOP_CAPABILITIES}))));assert.equal(await page.evaluate(()=>__calls.length),before);
-  const balanceDenied=await page.evaluate(()=>GREENLOOP_GET_CLIENT().rpc('get_department_balance_v2',{}));
+  const balanceDenied=await page.evaluate(()=>GREENLOOP_GET_CLIENT().rpc('get_stock_movements_v1',{}));
   assert.equal(balanceDenied.error?.code,'42501');
   assert.equal(await page.evaluate(()=>__calls.length),before);
   assert.equal(await page.evaluate(()=>GREENLOOP_RPC_ALLOWED('save_unmapped_action',{})),false);
@@ -185,7 +216,7 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
    await page.evaluate(event=>{window.dispatchEvent(new Event(event));__mode='normal';__waiting.splice(0).forEach(r=>r());},event);
    assert.equal(await page.locator('[data-department-handovers]').count(),0);
   }
-  console.log('PASS',width,mode,'real UI + actual shared config/RPC permission guard; SQL-generated rows; six balance rows; 127 Closing phones paged 50/50/27; transfer paging; zero; filters; existing cards; failure/recovery; stale/Office/signout/access clearing; no stock aggregate/polling');
+  console.log('PASS',width,mode,'real UI + actual shared config/RPC permission guard; SQL-generated rows; four movement cards, In/Out reason filters, six balance rows; 127 Closing phones paged 50/50/27; transfer paging; zero; filters; existing cards; failure/recovery; stale/Office/signout/access clearing; no stock aggregate/polling');
   await context.close();
  }
  assert.deepEqual(errors,[]);console.log('PASS all browser traffic intercepted; no live business reads/writes');

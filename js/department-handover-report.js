@@ -195,6 +195,55 @@
     }
   }
 
+  const stockCards = [
+    ["Chaman Transfers", [
+      ["chaman_sent", "Sent to Chaman"], ["chaman_shop_received", "Received by Chaman"],
+      ["chaman_out_pending", "Chaman receiving pending"], ["chaman_return_sent", "Return sent to GreenLoop"],
+      ["chaman_received", "Received back by GreenLoop"], ["chaman_return_pending", "GreenLoop receiving pending"]
+    ]],
+    ["Exports", [
+      ["exported", "Verified export"], ["reexported", "Re-exported"],
+      ["export_recheck", "Returned for recheck"], ["stock_out", "Stock out"]
+    ]],
+    ["Supplier Returns", [
+      ["return_requested", "Return requested"], ["return_pending", "Pending handover"],
+      ["return_handed_over", "Handed over"], ["return_cancelled", "Cancelled / rejected"]
+    ]],
+    ["Replacements", [["replacement_received", "Replacement received"]]]
+  ];
+  const stockLabels = Object.fromEntries(stockCards.flatMap(([, rows]) => rows));
+  const reasonLabels = {
+    ...stockLabels, chaman_receive_undone: "GreenLoop receiving undone",
+    chaman_removed: "Chaman dispatch removed", parts_hold: "Pending for Parts",
+    parts_released: "Issued back from Parts", rework: "Ready Stock rework",
+    transfer: "Stage transfer", other: "Other recorded movement", multiple_changes: "Multiple changes at the same time"
+  };
+  const movementStages = {
+    ...balanceDepartments, chaman: "Chaman Shop", exported: "Exported",
+    supplier_return: "Supplier Return", company_receiving: "GreenLoop receiving"
+  };
+  const summarySelection = { department: null, metric: null, reason: null, stock: null };
+  const stageName = key => Object.hasOwn(movementStages, key) ? movementStages[key] : "Not recorded";
+
+  function stockSection() {
+    return `<section aria-labelledby="stock-movements-heading">
+      <h3 id="stock-movements-heading">Stock Movements</h3>
+      <div class="handover-cards">${stockCards.map(([title, rows]) => `
+        <section class="handover-direction" aria-label="${title}">
+          <h3>${title}</h3>
+          <table class="handover-summary" aria-label="${title}" data-no-table-filters data-no-serial data-preserve-table-layout>
+            <thead><tr><th scope="col">Movement</th><th scope="col">Phones</th></tr></thead>
+            <tbody>${rows.map(([key, label]) => `
+              <tr><th scope="row">${label}</th><td>
+                <button type="button" class="handover-card" data-stock-button="${key}" aria-pressed="false" disabled>
+                  <strong data-stock-value="${key}">—</strong>
+                </button>
+              </td></tr>`).join("")}</tbody>
+          </table>
+        </section>`).join("")}</div>
+    </section>`;
+  }
+
   function balanceCard() {
     return `<section class="handover-direction">
       <h3 id="department-balance-title">Department Balance</h3>
@@ -205,105 +254,163 @@
         <tbody>${Object.entries(balanceDepartments).map(([key, name]) => `
           <tr data-balance-row="${key}"><th scope="row">${name}</th>
             <td data-balance-value="opening">—</td>
-            <td data-balance-value="in">—</td>
-            <td data-balance-value="out">—</td>
-            <td><button type="button" class="handover-card" data-balance-department="${key}" aria-pressed="false" disabled>
-              <strong data-balance-value="closing">—</strong>
-            </button></td>
+            ${["in", "out", "closing"].map(metric => `<td>
+              <button type="button" class="handover-card"
+                ${metric === "closing" ? `data-balance-department="${key}"` : `data-balance-activity="${key}"`}
+                data-department="${key}" data-metric="${metric}" aria-pressed="false" disabled>
+                <strong data-balance-value="${metric}">—</strong>
+              </button></td>`).join("")}
           </tr>`).join("")}</tbody>
       </table>
       <p class="activity-log-status" data-balance-status role="status"></p>
     </section>`;
   }
 
-  function validBalance(data, department, offset, asOf, snapshot) {
+  function validBalance(data, selection, offset, asOf, snapshot) {
+    const {department, metric, reason, stock} = selection;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    return data?.version === "20261221-stage-balances-1" && data.department === department &&
-      data.offset === offset && Number.isFinite(Date.parse(data.as_of)) && (!asOf || data.as_of === asOf) &&
-      /^[a-f0-9]{32}$/.test(data.snapshot || "") && (!snapshot || data.snapshot === snapshot) &&
-      Number.isFinite(Date.parse(data.opening_at)) && Number.isFinite(Date.parse(data.closing_at)) &&
-      Date.parse(data.opening_at) <= Date.parse(data.closing_at) && data.ambiguous === 0 && count(data.total) &&
-      Object.keys(balanceDepartments).every(key => {
+    if (data?.version !== "20261221-stock-movements-1" || Object.keys(summarySelection).some(key => data[key] !== selection[key]) ||
+      data.offset !== offset || !Number.isFinite(Date.parse(data.as_of)) || (asOf && data.as_of !== asOf) ||
+      !/^[a-f0-9]{32}$/.test(data.snapshot || "") || (snapshot && data.snapshot !== snapshot) ||
+      !Number.isFinite(Date.parse(data.opening_at)) || !Number.isFinite(Date.parse(data.closing_at)) ||
+      Date.parse(data.opening_at) > Date.parse(data.closing_at) || data.ambiguous !== 0 || !count(data.total) ||
+      !Object.keys(stockLabels).every(key => count(data.stock_totals?.[key])) ||
+      !Object.keys(balanceDepartments).every(key => {
         const row = data.totals?.[key];
         return row && Object.keys(balanceColumns).every(field => count(row[field])) &&
           row.opening + row.in - row.out === row.closing;
-      }) && data.total === (department ? data.totals[department].closing : 0) &&
+      })) return false;
+    if (!data.breakdown || typeof data.breakdown !== "object" || Array.isArray(data.breakdown)) return false;
+    const reasons = Object.entries(data.breakdown);
+    if (reasons.some(([key, n]) => !Object.hasOwn(reasonLabels, key) || !count(n))) return false;
+    const flow = metric === "in" || metric === "out";
+    const total = stock ? data.stock_totals[stock] : department ? data.totals[department][metric || "closing"] : 0;
+    if (reasons.reduce((sum, [, n]) => sum + n, 0) !== (flow ? total : 0)) return false;
+    return data.total === (reason ? data.breakdown[reason] || 0 : total) &&
       Array.isArray(data.rows) && data.rows.length === Math.max(0, Math.min(pageSize, data.total - offset)) &&
-      data.rows.every(row => row?.id && Number.isFinite(Date.parse(row.entered_at))) &&
+      data.rows.every(row => row?.id && Number.isFinite(Date.parse(row.entered_at)) &&
+        (stock ? row.kind === stock : flow ? Object.hasOwn(reasonLabels, row.kind) && (!reason || row.kind === reason) : row.kind === null)) &&
       new Set(data.rows.map(row => row.id)).size === data.rows.length;
   }
 
-  async function loadBalance(state, department = null, offset = 0, refresh = false) {
+  function renderBalanceDetails(state, data, selection) {
+    const balance = state.balance, {department, metric, reason, stock} = selection;
+    balance.results.hidden = state.view !== "balance" || !(department || stock);
+    if (balance.results.hidden) return;
+    const closing = metric === "closing";
+    const paired = stock === "replacement_received";
+    balance.heading.textContent = stock ? stockLabels[stock] : balanceDepartments[department] + " · " +
+      (closing ? "Closing Balance" : balanceColumns[metric] + (reason ? " · " + reasonLabels[reason] : ""));
+    const headers = ["S.No", paired ? "New IMEI" : "IMEI / Serial", "Model", "GB"];
+    if (paired) headers.splice(1, 0, "Returned IMEI / Serial");
+    headers.push(...(closing ? ["Color", "In department since · UAE"] : ["Movement", "From", "To", "Reference", "User · UAE"]));
+    balance.headers.replaceChildren(...headers.map(name => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = name;
+      return th;
+    }));
+    const reasons = Object.entries(data.breakdown);
+    if (reasons.length) {
+      for (const [key, count] of [["", Object.values(data.breakdown).reduce((a, b) => a + b, 0)], ...reasons]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary-button";
+        button.dataset.balanceReason = key;
+        button.textContent = (reasonLabels[key] || "All movements") + " · " + number.format(count);
+        button.setAttribute("aria-pressed", String((reason || "") === key));
+        balance.breakdown.append(button);
+      }
+    }
+    function putIdentifier(row, value) {
+      const identifier = document.createElement("bdi");
+      identifier.textContent = value || "Not recorded";
+      if (value) identifier.setAttribute("data-gl-copy-identifier", "");
+      put(row, "").append(identifier);
+    }
+    data.rows.forEach((item, index) => {
+      const row = balance.body.insertRow();
+      put(row, data.offset + index + 1);
+      if (paired) putIdentifier(row, item.prior_imei);
+      putIdentifier(row, item.imei || item.serial_number);
+      put(row, item.model || "—");
+      put(row, item.storage_gb != null ? item.storage_gb + " GB" : "—");
+      const at = formatDate.format(new Date(item.entered_at));
+      if (closing) {
+        put(row, item.color || "—");
+        put(row, at);
+      } else {
+        put(row, reasonLabels[item.kind]);
+        put(row, stageName(item.from_stage));
+        put(row, stageName(item.to_stage));
+        put(row, item.reference || "—");
+        put(row, item.actor || "User not recorded", at);
+      }
+    });
+    balance.range.textContent = data.rows.length
+      ? (data.offset + 1) + "–" + (data.offset + data.rows.length) + " of " + number.format(data.total)
+      : closing ? "0 phones" : "0 movements";
+    balance.previous.disabled = data.offset === 0;
+    balance.next.disabled = data.offset + pageSize >= data.total;
+  }
+
+  async function loadBalance(state, selection = summarySelection, offset = 0, refresh = false, openDetails = false) {
     if (mounted !== state || !allowed()) return;
-    const balance = state.balance;
-    const ticket = ++balance.ticket;
+    const balance = state.balance, ticket = ++balance.ticket;
     const current = () => mounted === state && ticket === balance.ticket && allowed();
-    const asOf = refresh ? null : balance.asOf;
-    const snapshot = refresh ? null : balance.snapshot;
-    balance.status.textContent = "Loading department balances…";
+    const asOf = refresh ? null : balance.asOf, snapshot = refresh ? null : balance.snapshot;
+    const {department, metric, reason, stock} = selection;
+    balance.status.textContent = "Loading balances and stock movements…";
     balance.status.classList.remove("is-error");
     balance.previous.disabled = balance.next.disabled = true;
     balance.results.hidden = true;
     balance.body.replaceChildren();
-    if (refresh) {
-      balance.values.forEach(value => { value.textContent = "—"; });
-      balance.buttons.forEach(button => { button.disabled = true; });
-    }
+    balance.breakdown.replaceChildren();
+    if (refresh) clearBalanceCounts(balance);
     try {
-      const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc("get_department_balance_v2", {
-        ...state.filters, p_department: department, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_stock_movements_v1", {
+        ...state.filters, p_department: department, p_metric: metric, p_reason: reason,
+        p_stock: stock, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
       });
       if (!current()) return;
       if (error) throw error;
       if (Number.isSafeInteger(data?.ambiguous) && data.ambiguous > 0)
         throw Error("Some saved movements disagree at the same time. Department balances could not be verified.");
-      if (!validBalance(data, department, offset, asOf, snapshot)) throw Error("Department balances could not be verified. Select Refresh.");
+      if (!validBalance(data, selection, offset, asOf, snapshot)) throw Error("Stock movements could not be verified. Select Refresh.");
       balance.asOf = data.as_of;
       balance.snapshot = data.snapshot;
-      balance.department = department;
       balance.offset = offset;
       balance.status.textContent = "Closing at " + formatDate.format(new Date(data.closing_at)) + " UAE";
       for (const row of balance.rows) {
-        const key = row.dataset.balanceRow;
-        for (const value of row.querySelectorAll("[data-balance-value]")) {
-          value.textContent = number.format(data.totals[key][value.dataset.balanceValue]);
-        }
-        const button = row.querySelector("[data-balance-department]");
-        button.disabled = false;
-        button.setAttribute("aria-pressed", String(state.view === "balance" && key === department));
-        button.setAttribute("aria-label", balanceDepartments[key] + " · Closing · " + number.format(data.totals[key].closing));
+        for (const value of row.querySelectorAll("[data-balance-value]"))
+          value.textContent = number.format(data.totals[row.dataset.balanceRow][value.dataset.balanceValue]);
       }
-      balance.body.replaceChildren();
-      balance.results.hidden = state.view !== "balance" || !department;
-      if (balance.results.hidden) return;
-      balance.heading.textContent = balanceDepartments[department] + " · Closing Balance";
-      data.rows.forEach((item, index) => {
-        const row = balance.body.insertRow();
-        put(row, offset + index + 1);
-        const identifier = document.createElement("bdi");
-        identifier.textContent = item.imei || item.serial_number || "Not recorded";
-        if (item.imei || item.serial_number) identifier.setAttribute("data-gl-copy-identifier", "");
-        put(row, "").append(identifier);
-        put(row, item.model || "—");
-        put(row, item.storage_gb != null ? item.storage_gb + " GB" : "—");
-        put(row, item.color || "—");
-        put(row, formatDate.format(new Date(item.entered_at)));
-      });
-      balance.range.textContent = data.rows.length
-        ? (offset + 1) + "–" + (offset + data.rows.length) + " of " + number.format(data.total)
-        : "0 phones";
-      balance.previous.disabled = offset === 0;
-      balance.next.disabled = offset + pageSize >= data.total;
+      for (const button of balance.buttons) {
+        const key = button.dataset.department, field = button.dataset.metric, kind = button.dataset.stockButton;
+        const label = kind ? stockLabels[kind] : balanceDepartments[key] + " · " + balanceColumns[field];
+        const count = kind ? data.stock_totals[kind] : data.totals[key][field];
+        if (kind) button.querySelector("strong").textContent = number.format(count);
+        button.disabled = false;
+        button.setAttribute("aria-label", label + " · " + number.format(count));
+        button.setAttribute("aria-pressed", String(state.view === "balance" && (kind ? kind === stock : key === department && field === metric)));
+      }
+      renderBalanceDetails(state, data, selection);
+      if (openDetails && !balance.results.hidden) balance.heading.focus();
     } catch (error) {
       if (!current()) return;
-      balance.results.hidden = true;
-      balance.body.replaceChildren();
       balance.asOf = balance.snapshot = null;
-      balance.values.forEach(value => { value.textContent = "—"; });
-      balance.buttons.forEach(button => { button.disabled = true; });
-      balance.status.textContent = error.message || "Department balances could not be loaded.";
+      clearBalanceCounts(balance);
+      balance.status.textContent = error.message || "Stock movements could not be loaded.";
       balance.status.classList.add("is-error");
     }
+  }
+
+  function clearBalanceCounts(balance) {
+    balance.values.forEach(value => { value.textContent = "—"; });
+    balance.buttons.forEach(button => {
+      button.disabled = true;
+      button.setAttribute("aria-pressed", "false");
+    });
   }
 
   function mount(host, rowCount) {
@@ -323,6 +430,7 @@
           </div>
         </form>
         <div class="handover-cards">${Object.entries(cards).map(transferCard).join("")}${balanceCard()}</div>
+        ${stockSection()}
         <p class="activity-log-status" data-transfer-status role="status" aria-live="polite"></p>
         <section data-handover-results hidden>
           <h3 data-handover-heading></h3>
@@ -338,10 +446,11 @@
           </div>
         </section>
         <section data-balance-results hidden>
-          <h3 data-balance-heading></h3>
-          <div class="handover-table" role="region" aria-label="Closing balance phone list" tabindex="0">
+          <h3 data-balance-heading tabindex="-1"></h3>
+          <div class="activity-log-actions" data-balance-breakdown aria-label="Breakdown by movement"></div>
+          <div class="handover-table" role="region" aria-label="Stock movement phone list" tabindex="0">
             <table data-no-table-filters data-no-serial data-preserve-table-layout>
-              <thead><tr><th>S.No</th><th>IMEI / Serial</th><th>Model</th><th>GB</th><th>Color</th><th>In department since · UAE</th></tr></thead>
+              <thead><tr data-balance-headers></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -364,10 +473,11 @@
       finalHeaders: [...section.querySelectorAll("[data-final-field]")], resultHeader: find("[data-qc-outcome]"),
       asOf: null, snapshot: null, route: null, offset: 0, view: null,
       balance: {
-        ticket: 0, asOf: null, snapshot: null, department: null, offset: 0,
-        buttons: [...section.querySelectorAll("[data-balance-department]")],
+        ticket: 0, asOf: null, snapshot: null, selection: summarySelection, offset: 0,
+        buttons: [...section.querySelectorAll("[data-department][data-metric], [data-stock-button]")],
         rows: [...section.querySelectorAll("[data-balance-row]")],
-        values: [...section.querySelectorAll("[data-balance-value]")],
+        values: [...section.querySelectorAll("[data-balance-value], [data-stock-value]")],
+        headers: find("[data-balance-headers]"), breakdown: find("[data-balance-breakdown]"),
         status: find("[data-balance-status]"), results: find("[data-balance-results]"),
         body: find("[data-balance-results] tbody"), heading: find("[data-balance-heading]"),
         range: find("[data-balance-range]"), previous: find("[data-balance-prev]"), next: find("[data-balance-next]")
@@ -377,7 +487,7 @@
 
     function refreshReports() {
       void load(state, state.view === "transfer" ? state.route : null, 0, true);
-      void loadBalance(state, state.view === "balance" ? balance.department : null, 0, true);
+      void loadBalance(state, state.view === "balance" ? balance.selection : summarySelection, 0, true);
     }
 
     function today() {
@@ -417,14 +527,21 @@
     }));
     balance.buttons.forEach(button => button.addEventListener("click", () => {
       state.view = "balance";
-      balance.department = button.dataset.balanceDepartment;
+      balance.selection = {...summarySelection, department: button.dataset.department || null,
+        metric: button.dataset.metric || null, stock: button.dataset.stockButton || null};
       state.results.hidden = true;
       state.body.replaceChildren();
       state.transferButtons.forEach(count => count.setAttribute("aria-pressed", "false"));
-      void loadBalance(state, balance.department);
+      void loadBalance(state, balance.selection, 0, false, true);
     }));
-    balance.previous.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset - pageSize));
-    balance.next.addEventListener("click", () => void loadBalance(state, balance.department, balance.offset + pageSize));
+    balance.previous.addEventListener("click", () => void loadBalance(state, balance.selection, balance.offset - pageSize));
+    balance.next.addEventListener("click", () => void loadBalance(state, balance.selection, balance.offset + pageSize));
+    balance.breakdown.addEventListener("click", event => {
+      const button = event.target.closest("[data-balance-reason]");
+      if (!button) return;
+      balance.selection = {...balance.selection, reason: button.dataset.balanceReason || null};
+      void loadBalance(state, balance.selection, 0, false, true);
+    });
     today();
   }
 
