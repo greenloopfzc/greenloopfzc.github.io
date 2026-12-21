@@ -16,6 +16,7 @@
   let mounted;
 
   function unmount() {
+    mounted?.request?.abort();
     mounted?.section.remove();
     mounted = null;
   }
@@ -106,6 +107,8 @@
 
   async function load(state, mode = "technicians", offset = 0, technician = null) {
     if (state !== mounted || !allowed()) return;
+    state.request?.abort();
+    const controller = state.request = new AbortController();
     const ticket = ++state.ticket;
     const asOf = state.asOf;
     const current = () => state === mounted && ticket === state.ticket && allowed();
@@ -119,7 +122,7 @@
       const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc("get_lab_qc_handover_v1", {
         ...state.filters, p_mode: mode, p_technician: technician?.technician_key || null,
         p_offset: offset, p_as_of: asOf
-      });
+      }, {signal: controller.signal});
       if (!current()) return;
       if (error || !valid(data, mode, offset, asOf)) throw new Error("Handover report could not be loaded. Try Refresh.");
       state.asOf = data.as_of;
@@ -137,7 +140,7 @@
     void load(state);
   }
 
-  function mount(host, rowCount) {
+  function mount(host, rowCount, range = null) {
     if (!allowed() || mounted?.section.parentNode === host) return;
     unmount();
     rowCount.textContent = "UAE time";
@@ -204,7 +207,12 @@
     state.card.addEventListener("click", () => void load(state, "phones"));
     state.previous.addEventListener("click", () => void load(state, state.mode, state.offset - size, state.technician));
     state.next.addEventListener("click", () => void load(state, state.mode, state.offset + size, state.technician));
-    today();
+    if (canFilter() && range?.p_from && range?.p_to) {
+      form.elements.p_from.value = range.p_from;
+      form.elements.p_to.value = range.p_to;
+      state.filters = { p_from: range.p_from, p_to: range.p_to };
+      reset(state);
+    } else today();
   }
 
   for (const event of ["pagehide", "greenloop:office-locked", "greenloop:signed-out", "greenloop:permissions-changed"]) {

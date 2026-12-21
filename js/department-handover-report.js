@@ -35,8 +35,65 @@
 
   function unmount() {
     window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
-    mounted?.section.remove();
+    const state = mounted;
     mounted = null;
+    if (!state) return;
+    state.request?.abort();
+    state.balance.request?.abort();
+    if (state.dialog.open) state.dialog.close();
+    state.section.remove();
+  }
+
+  function openDetails(state, view, title, trigger) {
+    state.view = view;
+    state.trigger = trigger;
+    state.dialogTitle.textContent = title;
+    state.dialogStatus.textContent = "";
+    state.dialogStatus.classList.remove("is-error");
+    state.dialogRefresh.hidden = true;
+    state.results.hidden = state.balance.results.hidden = state.breakdown.hidden = true;
+    if (!state.dialog.open) state.dialog.showModal();
+    state.dialogTitle.focus({preventScroll: true});
+  }
+
+  function clearDetails(state) {
+    if (state.dialog.open) return;
+    if (state.view === "transfer") {
+      ++state.ticket;
+      state.request?.abort();
+    } else if (state.view === "balance") {
+      ++state.balance.ticket;
+      state.balance.request?.abort();
+    } else if (state.view === "technicians") {
+      window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
+    }
+    state.view = null;
+    state.results.hidden = state.balance.results.hidden = state.breakdown.hidden = true;
+    state.body.replaceChildren();
+    state.balance.body.replaceChildren();
+    state.balance.breakdown.replaceChildren();
+    state.dialogStatus.textContent = "";
+    for (const button of [...state.transferButtons, ...state.balance.buttons]) button.setAttribute("aria-pressed", "false");
+    if (mounted === state && state.trigger?.isConnected && !state.trigger.disabled)
+      state.trigger.focus({preventScroll: true});
+    state.trigger = null;
+  }
+
+  function reportError(error, fallback) {
+    return error?.code === "57014" || /statement timeout/i.test(error?.message || "")
+      ? "The selected UAE date range took too long to load. Select Refresh to try again."
+      : error?.message || fallback;
+  }
+
+  function detailError(state, message) {
+    state.dialogStatus.textContent = message;
+    state.dialogStatus.classList.add("is-error");
+    state.dialogRefresh.hidden = false;
+  }
+
+  function paintNumber(button, count) {
+    button.querySelector("strong").textContent = number.format(count);
+    button.classList.toggle("is-zero", count === 0);
   }
 
   function routeNames(scope) {
@@ -60,22 +117,29 @@
     return cell;
   }
 
-  function summaryRow(scope, name) {
-    return `<tr><th scope="row">${name}</th><td>
-      <button type="button" class="handover-card" data-route="${scope}" aria-pressed="false" disabled><strong>—</strong></button>
-    </td></tr>`;
+  function transferNumber(scope) {
+    return `<button type="button" class="handover-number" aria-haspopup="dialog" data-route="${scope}" aria-pressed="false" disabled><strong>—</strong></button>`;
   }
 
-  function transferCard([key, card]) {
-    return `<section class="handover-direction" data-transfer-card="${key}">
-      <h3 id="handover-route-${key}">${card.title}</h3>
-      <table class="handover-summary" aria-labelledby="handover-route-${key}"
+  function transferTable() {
+    return `<section class="handover-panel" aria-labelledby="workflow-transfers-title">
+      <h3 id="workflow-transfers-title">Workflow Transfers</h3>
+      <p class="activity-log-status" data-transfer-status role="status" aria-live="polite"></p>
+      <table class="handover-compact-table" aria-labelledby="workflow-transfers-title"
         data-no-table-filters data-no-serial data-preserve-table-layout>
-        <thead><tr><th scope="col">${card.from ? "Destination" : "From"}</th><th scope="col">Transferred</th></tr></thead>
-        <tbody>${card.rows.length
-          ? card.rows.map(row => summaryRow(key + ":" + row, stage[row])).join("")
-          : summaryRow(key, stage[card.to])}</tbody>
-        ${card.rows.length ? `<tfoot>${summaryRow(key, "Total")}</tfoot>` : ""}
+        <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Transferred</th></tr></thead>
+        ${Object.entries(cards).map(([key, card]) => {
+          if (!card.rows.length) return `<tbody><tr>
+            <th scope="row">${stage[card.from]}</th><td>${stage[card.to]}</td><td>${transferNumber(key)}</td>
+          </tr></tbody>`;
+          return `<tbody>
+            <tr class="handover-group"><th scope="rowgroup" colspan="2">${card.title}</th><td>${transferNumber(key)}</td></tr>
+            ${card.rows.map(row => {
+              const route = key + ":" + row, [from, to] = routeNames(route);
+              return `<tr><th scope="row">${from}</th><td>${to}</td><td>${transferNumber(route)}</td></tr>`;
+            }).join("")}
+          </tbody>`;
+        }).join("")}
       </table>
     </section>`;
   }
@@ -90,7 +154,7 @@
 
   function validTransfers(data, scope, offset, asOf, snapshot) {
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    return data?.version === "20261221-workflow-handovers-1" && data.scope === scope &&
+    return data?.version === "20261221-workflow-handovers-2" && data.scope === scope &&
       Number.isFinite(Date.parse(data.as_of)) && (!asOf || data.as_of === asOf) &&
       /^[a-f0-9]{32}$/.test(data.snapshot || "") && (!snapshot || data.snapshot === snapshot) &&
       data.offset === offset && count(data.total) &&
@@ -113,9 +177,9 @@
     state.offset = data.offset;
     for (const button of state.transferButtons) {
       const route = button.dataset.route;
-      const count = number.format(totalFor(data.totals, route));
-      button.querySelector("strong").textContent = count;
-      button.setAttribute("aria-label", routeLabel(route) + " · Transferred · " + count);
+      const count = totalFor(data.totals, route);
+      paintNumber(button, count);
+      button.setAttribute("aria-label", routeLabel(route) + " · Transferred · " + number.format(count));
       button.setAttribute("aria-pressed", String(state.view === "transfer" && route === data.scope));
       button.disabled = false;
     }
@@ -124,7 +188,7 @@
       return;
     }
     state.results.hidden = false;
-    state.heading.textContent = routeLabel(data.scope) + " · Transferred";
+    state.dialogTitle.textContent = routeLabel(data.scope) + " · Transferred";
     const isReady = data.scope === "qc_ready";
     const isQcHandover = matchesScope(data.scope, "from_qc") || matchesScope(data.scope, "to_qc");
     state.finalHeaders.forEach(header => { header.hidden = !isReady; });
@@ -157,16 +221,20 @@
       : "0 transfers";
     state.previous.disabled = data.offset === 0;
     state.next.disabled = data.offset + pageSize >= data.total;
-    state.status.textContent = data.total ? "" : "No transfers match this selection.";
+    state.dialogStatus.textContent = data.total ? "" : "No transfers match this selection.";
   }
 
   async function load(state, scope = null, offset = 0, refresh = false) {
     if (mounted !== state || !allowed()) return;
+    state.request?.abort();
+    const controller = state.request = new AbortController();
     const ticket = ++state.ticket;
     const current = () => mounted === state && ticket === state.ticket && allowed();
     const asOf = refresh ? null : state.asOf, snapshot = refresh ? null : state.snapshot;
-    state.status.textContent = "Loading transfers…";
-    state.status.classList.remove("is-error");
+    const status = scope ? state.dialogStatus : state.status;
+    status.textContent = "Loading transfers…";
+    status.classList.remove("is-error");
+    if (scope) state.dialogRefresh.hidden = true;
     state.results.hidden = true;
     state.body.replaceChildren();
     state.previous.disabled = state.next.disabled = true;
@@ -175,22 +243,26 @@
       button.disabled = true;
     });
     try {
-      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_workflow_handovers_v1", {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_workflow_handovers_v2", {
         ...state.filters, p_scope: scope, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
-      });
+      }, {signal: controller.signal});
       if (!current()) return;
       if (error) throw error;
       if (!validTransfers(data, scope, offset, asOf, snapshot)) throw Error("Transfer results could not be verified. Select Refresh.");
       renderTransfers(state, data);
     } catch (error) {
       if (!current()) return;
+      if (scope) {
+        detailError(state, reportError(error, "Transfers could not load. Select Refresh."));
+        return;
+      }
       state.asOf = state.snapshot = null;
       for (const button of state.transferButtons) {
         button.querySelector("strong").textContent = "—";
         button.setAttribute("aria-pressed", "false");
         button.disabled = true;
       }
-      state.status.textContent = error.message || "Transfers could not load. Select Refresh.";
+      state.status.textContent = reportError(error, "Transfers could not load. Select Refresh.");
       state.status.classList.add("is-error");
     }
   }
@@ -231,36 +303,36 @@
   const stageName = key => Object.hasOwn(movementStages, key) ? movementStages[key] : "Not recorded";
 
   function stockSection() {
-    return `<section aria-labelledby="stock-movements-heading">
+    return `<section class="handover-panel" aria-labelledby="stock-movements-heading">
       <h3 id="stock-movements-heading">Stock Movements</h3>
-      <div class="handover-cards">${stockCards.map(([title, rows]) => `
-        <section class="handover-direction" aria-label="${title}">
-          <h3>${title}</h3>
-          <table class="handover-summary" aria-label="${title}" data-no-table-filters data-no-serial data-preserve-table-layout>
-            <thead><tr><th scope="col">Movement</th><th scope="col">Phones</th></tr></thead>
-            <tbody>${rows.map(([key, label]) => `
-              <tr><th scope="row">${label}</th><td>
-                <button type="button" class="handover-card" data-stock-button="${key}" aria-pressed="false" disabled>
-                  <strong data-stock-value="${key}">—</strong>
-                </button>
-              </td></tr>`).join("")}</tbody>
-          </table>
-        </section>`).join("")}</div>
+      <table class="handover-compact-table" aria-labelledby="stock-movements-heading"
+        data-no-table-filters data-no-serial data-preserve-table-layout>
+        <thead><tr><th scope="col">Movement</th><th scope="col">Phones</th></tr></thead>
+        ${stockCards.map(([title, rows]) => `<tbody>
+          <tr class="handover-group"><th scope="rowgroup" colspan="2">${title}</th></tr>
+          ${rows.map(([key, label]) => `
+            <tr><th scope="row">${label}</th><td>
+              <button type="button" class="handover-number" aria-haspopup="dialog" data-stock-button="${key}" aria-pressed="false" disabled>
+                <strong data-stock-value="${key}">—</strong>
+              </button>
+            </td></tr>`).join("")}
+        </tbody>`).join("")}
+      </table>
     </section>`;
   }
 
   function balanceCard() {
-    return `<section class="handover-direction">
+    return `<section class="handover-panel handover-balance-panel">
       <h3 id="department-balance-title">Department Balance</h3>
-      <table class="handover-summary handover-balance" aria-labelledby="department-balance-title"
+      <table class="handover-compact-table handover-compact-balance" aria-labelledby="department-balance-title"
         data-no-table-filters data-no-serial data-preserve-table-layout>
         <thead><tr><th scope="col">Department</th>
-          ${Object.values(balanceColumns).map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+          ${Object.values(balanceColumns).map(name => `<th scope="col" class="${name === "Closing" ? "handover-closing" : ""}">${name}</th>`).join("")}</tr></thead>
         <tbody>${Object.entries(balanceDepartments).map(([key, name]) => `
           <tr data-balance-row="${key}"><th scope="row">${name}</th>
             <td data-balance-value="opening">—</td>
-            ${["in", "out", "closing"].map(metric => `<td>
-              <button type="button" class="handover-card"
+            ${["in", "out", "closing"].map(metric => `<td class="${metric === "closing" ? "handover-closing" : ""}">
+              <button type="button" class="handover-number" aria-haspopup="dialog"
                 ${metric === "closing" ? `data-balance-department="${key}"` : `data-balance-activity="${key}"`}
                 data-department="${key}" data-metric="${metric}" aria-pressed="false" disabled>
                 <strong data-balance-value="${metric}">—</strong>
@@ -274,7 +346,7 @@
   function validBalance(data, selection, offset, asOf, snapshot) {
     const {department, metric, reason, stock} = selection;
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    if (data?.version !== "20261221-stock-movements-2" || Object.keys(summarySelection).some(key => data[key] !== selection[key]) ||
+    if (data?.version !== "20261221-stock-movements-3" || Object.keys(summarySelection).some(key => data[key] !== selection[key]) ||
       data.offset !== offset || !Number.isFinite(Date.parse(data.as_of)) || (asOf && data.as_of !== asOf) ||
       !/^[a-f0-9]{32}$/.test(data.snapshot || "") || (snapshot && data.snapshot !== snapshot) ||
       !Number.isFinite(Date.parse(data.opening_at)) || !Number.isFinite(Date.parse(data.closing_at)) ||
@@ -305,7 +377,7 @@
     const closing = metric === "closing";
     const paired = stock === "replacement_received";
     const referenceHeader = stock === "new_stock_initial" ? "Batch / Original Qty" : "Reference";
-    balance.heading.textContent = stock ? stockLabels[stock] : balanceDepartments[department] + " · " +
+    state.dialogTitle.textContent = stock ? stockLabels[stock] : balanceDepartments[department] + " · " +
       (closing ? "Closing Balance" : balanceColumns[metric] + (reason ? " · " + reasonLabels[reason] : ""));
     const headers = ["S.No", paired ? "New IMEI" : "IMEI / Serial", "Model", "GB"];
     if (paired) headers.splice(1, 0, "Returned IMEI / Serial");
@@ -360,24 +432,29 @@
     balance.next.disabled = data.offset + pageSize >= data.total;
   }
 
-  async function loadBalance(state, selection = summarySelection, offset = 0, refresh = false, openDetails = false) {
+  async function loadBalance(state, selection = summarySelection, offset = 0, refresh = false) {
     if (mounted !== state || !allowed()) return;
     const balance = state.balance, ticket = ++balance.ticket;
+    balance.request?.abort();
+    const controller = balance.request = new AbortController();
     const current = () => mounted === state && ticket === balance.ticket && allowed();
     const asOf = refresh ? null : balance.asOf, snapshot = refresh ? null : balance.snapshot;
     const {department, metric, reason, stock} = selection;
-    balance.status.textContent = "Loading balances and stock movements…";
-    balance.status.classList.remove("is-error");
+    const details = Boolean(department || stock);
+    const status = details ? state.dialogStatus : balance.status;
+    status.textContent = "Loading balances and stock movements…";
+    status.classList.remove("is-error");
+    if (details) state.dialogRefresh.hidden = true;
     balance.previous.disabled = balance.next.disabled = true;
     balance.results.hidden = true;
     balance.body.replaceChildren();
     balance.breakdown.replaceChildren();
     if (refresh) clearBalanceCounts(balance);
     try {
-      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_stock_movements_v2", {
+      const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc("get_stock_movements_v3", {
         ...state.filters, p_department: department, p_metric: metric, p_reason: reason,
         p_stock: stock, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
-      });
+      }, {signal: controller.signal});
       if (!current()) return;
       if (error) throw error;
       if (Number.isSafeInteger(data?.ambiguous) && data.ambiguous > 0)
@@ -389,24 +466,28 @@
       balance.status.textContent = "Closing at " + formatDate.format(new Date(data.closing_at)) + " UAE";
       for (const row of balance.rows) {
         for (const value of row.querySelectorAll("[data-balance-value]"))
-          value.textContent = number.format(data.totals[row.dataset.balanceRow][value.dataset.balanceValue]);
+          if (value.dataset.balanceValue === "opening") value.textContent = number.format(data.totals[row.dataset.balanceRow].opening);
       }
       for (const button of balance.buttons) {
         const key = button.dataset.department, field = button.dataset.metric, kind = button.dataset.stockButton;
         const label = kind ? stockLabels[kind] : balanceDepartments[key] + " · " + balanceColumns[field];
         const count = kind ? data.stock_totals[kind] : data.totals[key][field];
-        if (kind) button.querySelector("strong").textContent = number.format(count);
+        paintNumber(button, count);
         button.disabled = false;
         button.setAttribute("aria-label", label + " · " + number.format(count));
         button.setAttribute("aria-pressed", String(state.view === "balance" && (kind ? kind === stock : key === department && field === metric)));
       }
       renderBalanceDetails(state, data, selection);
-      if (openDetails && !balance.results.hidden) balance.heading.focus();
+      if (details) state.dialogStatus.textContent = "";
     } catch (error) {
       if (!current()) return;
+      if (details) {
+        detailError(state, reportError(error, "Stock movements could not be loaded."));
+        return;
+      }
       balance.asOf = balance.snapshot = null;
       clearBalanceCounts(balance);
-      balance.status.textContent = error.message || "Stock movements could not be loaded.";
+      balance.status.textContent = reportError(error, "Stock movements could not be loaded.");
       balance.status.classList.add("is-error");
     }
   }
@@ -432,14 +513,21 @@
             <button type="submit" class="primary-button" data-date-filter>View report</button>
             <button type="button" class="secondary-button" data-handover-today>Today</button>
             <button type="button" class="secondary-button" data-handover-refresh>Refresh</button>
-            <button type="button" class="secondary-button" data-lab-breakdown aria-expanded="false">Laboratory technician breakdown</button>
+            <button type="button" class="secondary-button" data-lab-breakdown aria-haspopup="dialog">Laboratory technician breakdown</button>
           </div>
         </form>
-        <div class="handover-cards">${Object.entries(cards).map(transferCard).join("")}${balanceCard()}</div>
-        ${stockSection()}
-        <p class="activity-log-status" data-transfer-status role="status" aria-live="polite"></p>
+        <div class="handover-compact">
+          ${balanceCard()}
+          <div class="handover-compact-grid">${transferTable()}${stockSection()}</div>
+        </div>
+        <dialog class="handover-dialog" data-handover-dialog aria-labelledby="handover-dialog-title">
+          <div class="handover-dialog-bar">
+            <h3 id="handover-dialog-title" data-dialog-title tabindex="-1"></h3>
+            <button type="button" class="secondary-button" data-dialog-close>Close</button>
+          </div>
+          <p class="activity-log-status" data-dialog-status role="status" aria-live="polite"></p>
+          <button type="button" class="secondary-button" data-dialog-refresh hidden>Refresh report</button>
         <section data-handover-results hidden>
-          <h3 data-handover-heading></h3>
           <div class="handover-table" role="region" aria-label="Handover phone list" tabindex="0">
             <table data-no-table-filters data-no-serial data-preserve-table-layout><thead><tr><th>S.No</th><th>IMEI / Serial</th><th>Model / GB</th><th>From</th><th>To</th>
               <th data-final-field hidden>Final Grade</th><th data-final-field hidden>Final BH</th>
@@ -452,7 +540,6 @@
           </div>
         </section>
         <section data-balance-results hidden>
-          <h3 data-balance-heading tabindex="-1"></h3>
           <div class="activity-log-actions" data-balance-breakdown aria-label="Breakdown by movement"></div>
           <div class="handover-table" role="region" aria-label="Stock movement phone list" tabindex="0">
             <table data-no-table-filters data-no-serial data-preserve-table-layout>
@@ -467,14 +554,18 @@
           </div>
         </section>
         <div data-lab-breakdown-host hidden></div>
+        </dialog>
       </section>`;
     const section = host.querySelector(".handover-report");
     const find = selector => section.querySelector(selector);
     const form = find("form");
     const state = mounted = {
-      section, ticket: 0, filters: {}, transferButtons: [...section.querySelectorAll("[data-route]")],
+      section, dialog: find("[data-handover-dialog]"), dialogTitle: find("[data-dialog-title]"),
+      dialogStatus: find("[data-dialog-status]"), dialogRefresh: find("[data-dialog-refresh]"),
+      breakdown: find("[data-lab-breakdown-host]"),
+      ticket: 0, filters: {}, transferButtons: [...section.querySelectorAll("[data-route]")],
       status: find("[data-transfer-status]"), results: find("[data-handover-results]"), body: find("[data-handover-results] tbody"),
-      heading: find("[data-handover-heading]"), range: find("[data-handover-range]"),
+      range: find("[data-handover-range]"),
       previous: find("[data-handover-prev]"), next: find("[data-handover-next]"),
       finalHeaders: [...section.querySelectorAll("[data-final-field]")], resultHeader: find("[data-qc-outcome]"),
       asOf: null, snapshot: null, route: null, offset: 0, view: null,
@@ -485,15 +576,15 @@
         values: [...section.querySelectorAll("[data-balance-value], [data-stock-value]")],
         headers: find("[data-balance-headers]"), breakdown: find("[data-balance-breakdown]"),
         status: find("[data-balance-status]"), results: find("[data-balance-results]"),
-        body: find("[data-balance-results] tbody"), heading: find("[data-balance-heading]"),
+        body: find("[data-balance-results] tbody"),
         range: find("[data-balance-range]"), previous: find("[data-balance-prev]"), next: find("[data-balance-next]")
       }
     };
     const balance = state.balance;
 
     function refreshReports() {
-      void load(state, state.view === "transfer" ? state.route : null, 0, true);
-      void loadBalance(state, state.view === "balance" ? balance.selection : summarySelection, 0, true);
+      void load(state, null, 0, true);
+      void loadBalance(state, summarySelection, 0, true);
     }
 
     function today() {
@@ -515,30 +606,42 @@
     });
     find("[data-handover-today]").addEventListener("click", today);
     find("[data-handover-refresh]").addEventListener("click", refreshReports);
-    const breakdown = find("[data-lab-breakdown-host]");
+    find("[data-dialog-close]").addEventListener("click", () => state.dialog.close());
+    state.dialog.addEventListener("close", () => {
+      clearDetails(state);
+      if (state.refreshOnClose && mounted === state) {
+        state.refreshOnClose = false;
+        refreshReports();
+      }
+    });
+    state.dialogRefresh.addEventListener("click", () => {
+      state.refreshOnClose = true;
+      state.dialog.close();
+    });
     find("[data-lab-breakdown]").addEventListener("click", event => {
-      breakdown.hidden = !breakdown.hidden;
-      event.currentTarget.setAttribute("aria-expanded", String(!breakdown.hidden));
-      if (breakdown.hidden) window.GREENLOOP_LAB_QC_HANDOVER?.unmount();
-      else window.GREENLOOP_LAB_QC_HANDOVER?.mount(breakdown, rowCount || document.createElement("span"));
+      openDetails(state, "technicians", "Laboratory technician breakdown", event.currentTarget);
+      state.breakdown.hidden = false;
+      window.GREENLOOP_LAB_QC_HANDOVER?.mount(state.breakdown, document.createElement("span"), state.filters);
     });
     state.previous.addEventListener("click", () => void load(state, state.route, state.offset - pageSize));
     state.next.addEventListener("click", () => void load(state, state.route, state.offset + pageSize));
     state.transferButtons.forEach(button => button.addEventListener("click", () => {
-      state.view = "transfer";
       state.route = button.dataset.route;
+      openDetails(state, "transfer", routeLabel(state.route) + " · Transferred", button);
       balance.results.hidden = true;
       balance.buttons.forEach(count => count.setAttribute("aria-pressed", "false"));
       void load(state, state.route);
     }));
     balance.buttons.forEach(button => button.addEventListener("click", () => {
-      state.view = "balance";
       balance.selection = {...summarySelection, department: button.dataset.department || null,
         metric: button.dataset.metric || null, stock: button.dataset.stockButton || null};
+      const {department, metric, stock} = balance.selection;
+      openDetails(state, "balance", stock ? stockLabels[stock]
+        : balanceDepartments[department] + " · " + balanceColumns[metric], button);
       state.results.hidden = true;
       state.body.replaceChildren();
       state.transferButtons.forEach(count => count.setAttribute("aria-pressed", "false"));
-      void loadBalance(state, balance.selection, 0, false, true);
+      void loadBalance(state, balance.selection);
     }));
     balance.previous.addEventListener("click", () => void loadBalance(state, balance.selection, balance.offset - pageSize));
     balance.next.addEventListener("click", () => void loadBalance(state, balance.selection, balance.offset + pageSize));
@@ -546,7 +649,7 @@
       const button = event.target.closest("[data-balance-reason]");
       if (!button) return;
       balance.selection = {...balance.selection, reason: button.dataset.balanceReason || null};
-      void loadBalance(state, balance.selection, 0, false, true);
+      void loadBalance(state, balance.selection);
     });
     today();
   }
