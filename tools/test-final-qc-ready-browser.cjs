@@ -4,6 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=p=>fs.readFileSync(path.join(root,p),'utf8'),old=p=>fs.readFileSync(path.join(source,p),'utf8');
 const evidence=JSON.parse(fs.readFileSync(process.env.WORKFLOW_EVIDENCE||path.join(root,'work/workflow-handovers/sql-evidence.json'),'utf8'));
+const balanceEvidence=JSON.parse(fs.readFileSync(process.env.BALANCE_SQL_EVIDENCE||path.join(root,'work/stage-balances/sql-evidence.json'),'utf8'));
 const config=read('js/config.js'),client=config.slice(0,config.indexOf('\n})();')+7);
 const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  const fieldSelector='))+'})();';
 (async()=>{
@@ -14,9 +15,9 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await context.route('**/*',r=>r.request().url()==='https://fixture.test/report'?r.fulfill({contentType:'text/html',body:'<!doctype html><html><head></head><body><main id="host"></main></body></html>'}):r.abort());
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto('https://fixture.test/report');
   await page.addStyleTag({content:['css/styles.css','css/appearance.css','css/activity-log.css','css/lab-qc-handover-report.css'].map(old).join('\n')});
-  await page.evaluate(({evidence,mode})=>{
+  await page.evaluate(({evidence,balanceEvidence,mode})=>{
    document.documentElement.dataset.mode=mode;document.documentElement.dataset.design='neumorphism';
-   window.__proof=evidence;window.__mode='normal';window.__calls=[];window.__waiting=[];
+   window.__proof=evidence;window.__mode='normal';window.__balanceMode='normal';window.__calls=[];window.__waiting=[];
    window.GREENLOOP_PAGE_ACCESS={pageKey:'reports'};
    window.GREENLOOP_CAPABILITIES={reports:['view','report_lab_qc_handover','report_lab_qc_handover_search']};
    window.GREENLOOP_ACCESS_READY=Promise.resolve();
@@ -41,11 +42,18 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
      if(__mode==='delay')return new Promise(resolve=>__waiting.push(()=>resolve(serve())));
      return serve();
     }
-    const as_of=args.p_as_of||evidence.summary.as_of;
-    if(name==='get_department_balance_v1')return {data:{version:'20261217-department-balance-1',as_of,closing_at:as_of,department:args.p_department,offset:args.p_offset,total:0,rows:[],ambiguous:0,totals:Object.fromEntries(['laboratory','b_dept','last_qc'].map(k=>[k,{opening:0,in:0,out:0,closing:0}]))},error:null};
+    if(name==='get_department_balance_v2'){
+     const {p_department:department,p_offset:offset}=args;
+     const p=__balanceMode==='zero'?balanceEvidence.zero:balanceEvidence.summary;
+     const rows=__balanceMode==='zero'||!department?[]:balanceEvidence.rows[department];
+     if(__balanceMode==='changed')return {data:null,error:{message:'Department balance changed. Select Refresh.'}};
+     const payload={...p,department,offset,total:rows.length,rows:rows.slice(offset,offset+50)};
+     if(__balanceMode==='invalid')payload.ambiguous=1;
+     return {data:payload,error:null};
+    }
     throw Error('Unexpected RPC '+name);
    }})};
-  },{evidence,mode});
+  },{evidence,balanceEvidence,mode});
   await page.addScriptTag({content:old('js/permission-catalog.js')});
   await page.addScriptTag({content:read('js/rpc-capabilities.js')});await page.addScriptTag({content:guard});await page.addScriptTag({content:client});
   await page.addScriptTag({content:read('js/department-handover-report.js')});
@@ -88,6 +96,47 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>__calls.length),n,'No passive polling');
   await page.locator('[data-balance-department="last_qc"]').click();assert(await results.isHidden());
   await page.locator('[data-balance-results]').waitFor({state:'visible'});
+  const closing=page.locator('[data-balance-results]');
+  assert.deepEqual(await page.locator('[data-balance-row] th').allTextContents(),
+    ['Initial QC','Issuance','Laboratory','B-DEPT','Last QC','Ready Stock']);
+  for(const [stage,expected] of [['initial_qc',1],['issuance',2],['ready_stock',127]]){
+   const count=page.locator(`[data-balance-department="${stage}"]`);
+   assert.equal(await count.innerText(),String(expected));
+   await count.click();await closing.waitFor({state:'visible'});
+   assert.equal(await closing.locator('tbody tr').count(),Math.min(50,expected));
+   const last=await page.evaluate(()=>__calls.filter(c=>c.name==='get_department_balance_v2').at(-1).args);
+   assert.equal(last.p_department,stage);
+   assert.equal(last.p_snapshot,balanceEvidence.summary.snapshot);
+   assert.equal(last.p_as_of,balanceEvidence.summary.as_of);
+  }
+  await page.locator('[data-balance-next]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-balance-range]').textContent==='51–100 of 127');
+  assert.equal(await closing.locator('tbody tr').first().locator('td').first().innerText(),'51');
+  await page.locator('[data-balance-next]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-balance-range]').textContent==='101–127 of 127');
+  assert.equal(await closing.locator('tbody tr').count(),27);
+  assert(await page.locator('[data-balance-next]').isDisabled());
+  await page.locator('[data-balance-prev]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-balance-range]').textContent==='51–100 of 127');
+  for(const mode of ['changed','invalid']){
+   await page.evaluate(mode=>{__balanceMode=mode;},mode);
+   await page.locator('[data-balance-next]').click();
+   await page.waitForFunction(()=>document.querySelector('[data-balance-status]').classList.contains('is-error'));
+   assert(await closing.isHidden());
+   assert.equal(await page.locator('[data-balance-department="ready_stock"]').innerText(),'—');
+   assert.equal(await button.innerText(),'123');
+   assert(!(await button.isDisabled()));
+   await page.evaluate(()=>{__balanceMode='normal';});
+   await page.locator('[data-handover-refresh]').click();
+   await closing.waitFor({state:'visible'});
+  }
+  await page.evaluate(()=>{__balanceMode='zero';});
+  await page.locator('[data-handover-refresh]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-balance-range]').textContent==='0 phones');
+  assert.equal(await page.locator('[data-balance-department="ready_stock"]').innerText(),'0');
+  await page.evaluate(()=>{__balanceMode='normal';});
+  await page.locator('[data-handover-refresh]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-balance-range]').textContent==='1–50 of 127');
   await page.locator('[name=p_from]').fill('2026-12-01T00:00');
   await page.locator('[name=p_to]').fill('2026-12-01T23:59');
   await page.locator('form').evaluate(f=>f.requestSubmit());
@@ -124,6 +173,9 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
   await page.evaluate(()=>{GREENLOOP_CAPABILITIES.reports=['view'];});
   const before=await page.evaluate(()=>__calls.length);
   const denied=await page.evaluate(()=>GREENLOOP_GET_CLIENT().rpc('get_workflow_handovers_v1',{}));assert.equal(denied.error?.code,'42501',JSON.stringify(await page.evaluate(()=>({rule:GREENLOOP_RPC_RULE('get_workflow_handovers_v1'),allowed:GREENLOOP_RPC_ALLOWED('get_workflow_handovers_v1'),can:GREENLOOP_CAN('report_lab_qc_handover','reports'),client:GREENLOOP_GET_CLIENT().rpc.toString().slice(0,130),grants:GREENLOOP_CAPABILITIES}))));assert.equal(await page.evaluate(()=>__calls.length),before);
+  const balanceDenied=await page.evaluate(()=>GREENLOOP_GET_CLIENT().rpc('get_department_balance_v2',{}));
+  assert.equal(balanceDenied.error?.code,'42501');
+  assert.equal(await page.evaluate(()=>__calls.length),before);
   assert.equal(await page.evaluate(()=>GREENLOOP_RPC_ALLOWED('save_unmapped_action',{})),false);
   await page.evaluate(()=>{GREENLOOP_CAPABILITIES.reports=['view','report_lab_qc_handover'];GREENLOOP_DEPARTMENT_HANDOVERS.mount(document.querySelector('#host'));});
   await page.waitForFunction(()=>!document.querySelector('[data-route="issuance:laboratory"]').disabled);assert(await page.locator('[name=p_from]').isHidden());
@@ -133,7 +185,7 @@ const caps=old('js/page-capabilities.js'),guard=caps.slice(0,caps.indexOf('  con
    await page.evaluate(event=>{window.dispatchEvent(new Event(event));__mode='normal';__waiting.splice(0).forEach(r=>r());},event);
    assert.equal(await page.locator('[data-department-handovers]').count(),0);
   }
-  console.log('PASS',width,mode,'real UI + actual shared config/RPC permission guard; SQL-generated rows; seven cards, 123 transfers paged in batches of 50; zero; filters; existing cards; failure/recovery; stale/Office/signout/access clearing; no stock aggregate/polling');
+  console.log('PASS',width,mode,'real UI + actual shared config/RPC permission guard; SQL-generated rows; six balance rows; 127 Closing phones paged 50/50/27; transfer paging; zero; filters; existing cards; failure/recovery; stale/Office/signout/access clearing; no stock aggregate/polling');
   await context.close();
  }
  assert.deepEqual(errors,[]);console.log('PASS all browser traffic intercepted; no live business reads/writes');

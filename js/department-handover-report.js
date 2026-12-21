@@ -16,7 +16,10 @@
   };
   const storedRoutes = new Set(Object.entries(cards).flatMap(([key, card]) =>
     card.rows.length ? card.rows.map(row => key + ":" + row) : [key]));
-  const balanceDepartments = { laboratory: "Laboratory", b_dept: "B-DEPT", last_qc: "Last QC" };
+  const balanceDepartments = {
+    initial_qc: "Initial QC", issuance: "Issuance", laboratory: "Laboratory",
+    b_dept: "B-DEPT", last_qc: "Last QC", ready_stock: "Ready Stock"
+  };
   const balanceColumns = { opening: "Opening", in: "In", out: "Out", closing: "Closing" };
   const formatDate = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dubai", dateStyle: "medium", timeStyle: "medium"
@@ -213,18 +216,20 @@
     </section>`;
   }
 
-  function validBalance(data, department, offset, asOf) {
+  function validBalance(data, department, offset, asOf, snapshot) {
     const count = n => Number.isSafeInteger(n) && n >= 0;
-    return data?.version === "20261217-department-balance-1" && data.department === department &&
+    return data?.version === "20261221-stage-balances-1" && data.department === department &&
       data.offset === offset && Number.isFinite(Date.parse(data.as_of)) && (!asOf || data.as_of === asOf) &&
-      Number.isFinite(Date.parse(data.closing_at)) && data.ambiguous === 0 && count(data.total) &&
+      /^[a-f0-9]{32}$/.test(data.snapshot || "") && (!snapshot || data.snapshot === snapshot) &&
+      Number.isFinite(Date.parse(data.opening_at)) && Number.isFinite(Date.parse(data.closing_at)) &&
+      Date.parse(data.opening_at) <= Date.parse(data.closing_at) && data.ambiguous === 0 && count(data.total) &&
       Object.keys(balanceDepartments).every(key => {
         const row = data.totals?.[key];
         return row && Object.keys(balanceColumns).every(field => count(row[field])) &&
           row.opening + row.in - row.out === row.closing;
       }) && data.total === (department ? data.totals[department].closing : 0) &&
       Array.isArray(data.rows) && data.rows.length === Math.max(0, Math.min(pageSize, data.total - offset)) &&
-      data.rows.every(row => row.id && Number.isFinite(Date.parse(row.entered_at))) &&
+      data.rows.every(row => row?.id && Number.isFinite(Date.parse(row.entered_at))) &&
       new Set(data.rows.map(row => row.id)).size === data.rows.length;
   }
 
@@ -233,23 +238,28 @@
     const balance = state.balance;
     const ticket = ++balance.ticket;
     const current = () => mounted === state && ticket === balance.ticket && allowed();
-    const asOf = refresh ? null : balance.snapshot;
+    const asOf = refresh ? null : balance.asOf;
+    const snapshot = refresh ? null : balance.snapshot;
     balance.status.textContent = "Loading department balances…";
     balance.status.classList.remove("is-error");
     balance.previous.disabled = balance.next.disabled = true;
+    balance.results.hidden = true;
+    balance.body.replaceChildren();
     if (refresh) {
-      balance.results.hidden = true;
-      balance.body.replaceChildren();
+      balance.values.forEach(value => { value.textContent = "—"; });
       balance.buttons.forEach(button => { button.disabled = true; });
     }
     try {
-      const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc("get_department_balance_v1", {
-        ...state.filters, p_department: department, p_offset: offset, p_as_of: asOf
+      const { data, error } = await window.GREENLOOP_GET_CLIENT().rpc("get_department_balance_v2", {
+        ...state.filters, p_department: department, p_offset: offset, p_as_of: asOf, p_snapshot: snapshot
       });
       if (!current()) return;
       if (error) throw error;
-      if (!validBalance(data, department, offset, asOf)) throw Error("Department balances could not be verified. Select Refresh.");
-      balance.snapshot = data.as_of;
+      if (Number.isSafeInteger(data?.ambiguous) && data.ambiguous > 0)
+        throw Error("Some saved movements disagree at the same time. Department balances could not be verified.");
+      if (!validBalance(data, department, offset, asOf, snapshot)) throw Error("Department balances could not be verified. Select Refresh.");
+      balance.asOf = data.as_of;
+      balance.snapshot = data.snapshot;
       balance.department = department;
       balance.offset = offset;
       balance.status.textContent = "Closing at " + formatDate.format(new Date(data.closing_at)) + " UAE";
@@ -288,7 +298,8 @@
       if (!current()) return;
       balance.results.hidden = true;
       balance.body.replaceChildren();
-      balance.rows.forEach(row => row.querySelectorAll("[data-balance-value]").forEach(value => { value.textContent = "—"; }));
+      balance.asOf = balance.snapshot = null;
+      balance.values.forEach(value => { value.textContent = "—"; });
       balance.buttons.forEach(button => { button.disabled = true; });
       balance.status.textContent = error.message || "Department balances could not be loaded.";
       balance.status.classList.add("is-error");
@@ -353,9 +364,10 @@
       finalHeaders: [...section.querySelectorAll("[data-final-field]")], resultHeader: find("[data-qc-outcome]"),
       asOf: null, snapshot: null, route: null, offset: 0, view: null,
       balance: {
-        ticket: 0, snapshot: null, department: null, offset: 0,
+        ticket: 0, asOf: null, snapshot: null, department: null, offset: 0,
         buttons: [...section.querySelectorAll("[data-balance-department]")],
         rows: [...section.querySelectorAll("[data-balance-row]")],
+        values: [...section.querySelectorAll("[data-balance-value]")],
         status: find("[data-balance-status]"), results: find("[data-balance-results]"),
         body: find("[data-balance-results] tbody"), heading: find("[data-balance-heading]"),
         range: find("[data-balance-range]"), previous: find("[data-balance-prev]"), next: find("[data-balance-next]")
