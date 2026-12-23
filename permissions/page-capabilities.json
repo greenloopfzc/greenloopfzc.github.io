@@ -1162,6 +1162,26 @@
           "write": false
         },
         {
+          "key": "report_rma_correction",
+          "label": "View RMA Correction and audit history",
+          "write": false
+        },
+        {
+          "key": "rma_correct_receipt",
+          "label": "Correct RMA receipt date and quantity",
+          "write": true
+        },
+        {
+          "key": "rma_correct_customer",
+          "label": "Change RMA receipt customer",
+          "write": true
+        },
+        {
+          "key": "rma_correct_phone",
+          "label": "Correct RMA phone entry",
+          "write": true
+        },
+        {
           "key": "receipt_quantity_correction",
           "label": "Correct received stock quantity (audited)",
           "write": true
@@ -1693,6 +1713,15 @@
       ],
       "search": "parts_usage_search"
     },
+    "rma_correction": {
+      "label": "RMA Correction",
+      "view": "report_rma_correction",
+      "actions": [
+        "rma_correct_receipt",
+        "rma_correct_customer",
+        "rma_correct_phone"
+      ]
+    },
     "stock_receipt_correction": {
       "label": "Stock Receipt Correction",
       "view": "report_receipt_correction",
@@ -1768,6 +1797,9 @@
     "parts_usage_download": "parts_usage",
     "receipt_supplier_correction": "report_receipt_correction",
     "receipt_supplier_name_correction": "report_receipt_correction",
+    "rma_correct_receipt": "report_rma_correction",
+    "rma_correct_customer": "report_rma_correction",
+    "rma_correct_phone": "report_rma_correction",
     "receipt_quantity_correction": "report_receipt_correction",
     "workflow_stage_change": "report_imei_correction"
   }

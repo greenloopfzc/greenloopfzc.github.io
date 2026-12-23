@@ -12,17 +12,18 @@
   <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
-  <link rel="stylesheet" href="css/customer-rma.css?v=20261128-rma-add-customer-1">
+  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-entry-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-  <script defer src="js/rpc-capabilities.js?v=20261128-rma-receipts-1"></script>
+  <script defer src="js/rpc-capabilities.js?v=20261223-rma-correction-1"></script>
   <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
   <script defer src="js/office-access.js?v=20261218-office-recovery-1"></script>
-  <script defer src="js/config.js?v=20261217-sidebar-order-1"></script>
+  <script defer src="js/config.js?v=20261223-rma-correction-1"></script>
   <script defer src="js/part-notifications.js?v=20261220-pending-parts-badge-2"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <script defer src="js/customer-rma.js?v=20261128-rma-receipts-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261128-rma-add-customer-1"></script>
+  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-entry-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261223-rma-entry-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -48,7 +49,7 @@
             <span aria-hidden="true">↓</span><strong>RMA Received</strong><small>Log a customer delivery</small>
           </button>
           <button class="rma-view" type="button" data-rma-view="entry" aria-pressed="false" aria-controls="rma-entry-panel" data-capability="view" data-search-read-only>
-            <span aria-hidden="true">▤</span><strong>RMA Entry</strong><small>Scan phones into a receipt</small>
+            <span aria-hidden="true">▤</span><strong>RMA Entry</strong><small>Single and bulk IMEI entry</small>
           </button>
         </nav>
         <section class="panel rma-panel" id="rma-received-panel" aria-labelledby="rma-received-title">
@@ -93,12 +94,12 @@
           </div>
         </section>
         <section class="panel rma-panel" id="rma-entry-panel" aria-labelledby="rma-entry-title" hidden>
-          <header class="rma-section-header"><h2 id="rma-entry-title">Enter RMA phones</h2></header>
+          <header class="rma-section-header"><h2 id="rma-entry-title">Select customer receipt</h2></header>
           <div data-receipt-list="entry">
             <form class="rma-controls" data-receipt-filter>
               <label>Find pending receipt<input type="search" maxlength="120" placeholder="Receipt number or customer" data-capability="view" data-search-read-only></label>
               <button class="secondary-button" type="submit" data-capability="view" data-search-read-only>Search</button>
-              <label>Pending receipt<select id="rma-entry-receipt" data-capability="view" data-search-read-only><option value="">Select receipt</option></select></label>
+              <label class="rma-receipt-select">Customer receipt<select id="rma-entry-receipt" data-capability="view" data-search-read-only><option value="">Select receipt</option></select></label>
             </form>
             <p class="rma-status" data-receipt-status role="status"></p>
             <footer class="rma-paging" data-receipt-pagination hidden>
@@ -108,6 +109,9 @@
             </footer>
           </div>
           <dl id="rma-receipt-progress" class="rma-preview rma-progress" hidden></dl>
+          <section class="rma-entry-card" aria-labelledby="rma-single-title">
+            <header class="rma-section-header"><h2 id="rma-single-title">Single RMA IMEI entry</h2></header>
+            <p id="rma-select-to-enter" class="rma-status" role="status">Select a pending customer receipt.</p>
           <div id="rma-phone-workspace" hidden>
             <div class="rma-cable">
               <p id="rma-cable-status" class="rma-status" role="status">Checking Cable Reader…</p>
@@ -138,11 +142,30 @@
               <div class="rma-controls">
                 <label id="rma-reason-field" class="rma-reason">Return reason<textarea name="reason" rows="2" minlength="2" maxlength="1000" data-capability="entry"></textarea></label>
                 <label id="rma-reference-field" hidden>Previous box or invoice (optional)<input name="reference" maxlength="120" data-capability="entry"></label>
-                <button class="primary-button" type="submit" data-capability="entry">Save phone</button>
+                <button class="primary-button" type="submit" data-capability="entry">Save RMA IMEI</button>
               </div>
             </form>
           </div>
           <p class="rma-status" id="rma-entry-notice" role="status" aria-live="polite"></p>
+          </section>
+          <section id="rma-bulk-workspace" class="rma-entry-card" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="stock_received" hidden>
+            <header class="rma-section-header"><h2 id="rma-bulk-title">Bulk RMA IMEI entry</h2></header>
+            <div class="rma-controls rma-bulk-controls">
+              <label>Paste IMEIs<textarea rows="2" data-rma-bulk-paste placeholder="One IMEI per line" disabled></textarea></label>
+              <button type="button" class="secondary-button" data-rma-bulk-load disabled>Add pasted lines</button>
+              <button type="button" class="secondary-button" data-rma-bulk-add disabled>Add scan line</button>
+              <button type="button" class="secondary-button" data-rma-bulk-review disabled>Review lines</button>
+              <button type="button" class="primary-button" data-rma-bulk-save disabled>Save reviewed lines</button>
+            </div>
+            <p class="rma-status" data-rma-bulk-status role="status" aria-live="polite"></p>
+            <div class="rma-table-wrap" role="region" aria-label="RMA bulk IMEI entry" tabindex="0">
+              <table data-no-serial data-no-table-filters data-preserve-table-layout>
+                <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Device details</th>
+                  <th scope="col">Return reason / reference</th><th scope="col">Actions</th><th scope="col">Status</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
         </section>
         <section class="panel rma-panel" id="rma-case-report" hidden aria-labelledby="rma-history-title">
           <header class="rma-section-header"><h2 id="rma-history-title">RMA Report</h2></header>

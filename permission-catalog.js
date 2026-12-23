@@ -74,3 +74,10 @@
     key:"recheck_exported", label:"Send exported boxes for recheck", write:true
   });
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function(root){
+  const catalog=root.GREENLOOP_PERMISSION_CATALOG;
+  catalog.byPage.reports.capabilities.push(...[{"key": "report_rma_correction", "label": "View RMA Correction and audit history", "write": false}, {"key": "rma_correct_receipt", "label": "Correct RMA receipt date and quantity", "write": true}, {"key": "rma_correct_customer", "label": "Change RMA receipt customer", "write": true}, {"key": "rma_correct_phone", "label": "Correct RMA phone entry", "write": true}]);
+  catalog.reportSections.rma_correction={"label": "RMA Correction", "view": "report_rma_correction", "actions": ["rma_correct_receipt", "rma_correct_customer", "rma_correct_phone"]};
+  for(const key of catalog.reportSections.rma_correction.actions) catalog.reportDependencies[key]="report_rma_correction";
+})(typeof window!=="undefined"?window:globalThis);

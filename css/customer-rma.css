@@ -42,3 +42,30 @@
 .rma-customer-dialog::backdrop { background:#20344080; }
 .rma-customer-dialog .rma-controls label { width:100%; }
 .rma-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:16px; }
+
+.rma-receipt-select { flex:1 1 320px; }
+.rma-entry-card { margin-top:18px; padding:16px; border:1px solid var(--nm-line,#cbd6df); border-radius:14px; background:var(--nm-card,#f3f6f8); }
+.rma-entry-card .rma-section-header h2 { font-size:1.1rem; }
+.rma-bulk-controls { margin-bottom:12px; }
+.rma-bulk-controls label { flex:1 1 250px; }
+#rma-bulk-workspace table { min-width:800px; }
+#rma-bulk-workspace td { padding:5px 8px; vertical-align:top; }
+#rma-bulk-workspace td :is(input[type="text"],textarea) { width:100%; min-width:0; box-sizing:border-box; }
+#rma-bulk-workspace td:nth-child(2) { min-width:145px; }
+#rma-bulk-workspace td:nth-child(3) { min-width:165px; }
+#rma-bulk-workspace details { text-align:left; margin-top:4px; }
+#rma-bulk-workspace details .rma-controls { padding-top:8px; }
+#rma-bulk-workspace td .rma-status { margin:0; }
+.rma-row-actions { display:flex; justify-content:center; gap:5px; }
+
+@media (max-width: 650px) {
+  .rma-entry-card { padding:12px; }
+  .rma-bulk-controls { align-items:stretch; }
+  .rma-bulk-controls label { flex-basis:100%; }
+}
+.rma-correction .rma-table-wrap { margin:10px 0; }
+.rma-correction [data-work] { margin-top:14px; }
+.rma-correction-dialog { width:min(54rem,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; }
+.rma-correction-dialog th:first-child { width:28%; }
+.rma-correction-dialog :is(th,td) { text-align:left; }
+.rma-correction-dialog td { overflow-wrap:anywhere; }
