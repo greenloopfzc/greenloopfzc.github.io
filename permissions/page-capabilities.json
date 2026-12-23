@@ -56,6 +56,23 @@
       ]
     },
     {
+      "key": "rma",
+      "label": "RMA",
+      "description": "Customer RMA receipts, phone entry and RMA history.",
+      "capabilities": [
+        {
+          "key": "view",
+          "label": "View page",
+          "write": false
+        },
+        {
+          "key": "entry",
+          "label": "Receive RMA stock and save RMA phones",
+          "write": true
+        }
+      ]
+    },
+    {
       "key": "imei_entry",
       "label": "IMEI Entry",
       "description": "IMEI intake and initial phone details.",

@@ -16,16 +16,16 @@
   <link rel="stylesheet" href="css/batch-workflow.css?v=20260822-form-only-1">
   <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-receipt-lines-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
-  <script defer src="js/rpc-capabilities.js?v=20261223-rma-correction-1"></script>
+  <script defer src="js/permission-catalog.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/rpc-capabilities.js?v=20261223-rma-user-access-1"></script>
   <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
   <script defer src="js/office-access.js?v=20261218-office-recovery-1"></script>
-  <script defer src="js/config.js?v=20261223-rma-correction-1"></script>
-  <script defer src="js/part-notifications.js?v=20261220-pending-parts-badge-2"></script>
+  <script defer src="js/config.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/part-notifications.js?v=20261223-rma-user-access-1"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
-  <script defer src="js/customer-rma.js?v=20261128-rma-receipts-1"></script>
-  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-receipt-lines-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261223-rma-receipt-lines-1"></script>
+  <script defer src="js/customer-rma.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261223-rma-user-access-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -163,7 +163,7 @@
                 <input type="checkbox" name="legacy_confirmed" disabled>Confirm this phone was exported before the software
               </label>
               <div class="form-grid two-columns rma-return-fields">
-                <div class="form-field" id="rma-reason-field"><label for="rma-reason">Return reason</label>
+                <div class="form-field" id="rma-reason-field"><label for="rma-reason">Return reason <span class="optional-mark" aria-hidden="true">Optional</span></label>
                   <textarea id="rma-reason" name="reason" rows="2" minlength="2" maxlength="1000" disabled></textarea></div>
                 <div class="form-field" id="rma-reference-field" hidden><label for="rma-reference">Previous box or invoice</label>
                   <input id="rma-reference" name="reference" maxlength="120" disabled></div>
@@ -175,7 +175,7 @@
               </div>
             </form>
           </section>
-          <section id="rma-bulk-workspace" class="form-panel batch-entry-panel rma-bulk-entry" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="stock_received" hidden>
+          <section id="rma-bulk-workspace" class="form-panel batch-entry-panel rma-bulk-entry" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="rma" hidden>
             <header class="form-panel-heading batch-entry-heading">
               <span class="section-number" aria-hidden="true">02</span><h2 id="rma-bulk-title">Bulk IMEI entry</h2>
               <label class="auto-save-control"><input type="checkbox" data-rma-autosave data-capability="entry">

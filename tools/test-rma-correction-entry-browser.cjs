@@ -3,11 +3,11 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=root)=>fs.readFileSync(path.join(base,file),"utf8");
-const config=read("js/config.js",source);
+const config=read("js/config.js");
 const client=config.slice(0,config.indexOf("\n})();")+7);
 const cap=read("js/page-capabilities.js",source);
 const guard=cap.slice(0,cap.indexOf("  const fieldSelector="))+"})();";
-const css=["css/styles.css","css/appearance.css","css/stock-entry.css","css/batch-workflow.css"].map(p=>read(p,source)).concat(read("css/customer-rma.css")).join("\n");
+const css=["css/styles.css","css/appearance.css","css/stock-entry.css","css/batch-workflow.css"].map(p=>read(p,source)).concat(read("css/customer-rma.css",source)).join("\n");
 const fixture=kind=>read(kind+".html",kind==="reports"?source:root).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
 assert.match(read("reports.html",source),/data-report="rma_correction"/);
 assert.match(read("js/reports.js",source),/GREENLOOP_RMA_CORRECTION\?\.mount\(reportContent\)/);
@@ -39,8 +39,8 @@ async function start(page,kind,mode) {
    else window.dispatchEvent(new CustomEvent("greenloop:device-reader-status",{detail:{state:"waiting",message:"Connect an unlocked phone"}}));
   };
   document.documentElement.dataset.mode=mode;document.documentElement.dataset.design="neumorphism";
-  window.GREENLOOP_PAGE_ACCESS={pageKey:kind==="rma"?"stock_received":"reports"};
-  window.GREENLOOP_CAPABILITIES={stock_received:["view","entry"],reports:["view","report_rma_correction",
+  window.GREENLOOP_PAGE_ACCESS={pageKey:kind==="rma"?"rma":"reports"};
+  window.GREENLOOP_CAPABILITIES={rma:["view","entry"],reports:["view","report_rma_correction",
     "rma_correct_receipt","rma_correct_customer","rma_correct_phone"]};
   window.GREENLOOP_ACCESS_READY=Promise.resolve();
   window.GREENLOOP_STOCK={ready:()=>{if(kind!=="reports")throw Error("Full inventory unexpectedly loaded.");}};
@@ -103,8 +103,8 @@ async function start(page,kind,mode) {
     return request;
   }})};
  },{kind,mode});
- await page.addScriptTag({content:read("js/permission-catalog.js",source)});
- await page.addScriptTag({content:read("js/rpc-capabilities.js",source)});
+ await page.addScriptTag({content:read("js/permission-catalog.js")});
+ await page.addScriptTag({content:read("js/rpc-capabilities.js")});
  await page.addScriptTag({content:guard});await page.addScriptTag({content:client});
 }
 
@@ -165,17 +165,17 @@ async function entry(browser,width,mode,failures) {
 
   await connect(imei(1));
   const row1=rows.nth(0);
-  await row1.getByText("Software export · Enter return reason").waitFor();
-  await row1.getByRole("textbox",{name:"Return reason"}).fill("Manually save the first return");
+  await row1.getByText("Software export · Ready to save").waitFor();
   await page.waitForTimeout(750);
   assert.equal(await saveTotal(),0);
   await row1.getByRole("button",{name:"Save",exact:true}).click();
   await row1.getByText("Saved",{exact:true}).waitFor();
   assert.equal(await rows.count(),41);
+  assert.equal(await page.evaluate(()=>__saved[0].p_reason),null);
 
   await connect(imei(2));
   const row2=rows.nth(1);
-  await row2.getByText("Software export · Enter return reason").waitFor();
+  await row2.getByText("Software export · Ready to save").waitFor();
   await chooseSingle.click();
   await page.waitForFunction(value=>document.querySelector("#rma-reader-imei").value===value&&
    !document.querySelector("#rma-reason").disabled,imei(2));
@@ -183,7 +183,7 @@ async function entry(browser,width,mode,failures) {
   await autoSingle.check();
   assert(await autoBulk.isChecked());
   assert.equal(await saveTotal(),1);
-  await singleReason.fill("Automatically save this single return");
+  assert.equal(await singleReason.inputValue(),"");
   await autoBulk.uncheck();
   assert(!await autoSingle.isChecked());
   await page.waitForTimeout(750);
@@ -191,14 +191,16 @@ async function entry(browser,width,mode,failures) {
   await autoBulk.check();
   await waitTotal(2);
   await single.getByText(imei(2)+" saved. 39 remaining.").waitFor();
+  assert.equal(await page.evaluate(()=>__saved[1].p_reason),null);
   assert(await singleSave.isDisabled());
 
+  await autoBulk.uncheck();
   await connect(imei(3));
   await page.waitForFunction(()=>!document.querySelector("#rma-reason").disabled);
   await add.click();
-  await row2.getByText("Software export · Enter return reason").waitFor();
+  await row2.getByText("Software export · Ready to save").waitFor();
   await page.evaluate(value=>__fail=value,imei(3));
-  await row2.getByRole("textbox",{name:"Return reason"}).fill("Automatically save this bulk return");
+  await autoBulk.check();
   await row2.getByText("Temporary write response failure.").waitFor();
   await page.waitForTimeout(750);
   assert.equal(await saveTotal(),2);
@@ -210,25 +212,29 @@ async function entry(browser,width,mode,failures) {
 
   const legacy=rows.nth(2);
   await connect(imei(4),{serialNumber:"FIXTURE-LEGACY",phoneRegion:"AE"});
-  await legacy.getByText("Legacy RMA · Enter return reason").waitFor();
+  await legacy.getByText("Legacy RMA · Confirm original export").waitFor();
   for(const [label,value] of [["Model","iPhone 12"],["GB","64"],["Color","White"],["Battery health","90"]])
    assert.equal(await legacy.getByLabel(label,{exact:true}).inputValue(),value);
-  await legacy.getByRole("textbox",{name:"Return reason"}).fill("Legacy phone received");
   await page.waitForTimeout(750);
   assert.equal(await saveTotal(),3);
-  await legacy.getByRole("checkbox",{name:"Confirmed pre-software export"}).check();
+  const legacyReason=legacy.getByRole("textbox",{name:"Return reason"});
+  await legacyReason.fill("Legacy phone received");
+  await page.evaluate(()=>document.querySelector("#rma-bulk-workspace tbody tr:nth-child(3) [data-legacy-confirm] input").click());
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),3);
+  await legacyReason.blur();
   await legacy.getByText("Saved",{exact:true}).waitFor();
   const command=await page.evaluate(()=>__saved.at(-1));
   assert.equal(command.p_imei,imei(4));
   assert.equal(command.p_phone.serial,"FIXTURE-LEGACY");
+  assert.equal(command.p_reason,"Legacy phone received");
 
   await connect(imei(9999));
   const rejected=rows.nth(3);
   await rejected.getByText("This phone is already entered.").waitFor();
   await rejected.getByRole("button",{name:"Clear line"}).click();
   await connect(imei(5));
-  await rejected.getByText("Software export · Enter return reason").waitFor();
-  await rejected.getByRole("textbox",{name:"Return reason"}).fill("This must be cancelled");
+  await rejected.getByText("Software export · Ready to save").waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event("greenloop:office-locked")));
   await page.waitForTimeout(750);
   assert.equal(await saveTotal(),4);
@@ -244,7 +250,7 @@ async function correction(browser,width,mode,failures) {
  page.on("pageerror",error=>failures.push(error.message));
  try {
   await start(page,"reports",mode);
-  await page.addScriptTag({content:read("js/rma-correction.js",source)});
+  await page.addScriptTag({content:read("js/rma-correction.js")});
   await page.addScriptTag({content:read("js/reports.js",source)});
   await page.locator('[data-report="rma_correction"]').waitFor({state:"visible"});
   await page.locator('[data-report="rma_correction"]').click();
@@ -301,6 +307,68 @@ async function correction(browser,width,mode,failures) {
  }finally{await page.close();}
 }
 
+async function userAccess(browser,failures) {
+ const page=await browser.newPage({viewport:{width:1440,height:940}});
+ page.setDefaultTimeout(5500);
+ page.on("pageerror",error=>failures.push(error.message));
+ try {
+  await page.context().route("**/*",route=>new URL(route.request().url()).pathname==="/user-access"
+   ? route.fulfill({contentType:"text/html",body:fixture("user-access")}):route.abort());
+  await page.goto("https://fixture.test/user-access#greenloop-accounts");
+  await page.addScriptTag({content:read("js/permission-catalog.js")});
+  await page.evaluate(()=>{
+   const catalog=window.GREENLOOP_PERMISSION_CATALOG;
+   let caps=Object.fromEntries(catalog.pages.map(p=>[p.key,[]]));
+   caps.overview=["view"];
+   window.__accessWrites=[];
+   window.GREENLOOP_CONFIG={supabaseUrl:"https://fixture.test",supabaseAnonKey:"fixture"};
+   window.supabase={};
+   window.GREENLOOP_PAGE_ACCESS={pageKey:"user_access"};
+   window.GREENLOOP_CAN=(action,key)=>key==="user_access"&&["view","manage_access","create_users"].includes(action);
+   window.GREENLOOP_ACCESS_READY=Promise.resolve();
+   window.GREENLOOP_OFFICE_ADMIN={update(){},renderUser(){},selection:()=>({mode:"anywhere",revision:"0"})};
+   window.GREENLOOP_FILTERS={use:(_key,users)=>users};
+   window.GREENLOOP_GET_CLIENT=()=>({
+    auth:{getSession:async()=>({data:{session:{user:{id:"operator"}}}})},
+    async rpc(name,args){
+     const values={
+      has_role:true,get_closing_stock_access_catalog_v1:[{key:"view",label:"View page",write:false}],
+      get_user_page_access_matrix_v2:[{user_id:"staff",full_name:"RMA Staff",login_username:"rma-staff",is_active:true}],
+      get_user_page_capabilities_v1:[{user_id:"staff",capabilities:caps}],
+      get_user_damage_tv_settings_v1:[{user_id:"staff",tv_only:false,protected_account:false,revision:"0"}],
+      get_user_partner_name_access_matrix:[],
+      get_damage_tv_employee_access_v1:{accounts:[{user_id:"staff",employee_keys:null}],employees:[]},
+      get_office_access_settings_v1:{accounts:[{user_id:"staff"}]},
+      get_user_tv_rotation_v1:[{user_id:"staff",show_damage:true,show_overdue:false,
+       damage_seconds:15,pending_seconds:15,overdue_days:7,revision:"0"}]
+     };
+     if(name==="save_user_access_tv_rotation_v1"){__accessWrites.push(args);caps=args.p_capabilities;return {data:true};}
+     if(!Object.hasOwn(values,name))throw Error("Unexpected RPC "+name);
+     return {data:values[name]};
+    }
+   });
+  });
+  await page.addScriptTag({content:read("js/user-access.js",source)});
+  const rma=page.locator('#role-options [data-page-permission="rma"]');
+  const view=rma.getByRole("checkbox",{name:"RMA: View",exact:true});
+  const entry=rma.locator('[data-access-capability="entry"]');
+  await view.waitFor();
+  assert(await entry.isDisabled());
+  await view.check();
+  await entry.check();
+  await page.locator("#save-access").click();
+  await page.getByText("User access was saved.").waitFor();
+  const write=await page.evaluate(()=>__accessWrites.at(-1));
+  assert.equal(write.p_page_permissions.rma,"edit");
+  assert.deepEqual(write.p_capabilities.rma,["view","entry"]);
+  assert.deepEqual(write.p_capabilities.stock_received,[]);
+  await page.locator('[data-access-section="add-greenloop-user"]').click();
+  const newCard=page.locator('#new-role-options [data-page-permission="rma"]');
+  await newCard.getByRole("checkbox",{name:"RMA: View",exact:true}).waitFor();
+  assert(await newCard.locator('[data-access-capability="entry"]').isDisabled());
+ }finally{await page.close();}
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"});
  const errors=[];
@@ -309,6 +377,8 @@ async function correction(browser,width,mode,failures) {
    await entry(browser,width,mode,errors);await correction(browser,width,mode,errors);
    console.log("PASS",width,mode,"receipt-sized RMA lines, Cable Reader, manual and automatic save, retry, lock and correction history");
   }
+  await userAccess(browser,errors);
   assert.deepEqual(errors,[]);
+  console.log("PASS User Access displays RMA for existing and new staff, with independent View and Entry");
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});

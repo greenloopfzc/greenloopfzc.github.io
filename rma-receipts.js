@@ -3,7 +3,7 @@
 
   const get = selector => document.querySelector(selector);
   const byId = id => document.getElementById(id);
-  const allowed = capability => window.GREENLOOP_CAN?.(capability,"stock_received")===true;
+  const allowed = capability => window.GREENLOOP_CAN?.(capability,"rma")===true;
   const validImei = value => /^\d{15}$/.test(value);
   const field = (form,name) => form.elements.namedItem(name);
   const customer = row => window.GREENLOOP_PARTNER_LABEL?.(row.customer_code,row.customer_name,"Not recorded")
@@ -313,7 +313,6 @@
       field(phoneForm,"reference").disabled=byId("rma-reference-field").hidden;
       byId("rma-reason-field").hidden=data.already_saved;
       field(phoneForm,"reason").disabled=data.already_saved;
-      field(phoneForm,"reason").required=!data.already_saved;
       for(const key of ["brand","model","storage_gb","color","legacy_confirmed"])field(phoneForm,key).required=isLegacy;
       const saved=byId("rma-saved-case");
       saved.hidden=!data.already_saved;

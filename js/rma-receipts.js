@@ -3,7 +3,7 @@
 
   const get = selector => document.querySelector(selector);
   const byId = id => document.getElementById(id);
-  const allowed = capability => window.GREENLOOP_CAN?.(capability,"stock_received")===true;
+  const allowed = capability => window.GREENLOOP_CAN?.(capability,"rma")===true;
   const validImei = value => /^\d{15}$/.test(value);
   const field = (form,name) => form.elements.namedItem(name);
   const customer = row => window.GREENLOOP_PARTNER_LABEL?.(row.customer_code,row.customer_name,"Not recorded")
@@ -330,7 +330,6 @@
     const reason=field(phoneForm,"reason"),reference=field(phoneForm,"reference");
     const existing=review?.data.already_saved===true;
     reason.disabled=!active||!review||existing;
-    reason.required=Boolean(review&&!existing);
     byId("rma-reason-field").hidden=existing;
     reference.disabled=!active||!review||existing||review.data.kind==="export";
     byId("rma-reference-field").hidden=!review||existing||review.data.kind==="export";
@@ -439,8 +438,8 @@
   receiptSelect.addEventListener("change",()=>selectReceipt(pendingOptions.find(row=>row.id===receiptSelect.value)||null));
 
   function preparePhone() {
-    const reason=field(phoneForm,"reason").disabled?null:field(phoneForm,"reason").value.trim();
-    if(!review.data.already_saved&&(!reason||reason.length<2))throw Error("Enter a return reason.");
+    const reason=field(phoneForm,"reason").disabled?null:field(phoneForm,"reason").value.trim()||null;
+    if(reason?.length===1)throw Error("Enter at least two characters for the return reason, or leave it blank.");
     const fields=cableFields(cableReading);
     if(needsLegacy()){
       for(const input of legacyFields)fields[input.name]=input.value.trim()||null;
@@ -461,13 +460,14 @@
     return canSave()&&currentView==="entry"&&selected?.remaining&&review&&!writeBusy&&!lookupBusy&&
       selected.id===review.receiptId&&cableReading?.imei===review.scanned&&!bulk.hasPhone(review.data.imei);
   }
+  const editingSingle=()=>phoneForm.contains(document.activeElement?.closest("textarea, input:not([readonly]), select"));
   function scheduleSingle() {
     clearTimeout(singleTimer);
-    if(!autoSave||autoBlocked||!readyToSave())return;
+    if(!autoSave||autoBlocked||editingSingle()||!readyToSave())return;
     try{preparePhone();}catch{return;}
     const ticket=previewVersion;
     singleTimer=setTimeout(()=>{
-      if(autoSave&&ticket===previewVersion)void savePhone(true);
+      if(autoSave&&ticket===previewVersion&&!editingSingle())void savePhone(true);
     },650);
   }
   async function savePhone(automatic) {
@@ -500,6 +500,7 @@
     autoSave=toggle.checked&&canSave()&&Boolean(selected?.remaining);
     syncReaderControls();
   });
+  phoneForm.addEventListener("focusout",()=>queueMicrotask(scheduleSingle));
   phoneForm.addEventListener("input",()=>{phoneCommand=null;autoBlocked=false;singleEdited=true;scheduleSingle();});
   field(phoneForm,"platform").addEventListener("change",event=>{
     field(phoneForm,"brand").value=event.target.value==="ios"?"Apple":"";

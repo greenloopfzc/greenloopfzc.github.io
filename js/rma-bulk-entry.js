@@ -70,7 +70,7 @@
           "<button type='button' class='secondary-button' data-review-line hidden>Review</button>" +
           "<button type='button' class='secondary-button' data-clear-line hidden>Clear line</button></div></td>",
         "<td><span class='batch-row-status' aria-live='polite'></span><details class='rma-line-details' hidden>" +
-          "<summary>RMA return details</summary><div class='form-field'><label>Return reason<textarea rows='2' minlength='2' maxlength='1000' aria-label='Return reason'></textarea></label></div>" +
+          "<summary>RMA return details</summary><div class='form-field'><label>Return reason <span class='optional-mark' aria-hidden='true'>Optional</span><textarea rows='2' minlength='2' maxlength='1000' aria-label='Return reason'></textarea></label></div>" +
           "<div class='form-field' data-reference><label>Previous reference<input maxlength='120' aria-label='Previous reference'></label></div>" +
           "<label class='rma-check' data-legacy-confirm><input type='checkbox'>Confirmed pre-software export</label></details></td>"
       ].join("");
@@ -82,6 +82,7 @@
       row.confirmWrap=field("[data-legacy-confirm]");row.confirm=row.confirmWrap.querySelector("input");
       row.saveButton=field("[data-save-line]");row.reviewButton=field("[data-review-line]");row.clearButton=field("[data-clear-line]");
       row.status=field(".batch-row-status");
+      row.element.addEventListener("focusout",()=>queueMicrotask(schedule));
       row.element.addEventListener("input", () => {
         row.command=null;row.edited=true;row.autoBlocked=false;
         schedule();
@@ -127,10 +128,11 @@
         row.imei.value=data.imei;
         loadFields(row,data);
         row.details.hidden=data.already_saved;
-        row.details.open=!data.already_saved;
+        row.details.open=legacyEntry(row);
         row.referenceWrap.hidden=data.kind==="export";
         row.confirmWrap.hidden=!legacyEntry(row);
-        tell(row,data.already_saved ? "Ready to link existing RMA" : sources[data.kind]+" · Enter return reason");
+        tell(row,data.already_saved ? "Ready to link existing RMA" :
+          sources[data.kind]+(legacyEntry(row) ? " · Confirm original export" : " · Ready to save"));
       }catch(error){
         if(stillCurrent())tell(row,error.message||"Phone review failed.","is-error");
       }finally{
@@ -166,7 +168,7 @@
 
     function commandFields(row) {
       const reason=row.reason.value.trim();
-      if(!row.preview.already_saved&&reason.length<2)throw Error("Enter a return reason.");
+      if(reason.length===1)throw Error("Enter at least two characters for the return reason, or leave it blank.");
       const phone={...row.capture};
       if(legacyEntry(row)){
         for(const [key,field] of Object.entries(row.fields))phone[key]=field.value.trim()||null;
@@ -178,13 +180,14 @@
         phone.battery_unavailable=phone.platform==="android"&&phone.battery_health==null;
       }
       return {p_receipt_id:receiptId,p_imei:row.capturedImei,p_context_token:row.preview.context_token,
-        p_reason:row.preview.already_saved?null:reason,
+        p_reason:row.preview.already_saved?null:reason||null,
         p_previous_reference:row.referenceWrap.hidden||row.preview.already_saved?null:row.reference.value.trim()||null,
         p_legacy_confirmed:legacyEntry(row)&&row.confirm.checked,p_phone:phone};
     }
 
     function canAutoSave(row) {
-      if(!row.preview||row.autoBlocked||!canChange(row))return false;
+      if(!row.preview||row.autoBlocked||!canChange(row)||
+        row.element.contains(document.activeElement?.closest("textarea, input:not([readonly]), select")))return false;
       try{commandFields(row);return true;}catch{return false;}
     }
     function schedule() {

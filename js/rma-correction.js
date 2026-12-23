@@ -109,7 +109,7 @@
       destination_entered:"Destination Entered After Save",destination_pending:"Destination Pending After Save"};
     const display = (key,value) => key==="imei" ? identifier(value) : key==="stage" ? stage(value) :
       key==="destination" ? value ? value.number+" · "+value.customer_code+" · "+value.entered+" entered / "+value.remaining+" pending before save" : "—" :
-      value ?? "—";
+      key==="return_reason" ? value||"Not recorded" : value ?? "—";
     host.innerHTML='<div class="rma-table-wrap" role="region" aria-label="Before and after" tabindex="0">'+
       '<table data-no-serial data-no-table-filters data-preserve-table-layout><thead><tr><th scope="col">Field</th>'+
       '<th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody></tbody></table></div>';
@@ -222,7 +222,7 @@
             '<label>Quantity<input type="number" name="quantity" required step="1"></label>' :
           key==="customer" ? '<span role="status" data-choice-label>Select the corrected customer below.</span>'+
             '<input type="hidden" name="customer_id" required>' :
-          '<label>Return Reason<textarea name="return_reason" rows="2" minlength="2" maxlength="1000" required></textarea></label>'+
+          '<label>Return Reason <span class="optional-mark">Optional</span><textarea name="return_reason" rows="2" minlength="2" maxlength="1000"></textarea></label>'+
           '<label>Previous Reference<input name="previous_reference" maxlength="120"></label>'+
           '<span role="status" data-choice-label>Current receipt selected.</span><button type="button" class="secondary-button" data-stay>Keep current receipt</button>'+
           '<input type="hidden" name="destination_id">')+

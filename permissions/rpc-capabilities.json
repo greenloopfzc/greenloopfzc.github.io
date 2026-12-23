@@ -4547,16 +4547,16 @@
     "read": true
   },
   "get_rma_intake_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "view",
     "read": true
   },
   "receive_customer_rma_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "entry"
   },
   "get_rma_cases_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "view",
     "read": true
   },
@@ -4566,26 +4566,26 @@
     "read": true
   },
   "get_rma_receipt_customers_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "entry",
     "read": true
   },
   "get_rma_receipts_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "view",
     "read": true
   },
   "create_rma_receipt_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "entry"
   },
   "preview_rma_receipt_phone_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "view",
     "read": true
   },
   "save_rma_receipt_phone_v1": {
-    "page": "stock_received",
+    "page": "rma",
     "capability": "entry"
   },
   "get_b_dept_completion_rows_v1": {

@@ -165,7 +165,7 @@
     imeiLink.textContent = row.imei;
     return [window.GREENLOOP_CAN?.("view","imei_search") ? imeiLink : row.imei,
       row.model,storage(row),customer(row),originalBox(row),dateTime(row.recorded_at),row.received_by,
-      row.status,row.reexport_box,row.reason];
+      row.status,row.reexport_box,row.reason||"Not recorded"];
   }, data => data.total + " received · " + data.in_repair + " in repair · " + data.ready +
     " RMA ready · " + data.reexported + " re-exported · " + data.pending + " pending");
 
@@ -179,7 +179,7 @@
   backdrop.addEventListener("click", () => menu(false));
 
   document.addEventListener("greenloop:rma-history-refresh", () => {
-    if (window.GREENLOOP_CAN?.("view","stock_received")) void history.reload();
+    if (window.GREENLOOP_CAN?.("view","rma")) void history.reload();
   });
   for (const event of ["greenloop:office-locked","greenloop:signed-out","greenloop:permissions-changed"]) {
     window.addEventListener(event, history.clear);

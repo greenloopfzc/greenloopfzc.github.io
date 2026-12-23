@@ -407,6 +407,7 @@ document.querySelectorAll('a[href="receiving.html"]').forEach((link) => {
   const pageRoutes = Object.freeze({
     overview: "dashboard.html",
     stock_received: "stock-entry.html",
+    rma: "rma.html",
     imei_entry: "imei-entry.html",
     imei_search: "imei-search.html",
     initial_qc: "initial-qc.html",
@@ -437,7 +438,7 @@ document.querySelectorAll('a[href="receiving.html"]').forEach((link) => {
     "dashboard.html": "overview",
     "stock-entry.html": "stock_received",
     "receiving.html": "stock_received",
-    "rma.html": "stock_received",
+    "rma.html": "rma",
     "imei-entry.html": "imei_entry",
     "imei-search.html": "imei_search",
     "initial-qc.html": "initial_qc",
