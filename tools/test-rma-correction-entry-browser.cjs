@@ -3,7 +3,7 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=root)=>fs.readFileSync(path.join(base,file),"utf8");
-const config=read("js/config.js");
+const config=read("js/config.js",source);
 const client=config.slice(0,config.indexOf("\n})();")+7);
 const cap=read("js/page-capabilities.js",source);
 const guard=cap.slice(0,cap.indexOf("  const fieldSelector="))+"})();";
@@ -63,6 +63,8 @@ async function start(page,kind,mode) {
         const receipt={...(args.p_receipt_id==="target"?second:mockReceipt)};
         const legacy=args.p_imei.endsWith("0004");
         return ok({kind:legacy?"legacy":"export",imei:args.p_imei,context_token:"a".repeat(32),receipt,
+          ...(args.p_imei.endsWith("9997")?{}:{previous_reference_data:legacy?null:{
+           supplier:"SUP-06-(342)",batch:"BATCH-2026-0100-(342)",customer:"CUS-01",export_box:"BOX-01"}}),
           ...(legacy?{model:"iPhone 12",storage_gb:64,color:"White",battery_health:90}:
            {model:"iPhone 13",storage_gb:128,color:"Black",battery_health:95})});
       }
@@ -103,8 +105,8 @@ async function start(page,kind,mode) {
     return request;
   }})};
  },{kind,mode});
- await page.addScriptTag({content:read("js/permission-catalog.js")});
- await page.addScriptTag({content:read("js/rpc-capabilities.js")});
+ await page.addScriptTag({content:read("js/permission-catalog.js",source)});
+ await page.addScriptTag({content:read("js/rpc-capabilities.js",source)});
  await page.addScriptTag({content:guard});await page.addScriptTag({content:client});
 }
 
@@ -166,12 +168,18 @@ async function entry(browser,width,mode,failures) {
   await connect(imei(1));
   const row1=rows.nth(0);
   await row1.getByText("Software export · Ready to save").waitFor();
+  await row1.getByText("Supplier · SUP-06-(342)").waitFor();
+  await row1.getByText("Batch · BATCH-2026-0100-(342)").waitFor();
+  await row1.getByText("Customer · CUS-01").waitFor();
+  await row1.getByText("Export box · BOX-01").waitFor();
+  assert.equal(await row1.getByRole("textbox",{name:"Previous reference"}).count(),0);
   await page.waitForTimeout(750);
   assert.equal(await saveTotal(),0);
   await row1.getByRole("button",{name:"Save",exact:true}).click();
   await row1.getByText("Saved",{exact:true}).waitFor();
   assert.equal(await rows.count(),41);
   assert.equal(await page.evaluate(()=>__saved[0].p_reason),null);
+  assert.equal(await page.evaluate(()=>__saved[0].p_previous_reference),null);
 
   await connect(imei(2));
   const row2=rows.nth(1);
@@ -180,6 +188,8 @@ async function entry(browser,width,mode,failures) {
   await page.waitForFunction(value=>document.querySelector("#rma-reader-imei").value===value&&
    !document.querySelector("#rma-reason").disabled,imei(2));
   assert.equal(await row2.getByRole("textbox",{name:"Cable Reader IMEI"}).inputValue(),"");
+  await single.locator("#rma-reference-field").getByText("Supplier · SUP-06-(342)").waitFor();
+  await single.locator("#rma-reference-field").getByText("Customer · CUS-01").waitFor();
   await autoSingle.check();
   assert(await autoBulk.isChecked());
   assert.equal(await saveTotal(),1);
@@ -213,6 +223,8 @@ async function entry(browser,width,mode,failures) {
   const legacy=rows.nth(2);
   await connect(imei(4),{serialNumber:"FIXTURE-LEGACY",phoneRegion:"AE"});
   await legacy.getByText("Legacy RMA · Confirm original export").waitFor();
+  await legacy.getByText("No Previous Data Available").waitFor();
+  assert.equal(await legacy.getByText("Customer · CUS-01").count(),0);
   for(const [label,value] of [["Model","iPhone 12"],["GB","64"],["Color","White"],["Battery health","90"]])
    assert.equal(await legacy.getByLabel(label,{exact:true}).inputValue(),value);
   await page.waitForTimeout(750);
@@ -229,6 +241,10 @@ async function entry(browser,width,mode,failures) {
   assert.equal(command.p_phone.serial,"FIXTURE-LEGACY");
   assert.equal(command.p_reason,"Legacy phone received");
 
+  await connect(imei(9997));
+  await rows.nth(3).getByText("Previous reference could not be verified. Review this phone again.").waitFor();
+  assert.equal(await rows.nth(3).getByText("No Previous Data Available").count(),0);
+  await rows.nth(3).getByRole("button",{name:"Clear line"}).click();
   await connect(imei(9999));
   const rejected=rows.nth(3);
   await rejected.getByText("This phone is already entered.").waitFor();
@@ -250,7 +266,7 @@ async function correction(browser,width,mode,failures) {
  page.on("pageerror",error=>failures.push(error.message));
  try {
   await start(page,"reports",mode);
-  await page.addScriptTag({content:read("js/rma-correction.js")});
+  await page.addScriptTag({content:read("js/rma-correction.js",source)});
   await page.addScriptTag({content:read("js/reports.js",source)});
   await page.locator('[data-report="rma_correction"]').waitFor({state:"visible"});
   await page.locator('[data-report="rma_correction"]').click();
@@ -313,9 +329,9 @@ async function userAccess(browser,failures) {
  page.on("pageerror",error=>failures.push(error.message));
  try {
   await page.context().route("**/*",route=>new URL(route.request().url()).pathname==="/user-access"
-   ? route.fulfill({contentType:"text/html",body:fixture("user-access")}):route.abort());
+   ? route.fulfill({contentType:"text/html",body:read("user-access.html",source).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"")}):route.abort());
   await page.goto("https://fixture.test/user-access#greenloop-accounts");
-  await page.addScriptTag({content:read("js/permission-catalog.js")});
+  await page.addScriptTag({content:read("js/permission-catalog.js",source)});
   await page.evaluate(()=>{
    const catalog=window.GREENLOOP_PERMISSION_CATALOG;
    let caps=Object.fromEntries(catalog.pages.map(p=>[p.key,[]]));

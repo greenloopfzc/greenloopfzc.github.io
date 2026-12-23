@@ -3,6 +3,7 @@
 
   const get = selector => document.querySelector(selector);
   const byId = id => document.getElementById(id);
+  const referenceFields = {supplier:"Supplier",batch:"Batch",customer:"Customer",export_box:"Export box"};
   const allowed = capability => window.GREENLOOP_CAN?.(capability,"rma")===true;
   const validImei = value => /^\d{15}$/.test(value);
   const field = (form,name) => form.elements.namedItem(name);
@@ -73,7 +74,7 @@
   const canSave=()=>canWork()&&allowed("entry");
   let bulkUnlock;
   const bulk=window.GREENLOOP_RMA_BULK_ENTRY.mount(byId("rma-bulk-workspace"),{
-    rpc,validateReceipt,verifyPreview,connectedPhone,cableFields,auto:()=>autoSave,
+    rpc,validateReceipt,verifyPreview,showPreviousReference,connectedPhone,cableFields,auto:()=>autoSave,
     maySave:()=>canSave()&&currentView==="entry",receipt:()=>selected,busy:()=>writeBusy,
     setBusy(active) {
       if (active) bulkUnlock=setLockedControls(true);
@@ -230,6 +231,7 @@
     clearTimeout(singleTimer);
     review=phoneCommand=cableReading=null;lookupBusy=autoBlocked=singleEdited=false;
     facts(preview,[]);
+    showPreviousReference(byId("rma-reference-field"));
     phoneForm.reset();imeiDisplay.value="";
     byId("rma-saved-case").hidden=true;
     status(entryNotice,message);
@@ -327,12 +329,10 @@
     for(const input of legacyFields)input.disabled=!legacyEditable;
     field(phoneForm,"legacy_confirmed").disabled=!legacyEditable;
     legacy.hidden=!needsLegacy();
-    const reason=field(phoneForm,"reason"),reference=field(phoneForm,"reference");
+    const reason=field(phoneForm,"reason");
     const existing=review?.data.already_saved===true;
     reason.disabled=!active||!review||existing;
     byId("rma-reason-field").hidden=existing;
-    reference.disabled=!active||!review||existing||review.data.kind==="export";
-    byId("rma-reference-field").hidden=!review||existing||review.data.kind==="export";
     for(const toggle of autoControls) {
       toggle.checked=autoSave;
       toggle.disabled=!canSave()||!selected?.remaining||currentView!=="entry";
@@ -348,13 +348,37 @@
       if(initial||!input.value)input.value=values[input.name]??({platform:"ios",brand:"Apple"})[input.name]??"";
     }
     const context=[["Return type",source[data.kind]],["Current stage",stages[data.current_stage]||data.current_stage]];
-    if(data.original_box_number)context.push(["Original export box",data.original_box_number]);
     if(data.original_export_at)context.push(["Export date · UAE",new Date(data.original_export_at).toLocaleDateString("en-GB",{dateStyle:"medium",timeZone:"Asia/Dubai"})]);
     facts(preview,context.filter(([,value])=>value));
+    showPreviousReference(byId("rma-reference-field"),data.previous_reference_data);
+  }
+  function showPreviousReference(host, data) {
+    host.replaceChildren();
+    host.hidden=data===undefined;
+    if(host.hidden)return;
+    const heading=document.createElement("strong");
+    heading.textContent="Previous reference";
+    host.append(heading);
+    for(const [key,label] of Object.entries(referenceFields)){
+      if(!data?.[key])continue;
+      const line=document.createElement("div");
+      line.textContent=label+" · "+data[key];
+      host.append(line);
+    }
+    if(data===null){
+      const empty=document.createElement("div");
+      empty.textContent="No Previous Data Available";
+      host.append(empty);
+    }
   }
   function verifyPreview(data,receiptId) {
     if(!source[data?.kind]||!validImei(data.imei)||!/^[a-f0-9]{32}$/.test(data.context_token)||
       validateReceipt(data.receipt).id!==receiptId)throw Error("The phone preview could not be verified.");
+    const previous=data.previous_reference_data;
+    if(previous!==null&&(!previous||typeof previous!=="object"||Array.isArray(previous)||
+      !Object.keys(previous).length||Object.entries(previous).some(([key,value])=>
+        !Object.hasOwn(referenceFields,key)||typeof value!=="string"||!value.trim())))
+      throw Error("Previous reference could not be verified. Review this phone again.");
   }
   async function reviewPhone(phone) {
     if(!canWork()||!selected?.remaining||writeBusy||!validImei(phone?.imei))return;
@@ -453,7 +477,7 @@
     if(needsLegacy())fields.battery_unavailable=fields.platform==="android"&&fields.battery_health==null;
     else if(fields.battery_health!=null)fields.battery_unavailable=false;
     return {p_receipt_id:selected.id,p_imei:review.scanned,p_context_token:review.data.context_token,
-      p_reason:reason,p_previous_reference:field(phoneForm,"reference").disabled?null:field(phoneForm,"reference").value.trim()||null,
+      p_reason:reason,p_previous_reference:null,
       p_legacy_confirmed:needsLegacy()&&field(phoneForm,"legacy_confirmed").checked,p_phone:fields};
   }
   function readyToSave() {

@@ -12,7 +12,8 @@ const body=(data,name)=>{
  return slice.slice(0,slice.indexOf(tag[1],tag.index+tag[0].length)+tag[1].length)+";";
 };
 const uid=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
-const install=read("supabase/migrations/20261223_443_rma_user_access.sql",root);
+const install=read("supabase/migrations/20261223_443_rma_user_access.sql");
+const referenceInstall=read("supabase/migrations/20261223_444_rma_previous_reference.sql",root);
 const rpc=async(db,name,...args)=>(await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") result",args)).rows[0].result;
 const actor=(db,n)=>db.query("select set_config('fixture.actor',$1,false)",[uid(n)]);
 
@@ -21,6 +22,13 @@ async function setup(db,lineEndings) {
   await run(read("tools/fixtures/rma-correction-base.sql"));
   await run(`
     create role service_role;
+    alter table public.suppliers add column supplier_code text;
+    alter table public.receiving_batches add column batch_number text;
+    alter table public.receiving_batches add column planned_quantity integer;
+    alter table greenloop_private.box_workflow add column customer_code text;
+    alter table greenloop_private.box_workflow add column customer_name text;
+    create table public.export_boxes(id uuid primary key,box_number text);
+    create table greenloop_private.srp_receipts(replacement_batch_id uuid,original_batch_id uuid);
     set fixture.tv='off';
     create type public.app_role_key as enum ('owner','super_admin','manager','receiving','rma');
     alter table public.user_profiles add column is_active boolean not null default true;
@@ -162,6 +170,13 @@ async function setup(db,lineEndings) {
    assert.equal((await db.query("select to_regprocedure('public.get_rma_user_access_version()') is null as absent")).rows[0].absent,true);
    await db.exec(eol(install));
    assert.equal(await marker(),"20261223-rma-user-access-1");
+   const brokenReference=referenceInstall.replace("notify pgrst,'reload schema';",()=>"do $$begin raise exception 'Fixture late reference failure'; end$$;");
+   await assert.rejects(db.exec(eol(brokenReference)),/Fixture late reference failure/);
+   await db.exec("rollback");
+   assert.equal((await db.query("select to_regprocedure('greenloop_private.rma_previous_reference(jsonb)') is null absent")).rows[0].absent,true);
+   await db.exec(eol(referenceInstall));
+   await db.exec(windows?referenceInstall:referenceInstall.replace(/\n/g,"\r\n"));
+   assert.equal(await rpc(db,"get_rma_previous_reference_version"),"20261223-rma-previous-reference-1");
 
    await actor(db,2);
    assert.deepEqual((await scope()).rma,["view","entry"]);
@@ -193,14 +208,30 @@ async function setup(db,lineEndings) {
    const save=(imei,token,reason,confirmed,command,id)=>rpc(db,"save_rma_receipt_phone_v1",created.id,imei,token,reason,null,confirmed,command,uid(id));
    await assert.rejects(save(legacyImei,preview.context_token,"A",true,args,41),{code:"22023"});
    await assert.rejects(save(legacyImei,preview.context_token,null,false,args,41),{code:"22023"});
+   assert.equal(preview.previous_reference_data,null);
    const legacyPhone=await save(legacyImei,preview.context_token,null,true,args,41);
    assert.equal(legacyPhone.receipt.entered,1);
    assert.equal((await save(legacyImei,preview.context_token,"   ",true,args,41)).replayed,true);
    await db.query("insert into devices(id,imei_1,model,storage_gb,color,current_status) values($1,$2,'iPhone 13',128,'Black','shipped')",[uid(42),exportImei]);
-   await db.query("insert into jobs(id,device_id,current_status,customer_id) values($1,$2,'shipped',$3)",[uid(43),uid(42),uid(30)]);
-   await db.query("insert into export_box_items(id,job_id,device_id) values($1,$2,$3)",[uid(44),uid(43),uid(42)]);
+   await db.query("insert into suppliers(id,company_name,supplier_code) values($1,'Supplier Saved Name','SUP-06'),($2,'Allocation Supplier','SUP-11')",[uid(50),uid(51)]);
+   await db.query("insert into receiving_batches(id,supplier_id,batch_number,planned_quantity) values($1,$2,'BATCH-2026-0100',342),($3,$4,'BATCH-2026-0200',7)",[uid(52),uid(50),uid(53),uid(51)]);
+   await db.query("insert into greenloop_private.srp_receipts values($1,$2)",[uid(53),uid(52)]);
+   await db.query("insert into jobs(id,device_id,current_status,customer_id,supplier_id,receiving_batch_id) values($1,$2,'shipped',$3,$4,$5)",[uid(43),uid(42),uid(30),uid(51),uid(53)]);
+   await db.query("insert into export_boxes values($1,'FIXTURE-EXPORT')",[uid(54)]);
+   await db.query("insert into greenloop_private.box_workflow(box_id,customer_id,state,customer_code,customer_name) values($1,$2,'exported','CUS-01','Customer Saved Name')",[uid(54),uid(30)]);
+   await db.query("insert into export_box_items(id,job_id,device_id,box_id) values($1,$2,$3,$4)",[uid(44),uid(43),uid(42),uid(54)]);
    const exported=await rpc(db,"preview_rma_receipt_phone_v1",created.id,exportImei);
    assert.equal(exported.kind,"export");
+   const expected={supplier:"SUP-06-(342)",batch:"BATCH-2026-0100-(342)",customer:"CUS-01",export_box:"FIXTURE-EXPORT"};
+   assert.deepEqual(exported.previous_reference_data,expected);
+   await db.exec("set fixture.names='on'");
+   const visible=await rpc(db,"preview_rma_receipt_phone_v1",created.id,exportImei);
+   assert.deepEqual(visible.previous_reference_data,{...expected,
+     supplier:"SUP-06-(342) Supplier Saved Name",customer:"CUS-01 Customer Saved Name"});
+   await db.exec("reset fixture.names");
+   await db.exec("set fixture.office='off'");
+   await assert.rejects(rpc(db,"preview_rma_receipt_phone_v1",created.id,exportImei),{code:"42501"});
+   await db.exec("reset fixture.office");
    const exportPhone=await save(exportImei,exported.context_token,"   ",false,{},45);
    assert.equal(exportPhone.receipt.entered,2);
    assert.deepEqual((await db.query("select reason from greenloop_private.customer_rma_cases order by request_id")).rows,[{reason:""},{reason:""}]);
@@ -220,6 +251,7 @@ async function setup(db,lineEndings) {
    await actor(db,2);
    assert.deepEqual((await scope()).rma,[]);
    await assert.rejects(readReceipts(),{code:"42501"});
+   await assert.rejects(rpc(db,"preview_rma_receipt_phone_v1",created.id,exportImei),{code:"42501"});
    assert.deepEqual((await db.query("select greenloop_private.rma_sidebar_badge() as badge")).rows[0].badge,{});
    await actor(db,1);
    await db.exec("set role service_role");
@@ -231,7 +263,7 @@ async function setup(db,lineEndings) {
    assert.equal((await readReceipts()).total,1);
    await assert.rejects(rpc(db,"create_rma_receipt_v1",uid(30),"2026-01-05",2,uid(32)),{code:"42501"});
    assert.equal(await marker(),"20261223-rma-user-access-1");
-   console.log("PASS",windows?"CRLF":"LF","existing grants, independent RMA, User Access saves, account creation, Office/TV denial, blank legacy/export reasons, audited correction, replay and atomic rollback");
+   console.log("PASS",windows?"CRLF":"LF","existing grants, independent RMA, User Access saves, account creation, Office/TV denial, blank reasons, original replacement-batch supplier, export customer, name masking, no history, and atomic replay");
   } finally {await db.close();}
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -24,8 +24,8 @@
   <script defer src="js/part-notifications.js?v=20261223-rma-user-access-1"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <script defer src="js/customer-rma.js?v=20261223-rma-user-access-1"></script>
-  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-user-access-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-previous-reference-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261223-rma-previous-reference-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -165,8 +165,7 @@
               <div class="form-grid two-columns rma-return-fields">
                 <div class="form-field" id="rma-reason-field"><label for="rma-reason">Return reason <span class="optional-mark" aria-hidden="true">Optional</span></label>
                   <textarea id="rma-reason" name="reason" rows="2" minlength="2" maxlength="1000" disabled></textarea></div>
-                <div class="form-field" id="rma-reference-field" hidden><label for="rma-reference">Previous box or invoice</label>
-                  <input id="rma-reference" name="reference" maxlength="120" disabled></div>
+                <div class="form-field" id="rma-reference-field" hidden aria-live="polite"></div>
               </div>
               <p class="rma-status" id="rma-entry-notice" role="status" aria-live="polite"></p>
               <div class="form-actions rma-entry-actions">

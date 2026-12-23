@@ -39,7 +39,6 @@
         const allowed = canChange(row);
         for (const field of Object.values(row.fields)) field.disabled = !editable(row);
         row.reason.disabled = !allowed || !row.preview || row.preview.already_saved;
-        row.reference.disabled = row.reason.disabled || row.preview.kind === "export";
         row.confirm.disabled = !editable(row);
         row.reviewButton.hidden = !row.capturedImei || !!row.preview || row.saved || row.loading;
         row.reviewButton.disabled = !allowed;
@@ -69,16 +68,15 @@
         "<td><div class='rma-line-actions'><button type='button' class='batch-save-button' data-save-line>Save</button>" +
           "<button type='button' class='secondary-button' data-review-line hidden>Review</button>" +
           "<button type='button' class='secondary-button' data-clear-line hidden>Clear line</button></div></td>",
-        "<td><span class='batch-row-status' aria-live='polite'></span><details class='rma-line-details' hidden>" +
+        "<td><span class='batch-row-status' aria-live='polite'></span><div data-reference hidden></div><details class='rma-line-details' hidden>" +
           "<summary>RMA return details</summary><div class='form-field'><label>Return reason <span class='optional-mark' aria-hidden='true'>Optional</span><textarea rows='2' minlength='2' maxlength='1000' aria-label='Return reason'></textarea></label></div>" +
-          "<div class='form-field' data-reference><label>Previous reference<input maxlength='120' aria-label='Previous reference'></label></div>" +
           "<label class='rma-check' data-legacy-confirm><input type='checkbox'>Confirmed pre-software export</label></details></td>"
       ].join("");
       const field = selector => row.element.querySelector(selector);
       row.imei = field(".batch-row-imei");
       row.fields = Object.fromEntries([...row.element.querySelectorAll("[data-device-field]")].map(node=>[node.dataset.deviceField,node]));
       row.details=field("details");row.reason=field("textarea");
-      row.referenceWrap=field("[data-reference]");row.reference=row.referenceWrap.querySelector("input");
+      row.reference=field("[data-reference]");
       row.confirmWrap=field("[data-legacy-confirm]");row.confirm=row.confirmWrap.querySelector("input");
       row.saveButton=field("[data-save-line]");row.reviewButton=field("[data-review-line]");row.clearButton=field("[data-clear-line]");
       row.status=field(".batch-row-status");
@@ -98,7 +96,8 @@
       ++row.version;
       row.capturedImei=row.capture=row.preview=row.command=null;
       row.loading=row.saved=row.edited=row.autoBlocked=false;
-      row.imei.value=row.reason.value=row.reference.value="";
+      row.imei.value=row.reason.value="";
+      hooks.showPreviousReference(row.reference);
       row.confirm.checked=false;
       row.details.hidden=true;row.details.open=false;
       for(const [key,field] of Object.entries(row.fields))field.value=({platform:"ios",brand:"Apple"})[key]||"";
@@ -129,7 +128,7 @@
         loadFields(row,data);
         row.details.hidden=data.already_saved;
         row.details.open=legacyEntry(row);
-        row.referenceWrap.hidden=data.kind==="export";
+        hooks.showPreviousReference(row.reference,data.previous_reference_data);
         row.confirmWrap.hidden=!legacyEntry(row);
         tell(row,data.already_saved ? "Ready to link existing RMA" :
           sources[data.kind]+(legacyEntry(row) ? " · Confirm original export" : " · Ready to save"));
@@ -181,7 +180,7 @@
       }
       return {p_receipt_id:receiptId,p_imei:row.capturedImei,p_context_token:row.preview.context_token,
         p_reason:row.preview.already_saved?null:reason||null,
-        p_previous_reference:row.referenceWrap.hidden||row.preview.already_saved?null:row.reference.value.trim()||null,
+        p_previous_reference:null,
         p_legacy_confirmed:legacyEntry(row)&&row.confirm.checked,p_phone:phone};
     }
 
