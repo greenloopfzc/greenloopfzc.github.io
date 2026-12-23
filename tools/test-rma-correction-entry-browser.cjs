@@ -7,7 +7,7 @@ const config=read("js/config.js",source);
 const client=config.slice(0,config.indexOf("\n})();")+7);
 const cap=read("js/page-capabilities.js",source);
 const guard=cap.slice(0,cap.indexOf("  const fieldSelector="))+"})();";
-const css=["css/styles.css","css/appearance.css"].map(p=>read(p,source)).concat(read("css/customer-rma.css")).join("\n");
+const css=["css/styles.css","css/appearance.css","css/stock-entry.css","css/batch-workflow.css"].map(p=>read(p,source)).concat(read("css/customer-rma.css")).join("\n");
 const fixture=kind=>read(kind+".html",kind==="reports"?source:root).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
 assert.match(read("reports.html",source),/data-report="rma_correction"/);
 assert.match(read("js/reports.js",source),/GREENLOOP_RMA_CORRECTION\?\.mount\(reportContent\)/);
@@ -26,10 +26,10 @@ async function start(page,kind,mode) {
  await page.addStyleTag({content:css});
  await page.evaluate(({kind,mode})=>{
   const mockReceipt={id:"r",number:"RMA-2026-0001",customer_code:"CUS-01",customer_name:null,
-    received_on:"2026-12-01",quantity:55,entered:0,remaining:55};
+    received_on:"2026-12-01",quantity:kind==="rma"?41:55,entered:0,remaining:kind==="rma"?41:55};
   const second={...mockReceipt,id:"target",number:"RMA-2026-0002",quantity:60,remaining:60};
   window.__calls=[];window.__saved=[];window.__audit=[];window.__fail=null;window.__commit=0;window.__later=[];
-  window.__receipt=mockReceipt;
+  window.__receipt=mockReceipt;window.__pauseImei=null;
   window.__cablePhone=null;
   window.GREENLOOP_GET_CONNECTED_DEVICE=()=>__cablePhone;
   window.__connect=(value,fields={})=>{
@@ -56,16 +56,23 @@ async function start(page,kind,mode) {
       if(name==="get_rma_receipts_v1")return ok({total:2,rows:[mockReceipt,second]});
       if(name==="get_rma_receipt_customers_v1")return ok([{id:"x",customer_code:"CUS-01"}]);
       if(name==="preview_rma_receipt_phone_v1") {
+        if(__pauseImei===args.p_imei){
+         __pauseImei=null;await new Promise(resolve=>__later.push(resolve));
+        }
         if(args.p_imei.endsWith("9999"))return {error:{code:"23505",message:"This phone is already entered."}};
-        return ok({kind:args.p_imei.endsWith("0004")?"legacy":"export",imei:args.p_imei,
-          context_token:"a".repeat(32),receipt:mockReceipt,model:"iPhone 13",storage_gb:128,color:"Black",battery_health:95});
+        const receipt={...(args.p_receipt_id==="target"?second:mockReceipt)};
+        const legacy=args.p_imei.endsWith("0004");
+        return ok({kind:legacy?"legacy":"export",imei:args.p_imei,context_token:"a".repeat(32),receipt,
+          ...(legacy?{model:"iPhone 12",storage_gb:64,color:"White",battery_health:90}:
+           {model:"iPhone 13",storage_gb:128,color:"Black",battery_health:95})});
       }
       if(name==="save_rma_receipt_phone_v1"){
         if(__fail===args.p_imei){
           __fail=null;return {error:{message:"Temporary write response failure."}};
         }
-        __saved.push(args);mockReceipt.entered++;mockReceipt.remaining--;
-        return ok({id:"case-"+__saved.length,receipt:mockReceipt});
+        const receipt=args.p_receipt_id==="target"?second:mockReceipt;
+        __saved.push(args);receipt.entered++;receipt.remaining--;
+        return ok({id:"case-"+__saved.length,receipt:{...receipt}});
       }
       if(name==="get_rma_correction_v1"){
         if(args.p_view==="receipts")return ok({total:2,offset:0,snapshot:"1".repeat(32),rows:[mockReceipt,second]});
@@ -103,79 +110,134 @@ async function start(page,kind,mode) {
 
 async function entry(browser,width,mode,failures) {
  const page=await browser.newPage({viewport:{width,height:940}});
+ page.setDefaultTimeout(5500);
  page.on("pageerror",error=>failures.push(error.message));
  try {
   await start(page,"rma",mode);
   await page.addScriptTag({content:read("js/rma-bulk-entry.js")});
   await page.addScriptTag({content:read("js/rma-receipts.js")});
-  await page.waitForFunction(()=>document.querySelector("#rma-entry-receipt").options.length===3);
-  assert(await page.locator("#rma-entry-panel").isVisible());
-  assert(await page.getByRole("heading",{name:"Select customer receipt"}).isVisible());
-  await page.locator("#rma-entry-receipt").selectOption("r");
+  const receipt=page.locator("#rma-entry-receipt");
   const root=page.locator("#rma-bulk-workspace"),rows=root.locator("tbody tr");
-  const add=root.getByRole("button",{name:"Add connected phone"});
-  const single=page.getByRole("button",{name:"Use connected phone"});
+  const single=page.locator("#rma-phone-workspace"),singleImei=single.locator("#rma-reader-imei");
+  const singleReason=single.getByRole("textbox",{name:"Return reason"}),singleSave=single.getByRole("button",{name:"Save RMA IMEI"});
+  const chooseSingle=single.getByRole("button",{name:"Use connected phone"});
+  const add=root.getByRole("button",{name:"Read into next line"});
+  const autoSingle=single.locator("[data-rma-autosave]"),autoBulk=root.locator("[data-rma-autosave]");
+  const connect=(value,metadata={})=>page.evaluate(({value,metadata})=>__connect(value,metadata),{value,metadata});
+  const saveTotal=()=>page.evaluate(()=>__saved.length);
+  const waitTotal=total=>page.waitForFunction(expected=>__saved.length===expected,total);
+  await page.waitForFunction(()=>document.querySelector("#rma-entry-receipt").options.length===3);
+  assert(await page.getByRole("heading",{name:"Select customer receipt"}).isVisible());
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("greenloop:device-reader-status",{
+   detail:{state:"offline",message:"Cable Reader unavailable."}
+  })));
+  await receipt.selectOption("r");
+  assert(await page.getByText("Cable Reader unavailable.").isVisible());
+  assert(await single.isVisible());
+  assert(await root.isVisible());
+  assert.equal(await rows.count(),41);
+  assert.equal(await rows.last().locator("th").innerText(),"41");
+  assert.equal(await root.locator("[data-rma-line-count]").innerText(),"41 lines");
   assert.equal(await page.locator("#rma-imei,#rma-lookup,[data-rma-bulk-paste],[data-rma-bulk-load]").count(),0);
-  assert.equal(await page.getByRole("textbox",{name:/^imei$/i}).count(),0);
+  assert.equal(await root.locator("input.batch-row-imei[readonly]").count(),41);
+  assert.equal(await singleImei.getAttribute("readonly"),"");
   assert(await add.isDisabled());
-  assert(await single.isDisabled());
-  assert.equal(await rows.count(),0);
-  await page.evaluate(value=>__connect(value),imei(1));
-  await page.getByText("Connected phone · "+imei(1)).waitFor();
-  await page.waitForFunction(value=>document.querySelector("#rma-preview [data-gl-copy-identifier]")?.textContent===value,imei(1));
-  await page.locator("#rma-save-phone textarea").fill("Single phone return");
-  assert.equal(await page.evaluate(()=>__saved.length),0);
-  await page.locator("#rma-save-phone button[type=submit]").click();
-  await page.getByText(imei(1)+" saved. 54 remaining.").waitFor();
-  assert.equal(await page.evaluate(()=>__saved.length),1);
-  const connect=async (value,metadata={})=>{
-   await root.getByRole("region",{name:"RMA bulk IMEI entry"}).focus();
-   await page.evaluate(({value,metadata})=>__connect(value,metadata),{value,metadata});
-  };
-  await connect(null);
-  assert(await add.isDisabled());
-  for(const n of [2,3,4]){
-   await connect(imei(n),n===4?{model:"iPhone 12",storageGb:64,color:"White",batteryHealth:90,serialNumber:"FIXTURE-LEGACY"}:{});
-   await add.click();
-   await rows.nth(n-2).getByText("Reviewed · enter reason before saving").waitFor();
-   assert.equal(await rows.nth(n-2).locator("[data-gl-copy-identifier]").innerText(),imei(n));
-  }
-  await add.click();
-  await root.getByText("This phone is already in the bulk tray.").waitFor();
-  assert.equal(await rows.count(),3);
-  assert.equal(await root.getByRole("textbox",{name:/^imei$/i}).count(),0);
-  assert.equal(await page.evaluate(()=>__saved.length),1);
-  await rows.nth(0).locator("textarea").fill("Return A");
-  await rows.nth(1).locator("textarea").fill("Return B");
-  const legacy=rows.nth(2);
-  await legacy.locator("summary").click();
-  for(const [field,value] of [["model","iPhone 12"],["storage_gb","64"],["color","White"],["battery_health","90"]])
-   assert.equal(await legacy.locator("[data-field="+field+"]").inputValue(),value);
-  await legacy.locator("[data-confirm-legacy]").check();
-  await legacy.locator("textarea").fill("Legacy phone received");
-  await connect(null);
-  assert(await add.isDisabled());
-  await page.evaluate(value=>__fail=value,imei(3));
-  await root.getByRole("button",{name:"Save reviewed lines"}).click();
-  await root.getByText("Temporary write response failure.").waitFor();
-  assert.equal(await page.evaluate(()=>__saved.length),2);
-  await root.getByRole("button",{name:"Save reviewed lines"}).click();
-  await page.waitForFunction(()=>__saved.length===4);
-  const retry=await page.evaluate(value=>__calls.filter(c=>c.name==="save_rma_receipt_phone_v1"&&c.args.p_imei===value),imei(3));
-  assert.equal(retry.length,2);assert.equal(retry[0].args.p_request_id,retry[1].args.p_request_id);
-  assert.equal(await legacy.locator(".rma-status").innerText(),"Saved");
-  const command=await page.evaluate(()=>__saved.at(-1));
-  assert.equal(command.p_imei,imei(4));assert.equal(command.p_phone.serial,"FIXTURE-LEGACY");
-  await connect(imei(9999));
-  await add.click();
-  await root.getByText("This phone is already entered.").waitFor();
-  await page.evaluate(()=>window.dispatchEvent(new Event("greenloop:office-locked")));
-  assert.equal(await rows.count(),0);
-  assert(await page.locator("#rma-preview").isHidden());
-  assert(await root.isHidden());
+  assert(await chooseSingle.isDisabled());
+  assert(await rows.first().getByRole("button",{name:"Save",exact:true}).isDisabled());
+  assert(!await autoSingle.isChecked());
+  assert(!await autoBulk.isChecked());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(width===390) assert(await root.getByRole("region").evaluate(node=>node.scrollWidth>node.clientWidth));
+  if(process.env.GREENLOOP_TEST_SCREENSHOT_DIR)
+   await page.screenshot({path:path.join(process.env.GREENLOOP_TEST_SCREENSHOT_DIR,"rma-"+width+"-"+mode+".png")});
+
+  await receipt.selectOption("target");
+  assert.equal(await rows.count(),50);
+  assert(await root.getByRole("button",{name:"Next 50 lines"}).isDisabled());
+  await page.evaluate(()=>__pauseImei="399900000009998");
+  await connect(imei(9998));
+  await page.waitForFunction(()=>__later.length===1);
+  await connect(null);
+  await receipt.selectOption("r");
+  await page.evaluate(()=>__later.shift()());
+  assert.equal(await rows.count(),41);
+  assert.equal(await rows.first().getByRole("textbox",{name:"Cable Reader IMEI"}).inputValue(),"");
+
+  await connect(imei(1));
+  const row1=rows.nth(0);
+  await row1.getByText("Software export · Enter return reason").waitFor();
+  await row1.getByRole("textbox",{name:"Return reason"}).fill("Manually save the first return");
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),0);
+  await row1.getByRole("button",{name:"Save",exact:true}).click();
+  await row1.getByText("Saved",{exact:true}).waitFor();
+  assert.equal(await rows.count(),41);
+
+  await connect(imei(2));
+  const row2=rows.nth(1);
+  await row2.getByText("Software export · Enter return reason").waitFor();
+  await chooseSingle.click();
+  await page.waitForFunction(value=>document.querySelector("#rma-reader-imei").value===value&&
+   !document.querySelector("#rma-reason").disabled,imei(2));
+  assert.equal(await row2.getByRole("textbox",{name:"Cable Reader IMEI"}).inputValue(),"");
+  await autoSingle.check();
+  assert(await autoBulk.isChecked());
+  assert.equal(await saveTotal(),1);
+  await singleReason.fill("Automatically save this single return");
+  await autoBulk.uncheck();
+  assert(!await autoSingle.isChecked());
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),1);
+  await autoBulk.check();
+  await waitTotal(2);
+  await single.getByText(imei(2)+" saved. 39 remaining.").waitFor();
+  assert(await singleSave.isDisabled());
+
+  await connect(imei(3));
+  await page.waitForFunction(()=>!document.querySelector("#rma-reason").disabled);
+  await add.click();
+  await row2.getByText("Software export · Enter return reason").waitFor();
+  await page.evaluate(value=>__fail=value,imei(3));
+  await row2.getByRole("textbox",{name:"Return reason"}).fill("Automatically save this bulk return");
+  await row2.getByText("Temporary write response failure.").waitFor();
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),2);
+  await row2.getByRole("button",{name:"Save",exact:true}).click();
+  await row2.getByText("Saved",{exact:true}).waitFor();
+  const retry=await page.evaluate(value=>__calls.filter(c=>c.name==="save_rma_receipt_phone_v1"&&c.args.p_imei===value),imei(3));
+  assert.equal(retry.length,2);
+  assert.equal(retry[0].args.p_request_id,retry[1].args.p_request_id);
+
+  const legacy=rows.nth(2);
+  await connect(imei(4),{serialNumber:"FIXTURE-LEGACY",phoneRegion:"AE"});
+  await legacy.getByText("Legacy RMA · Enter return reason").waitFor();
+  for(const [label,value] of [["Model","iPhone 12"],["GB","64"],["Color","White"],["Battery health","90"]])
+   assert.equal(await legacy.getByLabel(label,{exact:true}).inputValue(),value);
+  await legacy.getByRole("textbox",{name:"Return reason"}).fill("Legacy phone received");
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),3);
+  await legacy.getByRole("checkbox",{name:"Confirmed pre-software export"}).check();
+  await legacy.getByText("Saved",{exact:true}).waitFor();
+  const command=await page.evaluate(()=>__saved.at(-1));
+  assert.equal(command.p_imei,imei(4));
+  assert.equal(command.p_phone.serial,"FIXTURE-LEGACY");
+
+  await connect(imei(9999));
+  const rejected=rows.nth(3);
+  await rejected.getByText("This phone is already entered.").waitFor();
+  await rejected.getByRole("button",{name:"Clear line"}).click();
+  await connect(imei(5));
+  await rejected.getByText("Software export · Enter return reason").waitFor();
+  await rejected.getByRole("textbox",{name:"Return reason"}).fill("This must be cancelled");
+  await page.evaluate(()=>window.dispatchEvent(new Event("greenloop:office-locked")));
+  await page.waitForTimeout(750);
+  assert.equal(await saveTotal(),4);
+  assert.equal(await rows.count(),0);
+  assert(await single.isHidden());
+  assert(await root.isHidden());
  }finally{await page.close();}
 }
+
 
 async function correction(browser,width,mode,failures) {
  const page=await browser.newPage({viewport:{width,height:940}});
@@ -245,7 +307,7 @@ async function correction(browser,width,mode,failures) {
  try{
   for(const width of [1440,390])for(const mode of ["light","dark"]){
    await entry(browser,width,mode,errors);await correction(browser,width,mode,errors);
-   console.log("PASS",width,mode,"RMA cable-only single and bulk intake, captured metadata, retry, correction preview and history");
+   console.log("PASS",width,mode,"receipt-sized RMA lines, Cable Reader, manual and automatic save, retry, lock and correction history");
   }
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

@@ -12,7 +12,9 @@
   <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
-  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-cable-entry-1">
+  <link rel="stylesheet" href="css/stock-entry.css?v=20261105-complete-stock-lists-1">
+  <link rel="stylesheet" href="css/batch-workflow.css?v=20260822-form-only-1">
+  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-receipt-lines-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
   <script defer src="js/rpc-capabilities.js?v=20261223-rma-correction-1"></script>
@@ -22,8 +24,8 @@
   <script defer src="js/part-notifications.js?v=20261220-pending-parts-badge-2"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <script defer src="js/customer-rma.js?v=20261128-rma-receipts-1"></script>
-  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-cable-entry-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261223-rma-cable-entry-1"></script>
+  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-receipt-lines-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261223-rma-receipt-lines-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -93,68 +95,103 @@
             </footer>
           </div>
         </section>
-        <section class="panel rma-panel" id="rma-entry-panel" aria-labelledby="rma-entry-title" hidden>
-          <header class="rma-section-header"><h2 id="rma-entry-title">Select customer receipt</h2></header>
-          <div data-receipt-list="entry">
-            <form class="rma-controls" data-receipt-filter>
-              <label>Find pending receipt<input type="search" maxlength="120" placeholder="Receipt number or customer" data-capability="view" data-search-read-only></label>
-              <button class="secondary-button" type="submit" data-capability="view" data-search-read-only>Search</button>
-              <label class="rma-receipt-select">Customer receipt<select id="rma-entry-receipt" data-capability="view" data-search-read-only><option value="">Select receipt</option></select></label>
-            </form>
-            <p class="rma-status" data-receipt-status role="status"></p>
-            <footer class="rma-paging" data-receipt-pagination hidden>
-              <button class="secondary-button" type="button" data-receipt-prev data-capability="view" data-search-read-only disabled>Previous</button>
-              <span data-receipt-range></span>
-              <button class="secondary-button" type="button" data-receipt-next data-capability="view" data-search-read-only disabled>Next</button>
-            </footer>
+        <section class="receiving-form rma-entry-layout" id="rma-entry-panel" aria-labelledby="rma-entry-title" hidden>
+          <div class="cable-reader-banner">
+            <span id="rma-cable-status" class="device-reader-status rma-status" role="status" aria-live="polite">Checking Cable Reader…</span>
+            <button id="rma-retry-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only>Read device again</button>
           </div>
-          <dl id="rma-receipt-progress" class="rma-preview rma-progress" hidden></dl>
-          <section class="rma-entry-card" aria-labelledby="rma-single-title">
-            <header class="rma-section-header"><h2 id="rma-single-title">Single RMA IMEI entry</h2></header>
-            <p id="rma-select-to-enter" class="rma-status" role="status">Select a pending customer receipt.</p>
-          <div id="rma-phone-workspace" hidden>
-            <div class="rma-cable">
-              <p id="rma-cable-status" class="rma-status" role="status">Checking Cable Reader…</p>
-              <button id="rma-use-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only disabled>Use connected phone</button>
-              <button id="rma-retry-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only>Read phone again</button>
-            </div>
-            <dl id="rma-preview" class="rma-preview" hidden></dl>
-            <form id="rma-save-phone" hidden>
-              <p id="rma-saved-case" class="rma-status" hidden></p>
-              <fieldset id="rma-legacy-fields" hidden>
-                <legend>Legacy RMA device details</legend>
-                <div class="rma-controls">
-                  <label>Phone type<select name="platform" data-capability="entry"><option value="ios">iPhone (iOS)</option><option value="android">Android</option></select></label>
-                  <label>Brand<input name="brand" value="Apple" maxlength="80" data-capability="entry"></label>
-                  <label>Model<input name="model" maxlength="120" data-capability="entry"></label>
-                  <label>GB<input name="storage_gb" type="number" min="1" step="1" data-capability="entry"></label>
-                  <label>Color<input name="color" maxlength="80" data-capability="entry"></label>
-                  <label>Battery health %<input name="battery_health" type="number" min="0" max="100" step="1" data-capability="entry"></label>
-                  <label>Serial number<input name="serial" maxlength="128" data-capability="entry"></label>
-                  <label>Phone region<input name="region" maxlength="128" data-capability="entry"></label>
+          <section class="form-panel">
+            <header class="form-panel-heading">
+              <span class="section-number" aria-hidden="true">01</span><h2 id="rma-entry-title">Select customer receipt</h2>
+            </header>
+            <div data-receipt-list="entry">
+              <form class="rma-entry-search" data-receipt-filter>
+                <input id="rma-receipt-search" aria-label="Find pending receipt" type="search" maxlength="120" placeholder="Receipt number or customer" data-capability="view" data-search-read-only>
+                <button class="secondary-button" type="submit" data-capability="view" data-search-read-only>Search</button>
+                <span data-receipt-range aria-live="polite"></span>
+                <div class="form-field rma-receipt-field">
+                  <label for="rma-entry-receipt">Customer receipt <span class="required-mark">Required</span></label>
+                  <select id="rma-entry-receipt" data-capability="view" data-search-read-only><option value="">Select receipt</option></select>
                 </div>
-                <label class="rma-check"><input type="checkbox" name="legacy_confirmed" data-capability="entry"> Confirm this phone was exported before the software</label>
-              </fieldset>
-              <div class="rma-controls">
-                <label id="rma-reason-field" class="rma-reason">Return reason<textarea name="reason" rows="2" minlength="2" maxlength="1000" data-capability="entry"></textarea></label>
-                <label id="rma-reference-field" hidden>Previous box or invoice (optional)<input name="reference" maxlength="120" data-capability="entry"></label>
-                <button class="primary-button" type="submit" data-capability="entry">Save RMA IMEI</button>
+              </form>
+              <p class="rma-status" data-receipt-status role="status"></p>
+              <footer class="rma-paging" data-receipt-pagination hidden>
+                <button class="secondary-button" type="button" data-receipt-prev data-capability="view" data-search-read-only disabled>Previous</button>
+                <button class="secondary-button" type="button" data-receipt-next data-capability="view" data-search-read-only disabled>Next</button>
+              </footer>
+            </div>
+            <dl id="rma-receipt-progress" class="batch-summary" hidden></dl>
+            <p id="rma-select-to-enter" class="rma-status" role="status">Select a pending customer receipt.</p>
+          </section>
+          <section id="rma-phone-workspace" class="form-panel rma-single-entry" aria-labelledby="rma-single-title" hidden>
+            <header class="form-panel-heading imei-scan-heading">
+              <span class="section-number" aria-hidden="true">02</span><h2 id="rma-single-title">Scan IMEI and enter device details</h2>
+              <label class="auto-save-control"><input type="checkbox" data-rma-autosave data-capability="entry">
+                <span>Auto Save</span><strong>OFF</strong></label>
+            </header>
+            <form id="rma-save-phone">
+              <div class="form-grid two-columns entry-device-kind">
+                <div class="form-field"><label for="rma-platform">Device type</label>
+                  <select id="rma-platform" name="platform" data-rma-legacy-field disabled>
+                    <option value="ios">iPhone (iOS)</option><option value="android">Android</option>
+                  </select></div>
+                <div class="form-field"><label for="rma-brand">Brand <span class="required-mark">Required</span></label>
+                  <input id="rma-brand" name="brand" value="Apple" maxlength="80" data-rma-legacy-field disabled></div>
+              </div>
+              <div class="form-grid five-columns rma-single-device-fields">
+                <div class="form-field"><label for="rma-reader-imei">IMEI <span class="required-mark">Required</span></label>
+                  <input id="rma-reader-imei" placeholder="Read from Cable Reader" readonly data-gl-copy-identifier></div>
+                <div class="form-field"><label for="rma-model">Model <span class="required-mark">Required</span></label>
+                  <input id="rma-model" name="model" maxlength="120" placeholder="Model" data-rma-legacy-field disabled></div>
+                <div class="form-field"><label for="rma-gb">GB <span class="required-mark">Required</span></label>
+                  <input id="rma-gb" name="storage_gb" type="number" min="1" step="1" placeholder="GB" data-rma-legacy-field disabled></div>
+                <div class="form-field"><label for="rma-color">Color <span class="required-mark">Required</span></label>
+                  <input id="rma-color" name="color" maxlength="80" placeholder="Color" data-rma-legacy-field disabled></div>
+                <div class="form-field"><label for="rma-bh">Battery health</label>
+                  <div class="suffix-input"><input id="rma-bh" name="battery_health" type="number" min="0" max="100" step="1" placeholder="BH %" data-rma-legacy-field disabled><span>%</span></div>
+                </div>
+              </div>
+              <div class="form-grid two-columns cable-extra-details">
+                <div class="form-field"><label for="rma-serial">Serial number <span class="optional-mark">Optional</span></label>
+                  <input id="rma-serial" name="serial" maxlength="128" placeholder="Auto-read from connected phone" data-rma-legacy-field disabled></div>
+                <div class="form-field"><label for="rma-region">Phone region <span class="optional-mark">Optional</span></label>
+                  <input id="rma-region" name="region" maxlength="128" placeholder="Auto-read when the phone provides it" data-rma-legacy-field disabled></div>
+              </div>
+              <dl id="rma-preview" class="rma-preview" hidden></dl>
+              <p id="rma-saved-case" class="rma-status" hidden></p>
+              <label class="rma-check" id="rma-legacy-fields" hidden>
+                <input type="checkbox" name="legacy_confirmed" disabled>Confirm this phone was exported before the software
+              </label>
+              <div class="form-grid two-columns rma-return-fields">
+                <div class="form-field" id="rma-reason-field"><label for="rma-reason">Return reason</label>
+                  <textarea id="rma-reason" name="reason" rows="2" minlength="2" maxlength="1000" disabled></textarea></div>
+                <div class="form-field" id="rma-reference-field" hidden><label for="rma-reference">Previous box or invoice</label>
+                  <input id="rma-reference" name="reference" maxlength="120" disabled></div>
+              </div>
+              <p class="rma-status" id="rma-entry-notice" role="status" aria-live="polite"></p>
+              <div class="form-actions rma-entry-actions">
+                <button id="rma-use-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only disabled>Use connected phone</button>
+                <button class="primary-button receive-submit" type="submit" data-capability="entry" disabled>Save RMA IMEI</button>
               </div>
             </form>
-          </div>
-          <p class="rma-status" id="rma-entry-notice" role="status" aria-live="polite"></p>
           </section>
-          <section id="rma-bulk-workspace" class="rma-entry-card" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="stock_received" hidden>
-            <header class="rma-section-header"><h2 id="rma-bulk-title">Bulk RMA IMEI entry</h2></header>
-            <div class="rma-controls rma-bulk-controls">
-              <button type="button" class="secondary-button" data-rma-bulk-add disabled>Add connected phone</button>
-              <button type="button" class="primary-button" data-rma-bulk-save disabled>Save reviewed lines</button>
+          <section id="rma-bulk-workspace" class="form-panel batch-entry-panel rma-bulk-entry" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="stock_received" hidden>
+            <header class="form-panel-heading batch-entry-heading">
+              <span class="section-number" aria-hidden="true">02</span><h2 id="rma-bulk-title">Bulk IMEI entry</h2>
+              <label class="auto-save-control"><input type="checkbox" data-rma-autosave data-capability="entry">
+                <span>Auto Save</span><strong>OFF</strong></label>
+              <span class="batch-entry-count" data-rma-line-count></span>
+            </header>
+            <div class="batch-entry-pages rma-entry-actions">
+              <small data-rma-bulk-status role="status" aria-live="polite"></small>
+              <button type="button" class="secondary-button" data-rma-bulk-add disabled>Read into next line</button>
+              <button type="button" class="secondary-button" data-rma-bulk-next hidden disabled>Next 50 lines</button>
             </div>
-            <p class="rma-status" data-rma-bulk-status role="status" aria-live="polite"></p>
-            <div class="rma-table-wrap" role="region" aria-label="RMA bulk IMEI entry" tabindex="0">
-              <table data-no-serial data-no-table-filters data-preserve-table-layout>
-                <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Device details</th>
-                  <th scope="col">Return reason / reference</th><th scope="col">Actions</th><th scope="col">Status</th></tr></thead>
+            <div class="batch-table-scroll" role="region" aria-label="RMA bulk IMEI entry" tabindex="0">
+              <table class="batch-entry-table" data-no-serial data-no-table-filters data-preserve-table-layout>
+                <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Phone Type / Brand</th>
+                  <th scope="col">Model</th><th scope="col">GB</th><th scope="col">Color</th><th scope="col">Battery Health</th>
+                  <th scope="col">Save</th><th scope="col">Status</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
