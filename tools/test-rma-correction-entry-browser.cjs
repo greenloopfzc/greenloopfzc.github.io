@@ -3,19 +3,25 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=root)=>fs.readFileSync(path.join(base,file),"utf8");
-const config=read("js/config.js");
+const config=read("js/config.js",source);
 const client=config.slice(0,config.indexOf("\n})();")+7);
 const cap=read("js/page-capabilities.js",source);
 const guard=cap.slice(0,cap.indexOf("  const fieldSelector="))+"})();";
 const css=["css/styles.css","css/appearance.css"].map(p=>read(p,source)).concat(read("css/customer-rma.css")).join("\n");
-const fixture=kind=>read(kind+".html").replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
-assert.match(read("reports.html"),/data-report="rma_correction"/);
-assert.match(read("js/reports.js"),/GREENLOOP_RMA_CORRECTION\?\.mount\(reportContent\)/);
+const fixture=kind=>read(kind+".html",kind==="reports"?source:root).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
+assert.match(read("reports.html",source),/data-report="rma_correction"/);
+assert.match(read("js/reports.js",source),/GREENLOOP_RMA_CORRECTION\?\.mount\(reportContent\)/);
 const imei=n=>"39990000000"+String(n).padStart(4,"0");
 
 async function start(page,kind,mode) {
- await page.context().route("**/*",route=>route.request().url()==="https://fixture.test/"+kind ?
-  route.fulfill({contentType:"text/html",body:fixture(kind)}):route.abort());
+ await page.context().route("**/*",route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=="https://fixture.test")return route.abort();
+  if(url.pathname==="/"+kind)return route.fulfill({contentType:"text/html",body:fixture(kind)});
+  if(["/js/reader-connection.js","/js/device-reader.js"].includes(url.pathname))
+   return route.fulfill({contentType:"application/javascript",body:";"});
+  return route.abort();
+ });
  await page.goto("https://fixture.test/"+kind);
  await page.addStyleTag({content:css});
  await page.evaluate(({kind,mode})=>{
@@ -24,6 +30,14 @@ async function start(page,kind,mode) {
   const second={...mockReceipt,id:"target",number:"RMA-2026-0002",quantity:60,remaining:60};
   window.__calls=[];window.__saved=[];window.__audit=[];window.__fail=null;window.__commit=0;window.__later=[];
   window.__receipt=mockReceipt;
+  window.__cablePhone=null;
+  window.GREENLOOP_GET_CONNECTED_DEVICE=()=>__cablePhone;
+  window.__connect=(value,fields={})=>{
+   __cablePhone=value ? {imei:value,platform:"ios",brand:"Apple",model:"iPhone 13",storageGb:128,
+    color:"Black",batteryHealth:95,...fields} : null;
+   if(__cablePhone)window.dispatchEvent(new CustomEvent("greenloop:device",{detail:__cablePhone}));
+   else window.dispatchEvent(new CustomEvent("greenloop:device-reader-status",{detail:{state:"waiting",message:"Connect an unlocked phone"}}));
+  };
   document.documentElement.dataset.mode=mode;document.documentElement.dataset.design="neumorphism";
   window.GREENLOOP_PAGE_ACCESS={pageKey:kind==="rma"?"stock_received":"reports"};
   window.GREENLOOP_CAPABILITIES={stock_received:["view","entry"],reports:["view","report_rma_correction",
@@ -82,8 +96,8 @@ async function start(page,kind,mode) {
     return request;
   }})};
  },{kind,mode});
- await page.addScriptTag({content:read("js/permission-catalog.js")});
- await page.addScriptTag({content:read("js/rpc-capabilities.js")});
+ await page.addScriptTag({content:read("js/permission-catalog.js",source)});
+ await page.addScriptTag({content:read("js/rpc-capabilities.js",source)});
  await page.addScriptTag({content:guard});await page.addScriptTag({content:client});
 }
 
@@ -98,44 +112,66 @@ async function entry(browser,width,mode,failures) {
   assert(await page.locator("#rma-entry-panel").isVisible());
   assert(await page.getByRole("heading",{name:"Select customer receipt"}).isVisible());
   await page.locator("#rma-entry-receipt").selectOption("r");
-  await page.locator("#rma-imei").fill(imei(1));
-  await page.locator("#rma-imei").press("Enter");
-  await page.locator("#rma-save-phone textarea").fill("Single phone return");
-  await page.locator("#rma-save-phone button[type=submit]").click();
-  await page.waitForFunction(()=>window.__saved.length===1);
-  await page.getByText(imei(1)+" saved. 54 remaining.").waitFor();
   const root=page.locator("#rma-bulk-workspace"),rows=root.locator("tbody tr");
-  await root.locator("[data-rma-bulk-paste]").fill([imei(2),imei(3),imei(4),"INVALID"].join("\n"));
-  await root.getByRole("button",{name:"Add pasted lines"}).click();
-  assert.equal(await rows.count(),4);
-  await root.getByRole("button",{name:"Review lines"}).click();
-  await rows.nth(2).locator("summary").waitFor();
+  const add=root.getByRole("button",{name:"Add connected phone"});
+  const single=page.getByRole("button",{name:"Use connected phone"});
+  assert.equal(await page.locator("#rma-imei,#rma-lookup,[data-rma-bulk-paste],[data-rma-bulk-load]").count(),0);
+  assert.equal(await page.getByRole("textbox",{name:/^imei$/i}).count(),0);
+  assert(await add.isDisabled());
+  assert(await single.isDisabled());
+  assert.equal(await rows.count(),0);
+  await page.evaluate(value=>__connect(value),imei(1));
+  await page.getByText("Connected phone · "+imei(1)).waitFor();
+  await page.waitForFunction(value=>document.querySelector("#rma-preview [data-gl-copy-identifier]")?.textContent===value,imei(1));
+  await page.locator("#rma-save-phone textarea").fill("Single phone return");
+  assert.equal(await page.evaluate(()=>__saved.length),0);
+  await page.locator("#rma-save-phone button[type=submit]").click();
+  await page.getByText(imei(1)+" saved. 54 remaining.").waitFor();
+  assert.equal(await page.evaluate(()=>__saved.length),1);
+  const connect=async (value,metadata={})=>{
+   await root.getByRole("region",{name:"RMA bulk IMEI entry"}).focus();
+   await page.evaluate(({value,metadata})=>__connect(value,metadata),{value,metadata});
+  };
+  await connect(null);
+  assert(await add.isDisabled());
+  for(const n of [2,3,4]){
+   await connect(imei(n),n===4?{model:"iPhone 12",storageGb:64,color:"White",batteryHealth:90,serialNumber:"FIXTURE-LEGACY"}:{});
+   await add.click();
+   await rows.nth(n-2).getByText("Reviewed · enter reason before saving").waitFor();
+   assert.equal(await rows.nth(n-2).locator("[data-gl-copy-identifier]").innerText(),imei(n));
+  }
+  await add.click();
+  await root.getByText("This phone is already in the bulk tray.").waitFor();
+  assert.equal(await rows.count(),3);
+  assert.equal(await root.getByRole("textbox",{name:/^imei$/i}).count(),0);
   assert.equal(await page.evaluate(()=>__saved.length),1);
   await rows.nth(0).locator("textarea").fill("Return A");
   await rows.nth(1).locator("textarea").fill("Return B");
   const legacy=rows.nth(2);
   await legacy.locator("summary").click();
   for(const [field,value] of [["model","iPhone 12"],["storage_gb","64"],["color","White"],["battery_health","90"]])
-   await legacy.locator("[data-field="+field+"]").fill(value);
+   assert.equal(await legacy.locator("[data-field="+field+"]").inputValue(),value);
   await legacy.locator("[data-confirm-legacy]").check();
   await legacy.locator("textarea").fill("Legacy phone received");
+  await connect(null);
+  assert(await add.isDisabled());
   await page.evaluate(value=>__fail=value,imei(3));
   await root.getByRole("button",{name:"Save reviewed lines"}).click();
   await root.getByText("Temporary write response failure.").waitFor();
   assert.equal(await page.evaluate(()=>__saved.length),2);
   await root.getByRole("button",{name:"Save reviewed lines"}).click();
   await page.waitForFunction(()=>__saved.length===4);
-  assert.equal(await rows.last().locator(".rma-status").innerText(),"Enter a 15-digit IMEI.");
   const retry=await page.evaluate(value=>__calls.filter(c=>c.name==="save_rma_receipt_phone_v1"&&c.args.p_imei===value),imei(3));
   assert.equal(retry.length,2);assert.equal(retry[0].args.p_request_id,retry[1].args.p_request_id);
   assert.equal(await legacy.locator(".rma-status").innerText(),"Saved");
-  await root.getByRole("button",{name:"Add scan line"}).click();
-  await rows.last().locator("input").first().fill(imei(9999));
-  await rows.last().locator("input").first().press("Enter");
+  const command=await page.evaluate(()=>__saved.at(-1));
+  assert.equal(command.p_imei,imei(4));assert.equal(command.p_phone.serial,"FIXTURE-LEGACY");
+  await connect(imei(9999));
+  await add.click();
   await root.getByText("This phone is already entered.").waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event("greenloop:office-locked")));
   assert.equal(await rows.count(),0);
-  assert.equal(await page.locator("#rma-imei").inputValue(),"");
+  assert(await page.locator("#rma-preview").isHidden());
   assert(await root.isHidden());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  }finally{await page.close();}
@@ -146,8 +182,8 @@ async function correction(browser,width,mode,failures) {
  page.on("pageerror",error=>failures.push(error.message));
  try {
   await start(page,"reports",mode);
-  await page.addScriptTag({content:read("js/rma-correction.js")});
-  await page.addScriptTag({content:read("js/reports.js")});
+  await page.addScriptTag({content:read("js/rma-correction.js",source)});
+  await page.addScriptTag({content:read("js/reports.js",source)});
   await page.locator('[data-report="rma_correction"]').waitFor({state:"visible"});
   await page.locator('[data-report="rma_correction"]').click();
   const root=page.locator(".rma-correction"),modal=root.locator("dialog");
@@ -209,7 +245,7 @@ async function correction(browser,width,mode,failures) {
  try{
   for(const width of [1440,390])for(const mode of ["light","dark"]){
    await entry(browser,width,mode,errors);await correction(browser,width,mode,errors);
-   console.log("PASS",width,mode,"RMA single and bulk intake, retry, correction preview, 50-row history and access clearing");
+   console.log("PASS",width,mode,"RMA cable-only single and bulk intake, captured metadata, retry, correction preview and history");
   }
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

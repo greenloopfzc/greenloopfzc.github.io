@@ -10,10 +10,8 @@
 
   function mount(root, hooks) {
     const find = selector => root.querySelector(selector);
-    const body = find("tbody"), paste = find("[data-rma-bulk-paste]");
-    const add = find("[data-rma-bulk-add]"), load = find("[data-rma-bulk-load]");
+    const body = find("tbody"), add = find("[data-rma-bulk-add]");
     const save = find("[data-rma-bulk-save]"), notice = find("[data-rma-bulk-status]");
-    const reviewAll = find("[data-rma-bulk-review]");
     let rows = [], generation = 0, receiptId = null, saving = false;
     const available = () => hooks.maySave() && hooks.receipt()?.id === receiptId && hooks.receipt()?.remaining > 0;
     const pending = () => hooks.busy() || saving;
@@ -26,7 +24,7 @@
     };
     function controls() {
       root.hidden = !hooks.maySave();
-      for (const button of [paste, add, load, reviewAll]) button.disabled = !available() || pending();
+      add.disabled = !available() || pending() || !hooks.connectedPhone();
       save.disabled = !available() || pending() || !rows.some(ready);
       for (const row of rows) lock(row);
     }
@@ -43,12 +41,15 @@
       row.info.textContent = "";
       row.reason.hidden = row.reference.hidden = row.legacy.hidden = true;
     }
-    function addRow(value = "") {
-      const row = {version: 0, loading: false, saved: false};
+    function hasPhone(value, except) {
+      return rows.some(row => row !== except && (row.capturedImei === value || row.preview?.imei === value));
+    }
+    function addRow(phone) {
+      const row = {version: 0, loading: false, saved: false, capturedImei: phone.imei, capture: hooks.cableFields(phone)};
       row.element = body.insertRow();
       row.element.innerHTML = [
         "<th scope='row'></th>",
-        "<td><input type='text' inputmode='numeric' autocomplete='off' aria-label='IMEI'></td>",
+        "<td><bdi data-gl-copy-identifier></bdi></td>",
         "<td><span data-phone-info></span><details hidden><summary>Legacy device details</summary><div class='rma-controls'>" +
           "<label>Type<select data-field='platform'><option value='ios'>iPhone (iOS)</option><option value='android'>Android</option></select></label>" +
           legacyFields.map(([key,label,type]) => '<label>'+label+'<input data-field="'+key+'" type="'+type+'"></label>').join("") +
@@ -61,37 +62,26 @@
       ].join("");
       const field = selector => row.element.querySelector(selector);
       row.element.cells[0].textContent = rows.length + 1;
-      row.imei = field("[aria-label=IMEI]"); row.imei.value = value;
+      row.imei = field("[data-gl-copy-identifier]"); row.imei.textContent = row.capturedImei;
       row.info = field("[data-phone-info]"); row.legacy = field("details"); row.reason = field("textarea");
       row.reference = field("input[placeholder]"); row.reviewButton = field("[data-review-line]");
       row.saveButton = field("[data-save-line]"); row.status = field(".rma-status");
       row.fields = [...row.element.querySelectorAll("[data-field]")];
       row.confirm = field("[data-confirm-legacy]");
-      row.fields.find(node => node.dataset.field === "brand").value = "Apple";
-      row.imei.addEventListener("input", () => {resetReview(row);controls();});
-      row.element.addEventListener("input", event => {
-        if (event.target !== row.imei) row.command = null;
-      });
-      row.imei.addEventListener("keydown", event => {
-        if (!["Enter","Tab"].includes(event.key) || event.shiftKey || !row.imei.value.trim()) return;
-        event.preventDefault();
-        void review(row, true);
-      });
-      row.reviewButton.addEventListener("click", () => void review(row, false));
+      for (const input of row.fields) {
+        input.value = row.capture[input.dataset.field] ?? ({platform:"ios",brand:"Apple"}[input.dataset.field] || "");
+      }
+      row.element.addEventListener("input", () => {row.command = null;});
+      row.reviewButton.addEventListener("click", () => void review(row));
       row.saveButton.addEventListener("click", () => void saveLines([row]));
       rows.push(row);lock(row);
       return row;
     }
-    async function review(row, scanner) {
+    async function review(row) {
       if (!available() || pending() || row.loading || row.saved) return;
-      const value = row.imei.value.trim();
+      const value = row.capturedImei;
       resetReview(row);
-      if (!validImei(value)) {
-        tell(row, "Enter a 15-digit IMEI.", true);
-        controls();
-        return;
-      }
-      if (rows.some(other => other !== row && (other.preview?.imei === value || other.imei.value.trim() === value))) {
+      if (hasPhone(value,row)) {
         tell(row, "This IMEI is already on another line.", true);
         controls();
         return;
@@ -104,21 +94,15 @@
         const data = await hooks.rpc("preview_rma_receipt_phone_v1", {p_receipt_id: selected, p_imei: value});
         if (!stillCurrent()) return;
         hooks.verifyPreview(data, selected);
-        if (rows.some(other => other !== row && other.preview?.imei === data.imei))
-          throw Error("This phone is already on another line.");
+        if (hasPhone(data.imei,row))throw Error("This phone is already on another line.");
         row.preview = data;
-        row.scanned = value;
-        row.imei.value = data.imei;
+        row.imei.textContent = data.imei;
         row.info.textContent = [types[data.kind], data.model, data.storage_gb && data.storage_gb+" GB", data.color,
           data.battery_health != null && data.battery_health+"%"].filter(Boolean).join(" · ");
         row.legacy.hidden = data.kind !== "legacy" || data.already_saved;
         row.reason.hidden = data.already_saved;
         row.reference.hidden = data.kind === "export" || data.already_saved;
         tell(row,data.already_saved ? "Existing RMA · ready to link" : "Reviewed · enter reason before saving");
-        if (scanner && document.activeElement === row.imei) {
-          const next = rows.slice(rows.indexOf(row)+1).find(item => !item.saved) || addRow();
-          next.imei.focus();
-        }
       } catch(error) {
         if (stillCurrent()) tell(row,error.message||"Phone review failed.",true);
       } finally {
@@ -130,7 +114,7 @@
     function command(row) {
       const reason = row.reason.hidden ? null : row.reason.value.trim();
       if (!row.preview.already_saved && (!reason || reason.length<2)) throw Error("Enter a return reason.");
-      const phone = {};
+      const phone = {...row.capture};
       if (!row.legacy.hidden) {
         for (const input of row.fields) phone[input.dataset.field] = input.value.trim() || null;
         if (!row.confirm.checked || !phone.brand || !phone.model || !/^[1-9]\d*$/.test(phone.storage_gb ?? "") || !phone.color)
@@ -140,7 +124,7 @@
         if (phone.battery_health == null && phone.platform === "ios") throw Error("Enter iPhone battery health.");
         phone.battery_unavailable = phone.platform === "android" && phone.battery_health == null;
       }
-      return {p_receipt_id:receiptId,p_imei:row.scanned,p_context_token:row.preview.context_token,p_reason:reason,
+      return {p_receipt_id:receiptId,p_imei:row.capturedImei,p_context_token:row.preview.context_token,p_reason:reason,
         p_previous_reference:row.reference.hidden ? null : row.reference.value.trim()||null,
         p_legacy_confirmed:!row.legacy.hidden&&row.confirm.checked,p_phone:phone,p_request_id:crypto.randomUUID()};
     }
@@ -167,7 +151,7 @@
               throw Error("Save could not be confirmed. Retry this line.");
             row.saved = true;++saved;
             tell(row,"Saved");
-            hooks.afterSave(result.receipt);
+            hooks.afterSave(result.receipt,row.capturedImei,row.preview.imei);
           } catch(error) {
             if (current !== generation) break;
             if (error.code === "40001") resetReview(row);
@@ -181,33 +165,28 @@
         if (current === generation && saved) hooks.refresh();
       }
     }
-    add.addEventListener("click", () => {if (available()) addRow().imei.focus();});
-    load.addEventListener("click", () => {
+    add.addEventListener("click", () => {
       if (!available() || pending()) return;
-      const values = paste.value.split(/[\n\r\t,;]+/).map(value => value.trim()).filter(Boolean);
-      if (!values.length) return;
-      const empty = rows.find(row => !row.imei.value.trim() && !row.saved);
-      for (const [index,value] of values.entries()) {
-        const row = index === 0 && empty ? empty : addRow();
-        row.imei.value = value;resetReview(row);
-        if (!validImei(value)) tell(row,"Enter a 15-digit IMEI.",true);
+      const phone = hooks.connectedPhone();
+      if(!validImei(phone?.imei)){
+        notice.textContent="Connect an unlocked phone to the Cable Reader.";
+        controls();
+        return;
       }
-      paste.value="";controls();
-    });
-    reviewAll.addEventListener("click",async () => {
-      const current = generation;
-      for (const row of [...rows]) {
-        if (current !== generation || !available() || pending()) break;
-        if (row.imei.value.trim() && !ready(row) && !row.saved) await review(row,false);
+      if(hasPhone(phone.imei)){
+        notice.textContent="This phone is already in the bulk tray.";
+        return;
       }
+      notice.textContent="";
+      void review(addRow(phone));
     });
     save.addEventListener("click", () => void saveLines([...rows]));
     return {
+      hasPhone: value => hasPhone(value),
       update() {
         const next = hooks.receipt()?.id || null;
         if (next !== receiptId) {
-          ++generation;receiptId=next;rows=[];body.replaceChildren();paste.value="";notice.textContent="";
-          if (receiptId && hooks.maySave()) addRow();
+          ++generation;receiptId=next;rows=[];body.replaceChildren();notice.textContent="";
         }
         controls();
       }

@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
   <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
-  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-entry-1">
+  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-cable-entry-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261119-stage-change-parts-1"></script>
   <script defer src="js/rpc-capabilities.js?v=20261223-rma-correction-1"></script>
@@ -22,8 +22,8 @@
   <script defer src="js/part-notifications.js?v=20261220-pending-parts-badge-2"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
   <script defer src="js/customer-rma.js?v=20261128-rma-receipts-1"></script>
-  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-entry-1"></script>
-  <script defer src="js/rma-receipts.js?v=20261223-rma-entry-1"></script>
+  <script defer src="js/rma-bulk-entry.js?v=20261223-rma-cable-entry-1"></script>
+  <script defer src="js/rma-receipts.js?v=20261223-rma-cable-entry-1"></script>
 </head>
 <body class="app-page">
   <div class="app-shell">
@@ -49,7 +49,7 @@
             <span aria-hidden="true">↓</span><strong>RMA Received</strong><small>Log a customer delivery</small>
           </button>
           <button class="rma-view" type="button" data-rma-view="entry" aria-pressed="false" aria-controls="rma-entry-panel" data-capability="view" data-search-read-only>
-            <span aria-hidden="true">▤</span><strong>RMA Entry</strong><small>Single and bulk IMEI entry</small>
+            <span aria-hidden="true">▤</span><strong>RMA Entry</strong><small>Single and bulk Cable Reader entry</small>
           </button>
         </nav>
         <section class="panel rma-panel" id="rma-received-panel" aria-labelledby="rma-received-title">
@@ -118,10 +118,6 @@
               <button id="rma-use-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only disabled>Use connected phone</button>
               <button id="rma-retry-cable" class="secondary-button" type="button" data-capability="view" data-search-read-only>Read phone again</button>
             </div>
-            <form id="rma-lookup" class="rma-controls">
-              <label>IMEI<input id="rma-imei" type="text" inputmode="numeric" maxlength="15" autocomplete="off" pattern="[0-9]{15}" placeholder="Scan 15-digit IMEI" data-capability="view" data-search-read-only required></label>
-              <button class="secondary-button" type="submit" data-capability="view" data-search-read-only>Review phone</button>
-            </form>
             <dl id="rma-preview" class="rma-preview" hidden></dl>
             <form id="rma-save-phone" hidden>
               <p id="rma-saved-case" class="rma-status" hidden></p>
@@ -151,10 +147,7 @@
           <section id="rma-bulk-workspace" class="rma-entry-card" aria-labelledby="rma-bulk-title" data-capability="entry" data-capability-page="stock_received" hidden>
             <header class="rma-section-header"><h2 id="rma-bulk-title">Bulk RMA IMEI entry</h2></header>
             <div class="rma-controls rma-bulk-controls">
-              <label>Paste IMEIs<textarea rows="2" data-rma-bulk-paste placeholder="One IMEI per line" disabled></textarea></label>
-              <button type="button" class="secondary-button" data-rma-bulk-load disabled>Add pasted lines</button>
-              <button type="button" class="secondary-button" data-rma-bulk-add disabled>Add scan line</button>
-              <button type="button" class="secondary-button" data-rma-bulk-review disabled>Review lines</button>
+              <button type="button" class="secondary-button" data-rma-bulk-add disabled>Add connected phone</button>
               <button type="button" class="primary-button" data-rma-bulk-save disabled>Save reviewed lines</button>
             </div>
             <p class="rma-status" data-rma-bulk-status role="status" aria-live="polite"></p>

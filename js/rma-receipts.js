@@ -38,6 +38,7 @@
       const body=document.createElement("dd");
       title.textContent=label;
       body.textContent=value??"—";
+      if(label==="IMEI"&&validImei(value))body.dataset.glCopyIdentifier="";
       wrapper.append(title,body);
       return wrapper;
     }));
@@ -57,7 +58,7 @@
   const customerNotice=byId("rma-customer-notice");
   const receivedOn=byId("rma-receipt-date"),qty=byId("rma-receipt-qty"),receiptNotice=byId("rma-receipt-notice");
   const receiptSelect=byId("rma-entry-receipt"),progress=byId("rma-receipt-progress");
-  const workspace=byId("rma-phone-workspace"),lookup=byId("rma-lookup"),imei=byId("rma-imei");
+  const workspace=byId("rma-phone-workspace");
   const preview=byId("rma-preview"),phoneForm=byId("rma-save-phone"),legacy=byId("rma-legacy-fields");
   const entryNotice=byId("rma-entry-notice"),readerStatus=byId("rma-cable-status"),useCable=byId("rma-use-cable");
   const report=byId("rma-case-report"),viewButtons=[...document.querySelectorAll("[data-rma-view]")];
@@ -68,16 +69,17 @@
   const canSave=()=>canWork()&&allowed("entry");
   let bulkUnlock;
   const bulk=window.GREENLOOP_RMA_BULK_ENTRY.mount(byId("rma-bulk-workspace"),{
-    rpc,validateReceipt,verifyPreview,maySave:canSave,receipt:()=>selected,busy:()=>writeBusy,
+    rpc,validateReceipt,verifyPreview,connectedPhone,cableFields,maySave:canSave,receipt:()=>selected,busy:()=>writeBusy,
     setBusy(active) {
       if (active) bulkUnlock=setLockedControls(true);
       else {bulkUnlock?.();bulkUnlock=null;}
       writeBusy=active;
-      useCable.disabled=active||!connectedPhone();
+      useCable.disabled=active||!selected?.remaining||!canWork()||!connectedPhone();
     },
-    afterSave(receipt) {
+    afterSave(receipt, capturedImei, canonicalImei) {
       selected=receipt;pendingOptions=pendingOptions.filter(row=>row.id!==receipt.id);
-      clearReview();drawSelection();
+      if(!receipt.remaining||cableReading?.imei===capturedImei||review?.data.imei===canonicalImei)clearReview();
+      drawSelection();
     },
     refresh:committed,
   });
@@ -163,7 +165,11 @@
     const empty=byId("rma-select-to-enter");
     empty.hidden=Boolean(selected?.remaining);
     empty.textContent=selected?"This receipt is complete. Select another pending receipt.":"Select a pending customer receipt.";
-    useCable.disabled=writeBusy||!connectedPhone();
+    syncReaderControls();
+  }
+
+  function syncReaderControls() {
+    useCable.disabled=!canWork()||writeBusy||lookupBusy||!selected?.remaining||!connectedPhone();
     bulk.update();
   }
 
@@ -204,17 +210,16 @@
   }
   function clearReview(message="") {
     ++previewVersion;
-    review=phoneCommand=null;lookupBusy=false;
+    review=phoneCommand=cableReading=null;lookupBusy=false;
     facts(preview,[]);
     phoneForm.reset();phoneForm.hidden=true;
     status(entryNotice,message);
   }
   function selectReceipt(row) {
-    selected=row;imei.value="";cableReading=null;
+    selected=row;
     clearReview();drawSelection();
     if(currentView==="entry"&&row?.remaining) {
       beginCable();
-      imei.focus();
       useConnected(false);
     }
   }
@@ -236,7 +241,7 @@
     }
   }
   function setLockedControls(locked) {
-    const controls=[...receiptForm.elements,...customerForm.elements,...lookup.elements,...phoneForm.elements,receiptSelect,...viewButtons];
+    const controls=[...receiptForm.elements,...customerForm.elements,...phoneForm.elements,receiptSelect,useCable,...viewButtons];
     const prior=controls.map(control=>[control,control.disabled]);
     if(locked)for(const control of controls)control.disabled=true;
     return ()=>{for(const [control,disabled] of prior)control.disabled=disabled;};
@@ -319,18 +324,24 @@
     if(!source[data?.kind]||!validImei(data.imei)||!/^[a-f0-9]{32}$/.test(data.context_token)||
       validateReceipt(data.receipt).id!==receiptId)throw Error("The phone preview could not be verified.");
   }
-  async function reviewPhone() {
-    if(!canWork()||!selected?.remaining||writeBusy||!validImei(imei.value))return;
-    const scanned=imei.value,receiptId=selected.id;
-    clearReview("Checking IMEI…");
+  async function reviewPhone(phone) {
+    if(!canWork()||!selected?.remaining||writeBusy||!validImei(phone?.imei))return;
+    const scanned=phone.imei,receiptId=selected.id;
+    clearReview("Reviewing the connected phone…");
+    cableReading={...phone};
     const ticket=previewVersion;
-    lookupBusy=true;
+    lookupBusy=true;syncReaderControls();
     try{
       const data=await rpc("preview_rma_receipt_phone_v1",{p_receipt_id:receiptId,p_imei:scanned});
       if(ticket!==previewVersion||!canWork())return;
       verifyPreview(data,receiptId);
       selected=data.receipt;
       drawSelection();
+      if(bulk.hasPhone(data.imei)){
+        clearReview("This phone is already in the bulk tray.");
+        syncReaderControls();
+        return;
+      }
       review={data,scanned,receiptId};
       drawPhoneInfo(data);
       const isLegacy=data.kind==="legacy"&&!data.already_saved;
@@ -349,30 +360,37 @@
       status(entryNotice);
       if(!phoneForm.hidden&&!data.already_saved)field(phoneForm,isLegacy?"model":"reason").focus();
     }catch(error){if(ticket===previewVersion&&canWork())status(entryNotice,error.message||"IMEI could not be reviewed.",true);}
-    finally{if(ticket===previewVersion)lookupBusy=false;}
+    finally{if(ticket===previewVersion){lookupBusy=false;syncReaderControls();}}
   }
-  function useConnected(explicit,phone=connectedPhone()) {
-    if(!canWork()||currentView!=="entry"||!selected?.remaining||writeBusy||!validImei(phone?.imei))return;
-    if(!explicit&&(document.activeElement?.closest("#rma-bulk-workspace")||phone.imei===lastSaved||imei.value&&imei.value!==phone.imei))return;
-    cableReading=phone;
-    if(imei.value===phone.imei&&review){
-      if(!phoneCommand){fillLegacy(phone,false);drawPhoneInfo(review.data);}
+  function useConnected(explicit) {
+    const phone=connectedPhone();
+    if(!canWork()||currentView!=="entry"||!selected?.remaining||writeBusy||!phone)return;
+    if(!explicit&&(document.activeElement?.closest("#rma-bulk-workspace")||
+      phone.imei===lastSaved||cableReading&&cableReading.imei!==phone.imei))return;
+    if(bulk.hasPhone(phone.imei)){
+      if(explicit)status(entryNotice,"This phone is already in the bulk tray.",true);
       return;
     }
-    if(lookupBusy&&imei.value===phone.imei)return;
-    imei.value=phone.imei;
-    void reviewPhone();
+    if(cableReading?.imei===phone.imei){
+      if(!phoneCommand){
+        cableReading={...phone};
+        if(review){fillLegacy(phone,false);drawPhoneInfo(review.data);}
+      }
+      if(review||lookupBusy)return;
+    }
+    void reviewPhone(phone);
   }
-  window.addEventListener("greenloop:device",event=>{
+  window.addEventListener("greenloop:device",()=>{
     if(!canWork()||currentView!=="entry")return;
-    useCable.disabled=!validImei(event.detail?.imei);
-    status(readerStatus,event.detail?.imei?"Connected phone · "+event.detail.imei:"Connect an unlocked phone");
-    useConnected(false,event.detail);
+    const phone=connectedPhone();
+    status(readerStatus,phone?"Connected phone · "+phone.imei:"Connect an unlocked phone");
+    syncReaderControls();
+    useConnected(false);
   });
   window.addEventListener("greenloop:device-reader-status",event=>{
     if(!canWork())return;
     const {state,message}=event.detail||{};
-    useCable.disabled=!connectedPhone();
+    syncReaderControls();
     status(readerStatus,message||"Cable Reader ready",state==="offline");
   });
   useCable.addEventListener("click",()=>useConnected(true));
@@ -381,19 +399,16 @@
     window.dispatchEvent(new Event("greenloop:retry-device"));
   });
   receiptSelect.addEventListener("change",()=>selectReceipt(pendingOptions.find(row=>row.id===receiptSelect.value)||null));
-  imei.addEventListener("input",()=>{
-    imei.value=imei.value.replace(/\D/g,"").slice(0,15);
-    if(cableReading?.imei!==imei.value)cableReading=null;
-    clearReview();
-  });
-  lookup.addEventListener("submit",event=>{event.preventDefault();void reviewPhone();});
   phoneForm.addEventListener("input",()=>{phoneCommand=null;});
   field(phoneForm,"platform").addEventListener("change",event=>{
     field(phoneForm,"brand").value=event.target.value==="ios"?"Apple":"";
   });
   phoneForm.addEventListener("submit",async event=>{
     event.preventDefault();
-    if(!canSave()||!review||writeBusy||selected?.id!==review.receiptId)return;
+    if(!canSave()||!review||writeBusy||selected?.id!==review.receiptId||cableReading?.imei!==review.scanned)return;
+    if(bulk.hasPhone(review.data.imei)){
+      status(entryNotice,"Save this phone from the bulk tray.",true);return;
+    }
     const fields=cableFields(cableReading);
     if(!legacy.hidden)for(const key of ["platform","brand","model","storage_gb","color","battery_health","serial","region"]){
       fields[key]=field(phoneForm,key).value.trim()||null;
@@ -404,14 +419,13 @@
       p_legacy_confirmed:field(phoneForm,"legacy_confirmed").checked,p_phone:fields,p_request_id:crypto.randomUUID()};
     const unlock=setLockedControls(true),ticket=previewVersion;
     let focusNext=false;
-    writeBusy=true;bulk.update();
+    writeBusy=true;syncReaderControls();
     status(entryNotice,"Saving phone…");
     try{
       const result=await rpc("save_rma_receipt_phone_v1",phoneCommand);
       if(ticket!==previewVersion||!canSave())return;
       if(!result?.id||validateReceipt(result.receipt).id!==selected.id)throw Error("Save could not be confirmed. Retry the same phone.");
       selected=result.receipt;lastSaved=review.scanned;
-      imei.value="";cableReading=null;
       clearReview(lastSaved+" saved. "+(selected.remaining?selected.remaining+" remaining.":"Receipt complete."));
       pendingOptions=pendingOptions.filter(row=>row.id!==selected.id);
       drawSelection();
@@ -422,9 +436,8 @@
       if(error.code==="40001"){clearReview();status(entryNotice,error.message,true);}
       else status(entryNotice,error.message||"Save could not be confirmed. Retry the same phone.",true);
     }finally{
-      writeBusy=false;unlock();bulk.update();
-      useCable.disabled=!connectedPhone();
-      if(focusNext&&canWork()&&selected?.remaining)imei.focus();
+      writeBusy=false;unlock();syncReaderControls();
+      if(focusNext&&!useCable.disabled)useCable.focus();
     }
   });
   for(const button of viewButtons)button.addEventListener("click",()=>switchView(button.dataset.rmaView));
@@ -434,7 +447,7 @@
     if(customerDialog.open)customerDialog.close();
     customerForm.reset();status(customerNotice);
     selected=null;pendingOptions=[];receiptCommand=null;cableReading=null;lastSaved="";
-    receiptForm.reset();receiptForm.hidden=true;imei.value="";
+    receiptForm.reset();receiptForm.hidden=true;
     customerField.replaceChildren(option("Select customer",""));
     receiptSelect.replaceChildren(option("Select receipt",""));
     receivedPanel.querySelector("[data-receipt-rows]").replaceChildren();
