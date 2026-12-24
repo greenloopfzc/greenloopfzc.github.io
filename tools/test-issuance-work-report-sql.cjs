@@ -3,7 +3,8 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("n
 const {PGlite}=require(process.env.PGLITE_MODULE||"@electric-sql/pglite");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
-const install=read("supabase/migrations/20261224_445_issuance_parts_services.sql",root);
+const install=read("supabase/migrations/20261224_445_issuance_parts_services.sql");
+const historyInstall=read("supabase/migrations/20261224_446_issuance_requirements_history.sql",root);
 const roles=read("supabase/migrations/20261104_244_report_section_access.sql");
 const body=(name)=>{
  const tail=roles.slice(roles.indexOf("create or replace function greenloop_private."+name+"("));
@@ -43,7 +44,7 @@ async function setup(db){
     if current_setting('fixture.office',true)='locked' then raise exception 'Office required' using errcode='42501'; end if; end$$;
   create table public.devices(id uuid primary key,imei_1 text,model text,storage_gb integer,color text,deleted_at timestamptz,serial_number text);
   create table public.jobs(id uuid primary key,device_id uuid,receiving_batch_id uuid,supplier_id uuid,current_status text,deleted_at timestamptz);
-  create table public.initial_qc_inspections(id uuid primary key,job_id uuid);
+  create table public.initial_qc_inspections(id uuid primary key,job_id uuid,device_id uuid,inspected_at timestamptz);
   create table public.initial_qc_part_requirements(job_id uuid,inspection_id uuid,part_name text,quantity_required integer,status text);
   create table public.initial_qc_findings(inspection_id uuid,check_item text,issue_found boolean);
   create table public.receiving_batches(id uuid primary key,supplier_id uuid,batch_number text,invoice_number text,planned_quantity integer);
@@ -76,7 +77,8 @@ async function setup(db){
     fixture_id(1,case when n<=88 then 1 else 2 end),
     case when n%2=0 then 'initial_qc_pending' else 'laboratory_pending' end,
     case when n=121 then now() end from generate_series(1,122)n;
-  insert into initial_qc_inspections select fixture_id(5,n),fixture_id(4,n) from generate_series(1,122)n;
+  insert into initial_qc_inspections select fixture_id(5,n),fixture_id(4,n),fixture_id(3,n),'2026-12-17T07:48:28Z'::timestamptz
+    from generate_series(1,122)n;
   insert into greenloop_private.qc_saved_issuance select fixture_id(4,n),fixture_id(3,n),fixture_id(5,n),
     case when n%2=0 then 'awaiting_issuance' else 'issued' end,
     '2026-12-01T21:00Z'::timestamptz+n*interval '1 minute' from generate_series(1,122)n;
@@ -148,7 +150,48 @@ const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JS
    await assert.rejects(readReport(filter,50,report.snapshot),{code:"40001"});
    await db.exec("set role anon");
    await assert.rejects(readReport(),{code:"42501"});
-   console.log("PASS",windows?"CRLF":"LF","canonical batches, saved parts and services, filters, 50-row pages, full export, permissions and rollback");
+   await db.exec(`
+     reset role;
+     update initial_qc_part_requirements set part_name='Housing (4G)',quantity_required=1,status='not_required'
+       where inspection_id=fixture_id(5,89);
+     insert into initial_qc_part_requirements values(fixture_id(4,89),fixture_id(5,89),'Diagnostic Battery',1,'not_required');
+     update initial_qc_findings set issue_found=false where inspection_id=fixture_id(5,89);
+     insert into initial_qc_inspections values
+       (fixture_id(5,189),fixture_id(4,89),fixture_id(3,89),'2026-12-16T07:00Z'),
+       (fixture_id(5,190),fixture_id(4,190),fixture_id(3,89),'2026-12-15T07:00Z');
+     insert into initial_qc_findings values(fixture_id(5,189),'Diagnosis',true),(fixture_id(5,190),'Polish',true);
+     insert into initial_qc_part_requirements values
+       (fixture_id(4,89),fixture_id(5,189),'Prior part',1,'identified'),
+       (fixture_id(4,190),fixture_id(5,190),'Different job part',1,'identified');
+   `);
+   const brokenHistory=historyInstall.replace("commit;",()=>"do $$begin raise exception 'Fixture late history failure'; end$$;");
+   await assert.rejects(db.exec(brokenHistory),/Fixture late history failure/);
+   await db.exec("rollback");
+   assert.equal(await rpc(db,"get_issuance_work_report_version"),"20261224-issuance-work-report-1");
+   const prior=await readReport(filter);
+   assert.deepEqual(prior.rows[1].parts,[]);
+   assert.deepEqual(prior.rows[1].services,[]);
+   const historySource=windows?historyInstall.replace(/\n/g,"\r\n"):historyInstall;
+   await db.exec(historySource);
+   await db.exec(windows?historyInstall:historyInstall.replace(/\n/g,"\r\n"));
+   assert.equal(await rpc(db,"get_issuance_work_history_version"),"20261224-issuance-work-history-1");
+   const current=await readReport(filter);
+   assert.equal(current.part_units,prior.part_units);
+   assert.equal(current.service_count,prior.service_count);
+   assert.deepEqual(current.rows[1].parts,[]);
+   assert.deepEqual(current.rows[1].services,[]);
+   assert.deepEqual(current.rows[1].requirement_history,[
+     {same_inspection:true,inspected_at:"2026-12-17T07:48:28+00:00",services:[],parts:[
+       {name:"Diagnostic Battery",quantity:1,status:"not_required"},{name:"Housing (4G)",quantity:1,status:"not_required"}]},
+     {same_inspection:false,inspected_at:"2026-12-16T07:00:00+00:00",services:["Diagnosis"],parts:[
+       {name:"Prior part",quantity:1,status:"identified"}]}
+   ]);
+   assert(!Object.hasOwn(current.rows[1],"device_id"));
+   assert.deepEqual((await exportReport(filter,current.snapshot)).rows[1],current.rows[1]);
+   await assert.rejects(exportReport(filter,prior.snapshot),{code:"40001"});
+   await db.exec("update initial_qc_part_requirements set quantity_required=2 where part_name='Prior part'");
+   await assert.rejects(exportReport(filter,current.snapshot),{code:"40001"});
+   console.log("PASS",windows?"CRLF":"LF","Housing and Diagnostic Battery restored to report and export, earlier QC isolated by job, active totals, permissions and atomic replay");
   }finally{await db.close();}
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

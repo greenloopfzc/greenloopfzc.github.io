@@ -7,7 +7,7 @@ const Zip=require(path.join(source,"js/vendor/jszip-3.10.1.min.js"));
 const {PDFDocument}=require(path.join(source,"js/vendor/pdf-lib-1.17.1.min.js"));
 const raw=read("reports.html",root);
 const html=raw.replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
-const css=["styles","appearance","parts-usage-report"].map(name=>read("css/"+name+".css")).join("\n")+read("css/issuance-work-report.css",root);
+const css=["styles","appearance","parts-usage-report"].map(name=>read("css/"+name+".css")).join("\n")+read("css/issuance-work-report.css");
 const view="report_issuance_work",search="issuance_work_search",download="issuance_work_download";
 
 async function test(browser,width,mode){
@@ -26,7 +26,7 @@ async function test(browser,width,mode){
  try{
   await page.goto("https://fixture.test/reports.html?report=issuance_work");
   await page.addStyleTag({content:css});
-  await page.addScriptTag({content:read("js/permission-catalog.js",root)});
+  await page.addScriptTag({content:read("js/permission-catalog.js")});
   await page.evaluate(({view,search,download,mode})=>{
    document.documentElement.dataset.mode=mode;
    document.documentElement.dataset.design="neumorphism";
@@ -47,7 +47,10 @@ async function test(browser,width,mode){
     serial_number:n===59?"WIFI-SERIAL":null,color:"Black",storage_gb:128,supplier_code:second?"SUP-07":"SUP-06",supplier_name:"Protected Supplier",
     batch_number:second?"BATCH-2026-0002":"BATCH-2026-0001",receipt_quantity:second?2:342,
     invoice_number:second?"INV-002":"INV-001",batch_id:second?"batch-2":"batch-1",supplier_id:second?"sup-2":"sup-1",
-    parts:[{name:"Screen",quantity:2}],services:["Polish"],saved_at:"2026-12-20T23:00:00Z",state:n%2===0?"issued":"awaiting_issuance"});
+    parts:n===2?[]:[{name:"Screen",quantity:2}],services:n===2?[]:["Polish"],
+    requirement_history:n===2?[{same_inspection:true,inspected_at:"2026-12-17T07:48:28Z",
+      parts:[{name:"Housing (4G)",quantity:1,status:"not_required"},{name:"Diagnostic Battery",quantity:1,status:"not_required"}],services:[]},
+      {same_inspection:false,inspected_at:"2026-12-16T07:00:00Z",parts:[],services:["Diagnosis"]}]:[],saved_at:"2026-12-20T23:00:00Z",state:n%2===0?"issued":"awaiting_issuance"});
    const stock=Array.from({length:57},(_,i)=>make(i+1)).concat([make(58,true),make(59,true)]);
    const catalogue={suppliers:[{supplier_id:"sup-1",supplier_code:"SUP-06",supplier_name:"Protected Supplier"},
      {supplier_id:"sup-2",supplier_code:"SUP-07",supplier_name:"Protected Supplier"}],
@@ -83,13 +86,17 @@ async function test(browser,width,mode){
    };
   });
   await page.addScriptTag({content:read("js/issuance-work-report.js",root)});
-  await page.addScriptTag({content:read("js/reports.js",root)});
+  await page.addScriptTag({content:read("js/reports.js")});
   const report=page.locator(".issuance-work-report"),body=report.locator("tbody");
   await report.getByText("1–50 of 59").waitFor();
   assert.equal(await page.evaluate(()=>__catalogueReads),0);
   assert.equal(await body.locator("tr").count(),50);
   assert.equal(await body.getByText("Protected Supplier").count(),0);
   assert.equal(await body.getByText("SUP-06-(342)",{exact:true}).count(),50);
+  const savedExample=body.locator("tr").filter({hasText:"399900000000002"});
+  await savedExample.getByText(/Housing \(4G\) × 1 \(No longer required\)/).waitFor();
+  await savedExample.getByText(/Diagnostic Battery × 1 \(No longer required\)/).waitFor();
+  assert.match(await savedExample.locator(".iwr-work").nth(1).textContent(),/Earlier 1st QC[\s\S]*Diagnosis/);
   await report.getByLabel("Supplier",{exact:true}).selectOption("sup-1");
   await report.getByText("1–50 of 57").waitFor();
   await report.getByLabel("Stock / Batch",{exact:true}).selectOption("batch-1");
@@ -113,6 +120,10 @@ async function test(browser,width,mode){
    assert.equal(exported.file.rows.length,57);
    assert.equal(exported.file.rows[0][1],"399900000000001");
    assert.equal(exported.file.rows.at(-1)[1],"399900000000057");
+   const savedExample=exported.file.rows[1];
+   assert.match(savedExample[8],/Housing \(4G\) × 1 \(No longer required\)/);
+   assert.match(savedExample[8],/Diagnostic Battery × 1 \(No longer required\)/);
+   assert.match(savedExample[9],/Diagnosis/);
    const bytes=fs.readFileSync(await saved.path());
    if(kind==="excel"){
     const zipped=await Zip.loadAsync(bytes);
@@ -121,6 +132,8 @@ async function test(browser,width,mode){
     assert.match(xml,/399900000000057/);
     assert.match(xml,/Screen × 2/);
     assert.match(xml,/Polish/);
+    assert.match(xml,/Housing \(4G\) × 1 \(No longer required\)/);
+    assert.match(xml,/Diagnostic Battery × 1 \(No longer required\)/);
    }else{
     assert((await PDFDocument.load(bytes)).getPageCount()>=2);
    }

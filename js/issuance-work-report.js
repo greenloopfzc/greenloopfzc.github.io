@@ -8,13 +8,22 @@
   const downloadCapability = "issuance_work_download";
   const statuses = {awaiting_issuance: "Awaiting issuance", issued: "Transferred"};
   const headers = ["S.No", "IMEI / Serial", "Model", "GB", "Color", "Supplier", "Stock / Batch", "Invoice",
-    "Parts needed", "Services needed", "Saved date · UAE", "Issuance status"];
+    "Parts requirements", "Service requirements", "Saved date · UAE", "Issuance status"];
   const can = capability => window.GREENLOOP_CAN?.(capability,"reports") === true;
   const allowed = () => can("view") && can(viewCapability);
   const esc = value => String(value ?? "").replace(/[&<>"']/g,ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const empty = "Not recorded";
   const count = value => Number.isSafeInteger(value) && value >= 0;
   const text = value => typeof value === "string" && value.trim().length > 0;
+  const historyStatus = {not_required:"No longer required",cancelled:"Cancelled"};
+  const validParts = parts => Array.isArray(parts) && parts.every(part =>
+    text(part?.name) && count(part.quantity) && part.quantity > 0);
+  const validServices = services => Array.isArray(services) && services.every(text);
+  const validHistory = entries => Array.isArray(entries) && entries.every(entry =>
+    entry && typeof entry.same_inspection === "boolean" &&
+    (entry.inspected_at === null || Number.isFinite(Date.parse(entry.inspected_at))) &&
+    validParts(entry.parts) && entry.parts.every(part => part.status === null || text(part.status)) &&
+    validServices(entry.services));
   const filterKeys = ["supplier_id","batch_id","invoice","model","state"];
   let root,host,filters,catalogue,report,controller,exporting = false;
 
@@ -39,9 +48,8 @@
     }
     if (data.rows.some(row => !row || row.imei != null && typeof row.imei !== "string" ||
         row.serial_number != null && typeof row.serial_number !== "string" || !Number.isFinite(Date.parse(row.saved_at)) ||
-        !Object.hasOwn(statuses,row.state) || !Array.isArray(row.parts) ||
-        row.parts.some(part => !text(part?.name) || !count(part.quantity) || part.quantity === 0) ||
-        !Array.isArray(row.services) || row.services.some(service => !text(service)))) {
+        !Object.hasOwn(statuses,row.state) || !validParts(row.parts) || !validServices(row.services) ||
+        !validHistory(row.requirement_history))) {
       throw Error("Some saved Issuance requirements could not be verified.");
     }
     if (!exportMode && !offset) {
@@ -80,13 +88,26 @@
     options("state",Object.entries(statuses),"All saved");
   }
   function selectedSummary() {
-    return [["Phones",report.total],["Required part units",report.part_units],["Required services",report.service_count]];
+    return [["Phones",report.total],["Current plan part units",report.part_units],["Current plan services",report.service_count]];
+  }
+  function workText(row,key) {
+    const part = key === "parts";
+    const name = value => part ? value.name+" × "+value.quantity : value;
+    const current = row[key].map(name);
+    const past = row.requirement_history.filter(entry => entry[key].length).flatMap(entry => {
+      const label=entry.same_inspection ? "Previously saved" : "Earlier 1st QC";
+      const date=entry.inspected_at ? " · "+window.GREENLOOP_REPORT_DOWNLOADS.date(entry.inspected_at) : "";
+      return [label+date,...entry[key].map(value=>{
+        const status=part ? historyStatus[value.status] : null;
+        return name(value)+(status ? " ("+status+")" : "");
+      })];
+    });
+    return [...current,...past].join("\n") || "None saved";
   }
   function cells(row,index,names) {
     return [index,row.imei||row.serial_number||empty,row.model||empty,row.storage_gb??empty,row.color||empty,supplierLabel(row,names),
       receiptLabel(row.batch_number,row.receipt_quantity),row.invoice_number||empty,
-      row.parts.map(item => item.name+" × "+item.quantity).join("\n")||"None saved",
-      row.services.join("\n")||"None saved",window.GREENLOOP_REPORT_DOWNLOADS.date(row.saved_at),statuses[row.state]];
+      workText(row,"parts"),workText(row,"services"),window.GREENLOOP_REPORT_DOWNLOADS.date(row.saved_at),statuses[row.state]];
   }
   function withNames(data) {
     return data.names_allowed && window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true;
