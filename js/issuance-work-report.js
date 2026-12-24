@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const title = "Stock Parts & Services";
+  const title = "Issuance Parts & Services";
   const pageSize = 50;
   const downloadPageSize = 500;
   const viewCapability = "report_issuance_work";
@@ -53,7 +53,7 @@
         !data.filters || Object.keys(data.filters).length!==Object.keys(filters).length ||
         Object.entries(filters).some(([key,value])=>data.filters[key]!==value) ||
         data.rows.length!==Math.min(limit,Math.max(0,data.total-offset))) {
-      throw Error("The Stock Parts & Services report response could not be verified.");
+      throw Error("The Issuance Parts & Services report response could not be verified.");
     }
     if (data.rows.some(row=>!row || row.imei!=null&&typeof row.imei!=="string" ||
         row.serial_number!=null&&typeof row.serial_number!=="string" || !text(row.stage) ||
@@ -83,17 +83,20 @@
         numericColumns:[0,2,3,4,5],columnWeights:[.5,3,1,1,1,1.4],columnWidths:[8,42,12,14,14,20]}
     ];
   }
+  function renderRequirementSummary(table) {
+    const rows=table.rows.map(row=>"<tr>"+row.map((value,i)=>
+      i===1 ? '<th scope="row">'+esc(value)+'</th>' : "<td>"+number(value)+"</td>").join("")+"</tr>").join("");
+    return '<section class="iwr-requirement-summary"><h3>'+table.title+'</h3>'+
+      '<div class="iwr-summary-scroll" role="region" aria-label="'+table.title+' table" tabindex="0">'+
+      '<table aria-label="'+table.title+'" data-no-serial data-no-table-filters data-preserve-table-layout>'+
+      '<thead><tr>'+table.headers.map(label=>'<th scope="col">'+label+'</th>').join("")+'</tr></thead>'+
+      '<tbody>'+(rows || '<tr><td colspan="'+table.headers.length+'">No saved requirements for this selection.</td></tr>')+
+      '</tbody></table></div></section>';
+  }
   function drawRequirementSummaries() {
-    find("[data-iwr-requirement-summaries]").innerHTML=summaryTables(report).map(table=>{
-      const rows=table.rows.map(row=>"<tr>"+row.map((value,i)=>
-        i===1 ? '<th scope="row">'+esc(value)+'</th>' : "<td>"+number(value)+"</td>").join("")+"</tr>").join("");
-      return '<section class="iwr-requirement-summary"><h3>'+table.title+'</h3>'+
-        '<div class="iwr-summary-scroll" role="region" aria-label="'+table.title+' table" tabindex="0">'+
-        '<table aria-label="'+table.title+'" data-no-serial data-no-table-filters data-preserve-table-layout>'+
-        '<thead><tr>'+table.headers.map(label=>'<th scope="col">'+label+'</th>').join("")+'</tr></thead>'+
-        '<tbody>'+(rows || '<tr><td colspan="'+table.headers.length+'">No saved requirements for this selection.</td></tr>')+
-        '</tbody></table></div></section>';
-    }).join("");
+    const [parts,services]=summaryTables(report);
+    find("[data-iwr-parts-summary]").innerHTML=renderRequirementSummary(parts);
+    find("[data-iwr-services-summary]").innerHTML=renderRequirementSummary(services);
   }
   function verifyCatalogue(data) {
     const options=data?.catalogue;
@@ -212,7 +215,8 @@
   function clearRows() {
     find("[data-iwr-phone-rows]").replaceChildren();
     find("[data-iwr-summary]").replaceChildren();
-    find("[data-iwr-requirement-summaries]").replaceChildren();
+    find("[data-iwr-parts-summary]").replaceChildren();
+    find("[data-iwr-services-summary]").replaceChildren();
     find("[data-iwr-range]").textContent="";
     find("[data-iwr-scope]").textContent="";
     find("[data-iwr-back]").hidden=true;
@@ -329,14 +333,15 @@
       '<button type="button" class="secondary-button" data-iwr-reset data-capability="'+searchCapability+'" data-capability-page="reports" data-search-read-only>Clear filters</button>'+
       '<button type="button" class="secondary-button" data-iwr-refresh data-capability="'+viewCapability+'" data-capability-page="reports" data-search-read-only>Refresh</button></div>'+
       '<p role="status" data-iwr-catalogue-notice hidden></p>'+
-      '<div class="pug-summary" data-iwr-summary></div><p role="status" data-iwr-notice hidden></p>'+
+      '<div class="pug-summary" data-iwr-summary></div>'+
+      '<div class="iwr-requirement-summaries" data-iwr-parts-summary></div><p role="status" data-iwr-notice hidden></p>'+
       '<div class="iwr-downloads">'+window.GREENLOOP_REPORT_DOWNLOADS.buttons("data-iwr-output","reports",downloadCapability)+'</div>'+
       '<div class="iwr-scope"><h3 data-iwr-scope></h3><button type="button" class="secondary-button" data-iwr-back data-search-read-only hidden>Back to all phones</button></div>'+
       '<div class="pug-scroll" role="region" aria-label="Stock phone work" tabindex="0"><table data-no-serial data-no-table-filters data-preserve-table-layout>'+
       '<thead><tr>'+headers.map(heading=>'<th scope="col">'+esc(heading)+'</th>').join("")+'</tr></thead><tbody data-iwr-phone-rows></tbody></table></div>'+
       '<div class="iwr-pager"><button type="button" class="secondary-button" data-iwr-prev data-search-read-only>Previous</button>'+
       '<span data-iwr-range aria-live="polite"></span><button type="button" class="secondary-button" data-iwr-next data-search-read-only>Next</button></div>'+
-      '<div class="iwr-requirement-summaries" data-iwr-requirement-summaries></div>';
+      '<div class="iwr-requirement-summaries" data-iwr-services-summary></div>';
     host.replaceChildren(root);
     root.addEventListener("change",event=>{
       const field=event.target;

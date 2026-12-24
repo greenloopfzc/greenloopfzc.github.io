@@ -94,7 +94,7 @@
     esim_stock:{title:"eSIM Stock",description:"",columns:[]},
     lab_qc_handover:{title:"Handover Reports",description:"",columns:[]},
     activity_log:{title:"Activity Log",description:"",columns:[]},
-    issuance_work:{title:"Stock Parts & Services",description:"Saved requirements and recorded issues across the selected stock.",columns:[]},
+    issuance_work:{title:"Issuance Parts & Services",description:"Saved requirements and recorded issues across the selected stock.",columns:[]},
     stock_grade_analysis:{title:"Stock Grade & Work Analysis",description:"Initial QC GL grades and required Glass / Polish by supplier, stock / batch or invoice.",columns:[]},
     parts_usage: {title:"Parts Usage Report",description:"Supplier and batch-wise parts issued and installed on each model, with exact IMEI details.",columns:[]},
     stock_parts_cost: {title:"Stock Parts Cost",description:"Supplier, invoice and batch parts cost with phone and part breakdown. Missing prices remain explicit.",columns:[]},

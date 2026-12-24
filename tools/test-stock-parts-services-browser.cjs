@@ -144,6 +144,13 @@ async function test(browser,width,mode){
   assert.equal(await report.getByText("Original stock received",{exact:true}).locator("..").locator("strong").innerText(),"342");
   assert.match(await parts.innerText(),/Diagnostic Battery/);
   assert.match(await services.innerText(),/Cleaning/);
+  assert.equal(await page.locator('[data-report="issuance_work"] .report-tab-label').innerText(),"Issuance Parts & Services");
+  await report.getByRole("table",{name:"Parts Summary"}).waitFor();
+  assert.equal(await report.getAttribute("aria-label"),"Issuance Parts & Services");
+  assert(await report.locator("[data-iwr-parts-summary]").evaluate(node=>
+    node.previousElementSibling.matches("[data-iwr-summary]") &&
+    !!(node.compareDocumentPosition(node.parentElement.querySelector("[data-iwr-phone-rows]")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+
 
   await report.getByRole("button",{name:"Next",exact:true}).click();
   await report.getByText("51–"+Math.min(100,matchCount)+" of "+matchCount).waitFor();
