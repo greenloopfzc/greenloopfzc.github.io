@@ -40,3 +40,24 @@
 .iwr-requirement-summary th:nth-child(2) { text-align: left; }
 .iwr-requirement-summary th[scope="row"] { text-align: left; overflow-wrap: anywhere; }
 .iwr-requirement-summary tbody tr:last-child > * { border-bottom: 0; }
+
+.iwr-scope { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.iwr-scope h3:empty { display: none; }
+.iwr-pending-card {
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid #a76536;
+  border-radius: 14px;
+  background: #fce5ce;
+  color: #522b14;
+  text-align: center;
+  cursor: pointer;
+}
+.iwr-pending-card strong { font-size: 1.45rem; }
+.iwr-pending-card:disabled { opacity: .65; cursor: default; }
+.iwr-pending-card[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.iwr-summary-scroll { overflow-x: auto; }
+.iwr-requirement-summary table { min-width: 410px; }
+.iwr-requirement-summaries { grid-template-columns: minmax(0, 1fr); }

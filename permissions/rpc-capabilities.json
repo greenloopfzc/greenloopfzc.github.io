@@ -1,6 +1,9 @@
 {
   "version": "20261105-stock-consistency-1",
   "rpcs": {
+    "get_stock_parts_services_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true},
+    "get_stock_parts_services_page_v1": {"page": "reports", "capability": "report_issuance_work", "read": true},
+    "export_stock_parts_services_page_v1": {"page": "reports", "capability": "issuance_work_download", "read": true},
     "get_issuance_work_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true},
     "get_issuance_work_page_v2": {"page": "reports", "capability": "report_issuance_work", "read": true},
     "export_issuance_work_page_v2": {"page": "reports", "capability": "issuance_work_download", "read": true},
@@ -4661,6 +4664,9 @@
   },
   "get_issuance_work_report_v1": {"page": "reports", "capability": "report_issuance_work", "read": true},
   "export_issuance_work_report_v1": {"page": "reports", "capability": "issuance_work_download", "read": true},
+  "get_stock_parts_services_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true},
+  "get_stock_parts_services_page_v1": {"page": "reports", "capability": "report_issuance_work", "read": true},
+  "export_stock_parts_services_page_v1": {"page": "reports", "capability": "issuance_work_download", "read": true},
   "get_issuance_work_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true},
   "get_issuance_work_page_v2": {"page": "reports", "capability": "report_issuance_work", "read": true},
   "export_issuance_work_page_v2": {"page": "reports", "capability": "issuance_work_download", "read": true}

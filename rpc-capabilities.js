@@ -327,7 +327,7 @@
 })(typeof window!=="undefined"?window:globalThis);
 
 (function(root){
-  const reads={"get_issuance_work_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true}, "get_issuance_work_page_v2": {"page": "reports", "capability": "report_issuance_work", "read": true}, "export_issuance_work_page_v2": {"page": "reports", "capability": "issuance_work_download", "read": true}};
+  const reads={"get_stock_parts_services_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true}, "get_stock_parts_services_page_v1": {"page": "reports", "capability": "report_issuance_work", "read": true}, "export_stock_parts_services_page_v1": {"page": "reports", "capability": "issuance_work_download", "read": true}, "get_issuance_work_catalog_v1": {"page": "reports", "capability": "issuance_work_search", "read": true}, "get_issuance_work_page_v2": {"page": "reports", "capability": "report_issuance_work", "read": true}, "export_issuance_work_page_v2": {"page": "reports", "capability": "issuance_work_download", "read": true}};
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs,reads);
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES,reads);
 })(typeof window!=="undefined"?window:globalThis);
