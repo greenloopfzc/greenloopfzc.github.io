@@ -3,6 +3,7 @@
 
   const title = "Issuance Parts & Services";
   const pageSize = 50;
+  const downloadPageSize = 500;
   const viewCapability = "report_issuance_work";
   const searchCapability = "issuance_work_search";
   const downloadCapability = "issuance_work_download";
@@ -25,7 +26,7 @@
     validParts(entry.parts) && entry.parts.every(part => part.status === null || text(part.status)) &&
     validServices(entry.services));
   const filterKeys = ["supplier_id","batch_id","invoice","model","state"];
-  let root,host,filters,catalogue,report,controller,exporting = false;
+  let root,host,filters,catalogue,catalogueRequest,catalogueNames,report,controller,exporting = false;
 
   const find = selector => root.querySelector(selector);
   function receiptLabel(code,quantity) {
@@ -37,13 +38,13 @@
   }
   const number = n => n.toLocaleString("en-GB");
 
-  function validate(data,offset,expected,exportMode) {
+  function validate(data,offset,expected,limit) {
     if (!data || !count(data.total) || !count(data.part_units) || !count(data.service_count) ||
         typeof data.names_allowed !== "boolean" || !Array.isArray(data.rows) ||
         !/^[0-9a-f]{32}$/.test(data.snapshot) || data.offset !== offset || expected && data.snapshot !== expected ||
         !data.filters || Object.keys(data.filters).length !== Object.keys(filters).length ||
         Object.entries(filters).some(([key,value]) => data.filters[key] !== value) ||
-        data.rows.length !== (exportMode ? data.total : Math.min(pageSize,Math.max(0,data.total-offset)))) {
+        data.rows.length !== Math.min(limit,Math.max(0,data.total-offset))) {
       throw Error("The Issuance report response could not be verified.");
     }
     if (data.rows.some(row => !row || row.imei != null && typeof row.imei !== "string" ||
@@ -52,16 +53,18 @@
         !validHistory(row.requirement_history))) {
       throw Error("Some saved Issuance requirements could not be verified.");
     }
-    if (!exportMode && !offset) {
-      const options=data.catalogue;
-      if (!options || !Array.isArray(options.suppliers) || options.suppliers.some(row => !text(row?.supplier_id) || !text(row.supplier_code)) ||
-          !Array.isArray(options.batches) || options.batches.some(row => !text(row?.batch_id) || !text(row.batch_number)) ||
-          !Array.isArray(options.invoices) || options.invoices.some(value => !text(value)) ||
-          !Array.isArray(options.models) || options.models.some(value => !text(value))) {
-        throw Error("The report filters could not be verified.");
-      }
-    }
     return data;
+  }
+  function verifyCatalogue(data) {
+    const options=data?.catalogue;
+    if (typeof data?.names_allowed!=="boolean" || !options ||
+        !Array.isArray(options.suppliers) || options.suppliers.some(row => !text(row?.supplier_id) || !text(row.supplier_code)) ||
+        !Array.isArray(options.batches) || options.batches.some(row => !text(row?.batch_id) || !text(row.batch_number)) ||
+        !Array.isArray(options.invoices) || options.invoices.some(value => !text(value)) ||
+        !Array.isArray(options.models) || options.models.some(value => !text(value))) {
+      throw Error("The report filters could not be verified.");
+    }
+    return options;
   }
   function note(message="",error=false) {
     const node=find("[data-iwr-notice]");
@@ -77,7 +80,9 @@
     field.replaceChildren(new Option(placeholder,""),...choices);
     field.value=selected;
   }
-  function renderFilters(showNames) {
+  function renderFilters() {
+    if(!catalogue)return;
+    const showNames=catalogueNames&&window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true;
     const {suppliers,batches,invoices,models}=catalogue;
     options("supplier_id",suppliers.map(row => [row.supplier_id,supplierLabel(row,showNames)]),"All suppliers");
     const batchesInScope=batches.filter(row => !filters.supplier_id || row.supplier_id===filters.supplier_id);
@@ -114,7 +119,7 @@
   }
   function draw() {
     const names=withNames(report);
-    if(catalogue)renderFilters(names);
+
     find("[data-iwr-summary]").innerHTML=selectedSummary().map(([label,n]) =>
       "<div><span>"+label+"</span><strong>"+number(n)+"</strong></div>").join("");
     find("tbody").innerHTML=report.rows.length ? report.rows.map((row,i) =>
@@ -154,17 +159,47 @@
     controls();
     note("Loading saved Issuance requirements…");
     try {
-      const data=await rpc("get_issuance_work_report_v1",{p_filters:{...filters},p_offset:offset,p_expected:expected},request.signal);
+      const data=await rpc("get_issuance_work_page_v2",{p_filters:{...filters},p_offset:offset,p_expected:expected},request.signal);
       if(controller!==request || !root || !allowed())return;
-      report=validate(data,offset,expected,false);
-      if(data.catalogue)catalogue=data.catalogue;
+      report=validate(data,offset,expected,pageSize);
       draw();
       note();
     } catch(error) {
-      if(controller===request && root && allowed())note(error.message||"The report could not load. Use Refresh to retry.",true);
+      if(controller===request && root && allowed()){
+        const timeout=error.code==="57014" || /statement timeout/i.test(error.message||"");
+        note(timeout?"The report took too long. Choose a supplier or batch, or use Refresh.":error.message||"Use Refresh to retry the report.",true);
+      }
     } finally {
       if(controller===request){controller=null;controls();}
     }
+  }
+  async function loadCatalogue() {
+    if(!root || !allowed() || !can(searchCapability))return;
+    catalogueRequest?.abort();
+    const request=new AbortController();
+    catalogueRequest=request;
+    const status=find("[data-iwr-catalogue-notice]");
+    status.textContent="";
+    status.hidden=true;
+    try {
+      const data=await rpc("get_issuance_work_catalog_v1",{},request.signal);
+      if(catalogueRequest!==request || !root || !allowed() || !can(searchCapability))return;
+      catalogue=verifyCatalogue(data);
+      catalogueNames=data.names_allowed;
+      renderFilters();
+    } catch(error) {
+      if(catalogueRequest===request && root && allowed()){
+        status.textContent="Filters could not load. Use Refresh to retry.";
+        status.hidden=false;
+      }
+    } finally {
+      if(catalogueRequest===request){catalogueRequest=null;controls();}
+    }
+  }
+  function refresh() {
+    if(exporting)return;
+    void loadCatalogue();
+    return load();
   }
   async function download(kind) {
     if(!report?.total || controller || !allowed() || !can(downloadCapability))return;
@@ -177,12 +212,21 @@
     controls();
     note("Preparing the complete report…");
     try {
-      const response=await rpc("export_issuance_work_report_v1",{p_filters:{...filters},p_expected:selected.snapshot},request.signal);
-      if(!keep())return;
-      const data=validate(response,0,selected.snapshot,true);
+      const rows=[];
+      for(let offset=0;offset<selected.total;offset+=downloadPageSize){
+        if(!keep())return;
+        const response=await rpc("export_issuance_work_page_v2",
+          {p_filters:{...filters},p_offset:offset,p_expected:selected.snapshot},request.signal);
+        if(!keep())return;
+        const data=validate(response,offset,selected.snapshot,downloadPageSize);
+        if(data.total!==selected.total || withNames(data)!==names)
+          throw Error("Saved Issuance requirements changed. Refresh the report before continuing.");
+        rows.push(...data.rows);
+        note("Preparing download · "+number(rows.length)+" of "+number(selected.total));
+      }
       const scope=filterKeys.map(key => filters[key] && find('[name="'+key+'"]').selectedOptions[0]?.textContent).filter(Boolean);
       const file={title,subtitle:scope.join(" · ")||"All saved Issuance requirements",
-        headers,rows:data.rows.map((row,i)=>cells(row,i+1,withNames(data))),
+        headers,rows:rows.map((row,i)=>cells(row,i+1,names)),
         summaryRows:selectedSummary().map(([label,total])=>label+" · "+number(total)),
         numericColumns:[0,3],columnWeights:[.45,1.28,1.15,.48,.74,1.32,1.4,1,2,1.76,.9,.88],wrapWords:true};
       await window.GREENLOOP_REPORT_DOWNLOADS.output(kind,file,keep,"reports",downloadCapability);
@@ -206,11 +250,12 @@
     root.setAttribute("aria-label",title);
     const filtersMarkup=[["supplier_id","Supplier"],["batch_id","Stock / Batch"],["invoice","Invoice"],
       ["model","Model"],["state","Issuance status"]].map(([key,label])=>
-      '<label>'+label+'<select aria-label="'+label+'" name="'+key+'" data-capability="'+searchCapability+'" data-capability-page="reports" data-search-read-only></select></label>'
+      '<label>'+label+'<select aria-label="'+label+'" name="'+key+'" data-capability="'+searchCapability+'" data-capability-page="reports" data-search-read-only><option value="">All</option></select></label>'
     ).join("");
     root.innerHTML='<div class="pug-filters">'+filtersMarkup+
       '<button type="button" class="secondary-button" data-iwr-reset data-capability="'+searchCapability+'" data-capability-page="reports" data-search-read-only>Clear filters</button>'+
       '<button type="button" class="secondary-button" data-iwr-refresh data-capability="'+viewCapability+'" data-capability-page="reports" data-search-read-only>Refresh</button></div>'+
+      '<p role="status" data-iwr-catalogue-notice hidden></p>'+
       '<div class="pug-summary" data-iwr-summary></div><p role="status" data-iwr-notice hidden></p>'+
       '<div class="iwr-downloads">'+window.GREENLOOP_REPORT_DOWNLOADS.buttons("data-iwr-output","reports",downloadCapability)+'</div>'+
       '<div class="pug-scroll" role="region" aria-label="Saved Issuance requirements" tabindex="0"><table data-no-serial data-no-table-filters data-preserve-table-layout>'+
@@ -227,19 +272,21 @@
       }
       if(field.value)filters[field.name]=field.value;
       else delete filters[field.name];
-      renderFilters(withNames(report||{}));
+      renderFilters();
       void load();
     });
-    find("[data-iwr-reset]").onclick=()=>{filters={};renderFilters(withNames(report||{}));void load();};
-    find("[data-iwr-refresh]").onclick=()=>void load();
+    find("[data-iwr-reset]").onclick=()=>{filters={};renderFilters();void load();};
+    find("[data-iwr-refresh]").onclick=()=>void refresh();
     find("[data-iwr-prev]").onclick=()=>{if(report?.offset)void load(report.offset-pageSize,report.snapshot);};
     find("[data-iwr-next]").onclick=()=>{if(report && report.offset+pageSize<report.total)void load(report.offset+pageSize,report.snapshot);};
     for(const button of root.querySelectorAll("[data-iwr-output]"))button.onclick=()=>void download(button.dataset.iwrOutput);
-    void load();
+    void refresh();
   }
   function unmount() {
     controller?.abort();
-    controller=null;
+    catalogueRequest?.abort();
+    controller=catalogueRequest=null;
+    catalogueNames=false;
     if(root){root.remove();window.GREENLOOP_REPORT_DOWNLOADS?.close();}
     root=host=report=catalogue=null;
     filters={};
@@ -251,5 +298,5 @@
     unmount();
     if(target?.isConnected && allowed() && window.GREENLOOP_ACTIVE_REPORT==="issuance_work")mount(target);
   });
-  window.GREENLOOP_ISSUANCE_WORK={mount,unmount,refresh:()=>load()};
+  window.GREENLOOP_ISSUANCE_WORK={mount,unmount,refresh};
 })();

@@ -4,7 +4,8 @@ const {PGlite}=require(process.env.PGLITE_MODULE||"@electric-sql/pglite");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
 const install=read("supabase/migrations/20261224_445_issuance_parts_services.sql");
-const historyInstall=read("supabase/migrations/20261224_446_issuance_requirements_history.sql",root);
+const historyInstall=read("supabase/migrations/20261224_446_issuance_requirements_history.sql");
+const pageInstall=read("supabase/migrations/20261224_447_issuance_report_page_reads.sql",root);
 const roles=read("supabase/migrations/20261104_244_report_section_access.sql");
 const body=(name)=>{
  const tail=roles.slice(roles.indexOf("create or replace function greenloop_private."+name+"("));
@@ -51,10 +52,15 @@ async function setup(db){
   create table public.suppliers(id uuid primary key,supplier_code text,company_name text);
   create table greenloop_private.qc_saved_issuance(job_id uuid primary key,device_id uuid,inspection_id uuid,state text,saved_at timestamptz);
   create table greenloop_private.srp_receipts(original_batch_id uuid,replacement_batch_id uuid);
-  create function public.is_initial_qc_service(text) returns boolean language sql immutable as $$select $1 in ('Polish','Diagnosis')$$;
+  create table greenloop_private.qc_service_options(name text,initial_qc boolean);
+  insert into greenloop_private.qc_service_options values('Diagnosis',true),('Lab-only service',false);
   create function fixture_id(kind integer,n integer) returns uuid language sql immutable as
     $$select ('00000000-0000-0000-'||lpad(kind::text,4,'0')||'-'||lpad(n::text,12,'0'))::uuid$$;
  `);
+ const serviceSource=read("supabase/migrations/20261028_213_qc_work_options.sql");
+ const classifier=serviceSource.split("\n").find(line=>line.startsWith("create or replace function public.is_initial_qc_service("));
+ assert(classifier);
+ await db.exec(classifier);
  await db.exec(body("rp_cap_allowed"));
  await db.exec(`
   create function greenloop_private.pf_cap(p text,c text) returns void language plpgsql stable as $$begin
@@ -191,7 +197,74 @@ const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JS
    await assert.rejects(exportReport(filter,prior.snapshot),{code:"40001"});
    await db.exec("update initial_qc_part_requirements set quantity_required=2 where part_name='Prior part'");
    await assert.rejects(exportReport(filter,current.snapshot),{code:"40001"});
-   console.log("PASS",windows?"CRLF":"LF","Housing and Diagnostic Battery restored to report and export, earlier QC isolated by job, active totals, permissions and atomic replay");
+   await assert.rejects(db.exec(pageInstall.replace("commit;",()=>"do $$begin raise exception 'Fixture late page failure'; end$$;")),/Fixture late page failure/);
+   await db.exec("rollback");
+   assert.equal(await rpc(db,"get_issuance_work_history_version"),"20261224-issuance-work-history-1");
+   const pageSource=windows?pageInstall.replace(/\n/g,"\r\n"):pageInstall;
+   await db.exec(pageSource);
+   await db.exec(windows?pageInstall:pageInstall.replace(/\n/g,"\r\n"));
+   assert.equal(await rpc(db,"get_issuance_work_page_reads_version"),"20261224-issuance-page-reads-1");
+   const page=(filter={},offset=0,expected=null)=>rpc(db,"get_issuance_work_page_v2",filter,offset,expected);
+   const exportPage=(filter,offset,expected)=>rpc(db,"export_issuance_work_page_v2",filter,offset,expected);
+   const catalogue=()=>rpc(db,"get_issuance_work_catalog_v1");
+   const newer=await page(filter);
+   assert.equal(newer.total,90);
+   assert.equal(newer.rows.length,50);
+   assert.equal(newer.part_units,current.part_units);
+   assert.equal(newer.service_count,current.service_count);
+   assert.equal(newer.rows[1].requirement_history[1].parts[0].quantity,2);
+   assert.deepEqual((await exportPage(filter,0,newer.snapshot)).rows[1],newer.rows[1]);
+   assert.deepEqual((await readReport(filter)).rows,newer.rows);
+   assert.equal((await exportReport(filter,newer.snapshot)).rows.length,90);
+   assert.equal((await catalogue()).catalogue.batches.length,2);
+   await cap(db,["view","report_issuance_work"]);
+   await assert.rejects(catalogue(),{code:"42501"});
+   assert.equal((await page()).total,120);
+   await assert.rejects(exportPage({},0,newer.snapshot),{code:"42501"});
+   await cap(db,full);
+   await db.exec(`
+     with batch as(select * from generate_series(4,33) n)
+     insert into receiving_batches select fixture_id(2,n),fixture_id(1,case when n%2=0 then 1 else 2 end),
+       'BATCH-'||n,'INV-'||n,250 from batch;
+     insert into devices select fixture_id(3,n),lpad((399800000000000+n)::text,15,'0'),
+       'iPhone 13',128,'Black',null,null from generate_series(1000,6999)n;
+     insert into jobs select fixture_id(4,n),fixture_id(3,n),fixture_id(2,4+n%30),fixture_id(1,1),
+       'laboratory_pending',null from generate_series(1000,6999)n;
+     insert into initial_qc_inspections select fixture_id(5,n),fixture_id(4,n),fixture_id(3,n),
+       '2026-12-17T07:48:28Z'::timestamptz from generate_series(1000,6999)n;
+     insert into initial_qc_inspections select fixture_id(6,n),fixture_id(4,n),fixture_id(3,n),
+       '2026-12-16T07:00Z'::timestamptz from generate_series(1000,6999)n;
+     insert into greenloop_private.qc_saved_issuance select fixture_id(4,n),fixture_id(3,n),fixture_id(5,n),'issued',
+       '2026-12-17T07:48:28Z'::timestamptz+n*interval '1 second' from generate_series(1000,6999)n;
+     insert into initial_qc_part_requirements select fixture_id(4,n),fixture_id(5,n),
+       part,1,'requested' from generate_series(1000,6999)n cross join unnest(array['Screen','Battery','Housing (4G)']) part;
+     insert into initial_qc_part_requirements select fixture_id(4,n),fixture_id(6,n),
+       part,1,'not_required' from generate_series(1000,6999)n cross join unnest(array['Battery','Glass']) part;
+     insert into initial_qc_findings select fixture_id(5,n),item,true from generate_series(1000,6999)n
+       cross join unnest(array['Cleaning','Polish','Diagnosis','Screen','Glass','Battery','Housing (4G)']) item;
+     insert into initial_qc_findings select fixture_id(6,n),'Testing',true from generate_series(1000,6999)n;
+     create index fixture_findings_inspection on initial_qc_findings(inspection_id);
+     create index fixture_parts_job on initial_qc_part_requirements(job_id);
+     analyze;
+     set statement_timeout='3s';
+   `);
+   const timed=async(label,read)=>{
+     const start=performance.now(),data=await read();
+     console.log(windows?"CRLF":"LF",label,Math.round(performance.now()-start)+" ms");
+     return data;
+   };
+   assert.equal((await timed("stock filter options",catalogue)).catalogue.batches.length,32);
+   const big=await timed("6,120 saved phones / 50 displayed",()=>page());
+   assert.equal(big.total,6120);
+   assert.equal(big.rows.length,50);
+   const first=await timed("first 500 download rows",()=>exportPage({},0,big.snapshot));
+   const end=await timed("final download page",()=>exportPage({},6000,big.snapshot));
+   assert.equal(first.rows.length,500);
+   assert.equal(end.rows.length,120);
+   assert.equal(first.rows[0].requirement_history[0].parts.length,2);
+   await db.exec("update initial_qc_part_requirements set quantity_required=2 where inspection_id=fixture_id(6,1000) and part_name='Glass'");
+   await assert.rejects(exportPage({},500,big.snapshot),{code:"40001"});
+   console.log("PASS",windows?"CRLF":"LF","history, permissions, large report, bounded pages, and off-page change detection");
   }finally{await db.close();}
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

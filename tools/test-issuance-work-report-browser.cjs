@@ -13,6 +13,8 @@ const view="report_issuance_work",search="issuance_work_search",download="issuan
 async function test(browser,width,mode){
  const page=await browser.newPage({acceptDownloads:true,viewport:{width,height:960}});
  page.setDefaultTimeout(8000);
+ const matchCount=width>1000?507:57;
+ const lastImei="39990000000"+String(matchCount).padStart(4,"0");
  const errors=[];
  page.on("pageerror",error=>errors.push(error.message));
  await page.context().route("**/*",route=>{
@@ -27,13 +29,14 @@ async function test(browser,width,mode){
   await page.goto("https://fixture.test/reports.html?report=issuance_work");
   await page.addStyleTag({content:css});
   await page.addScriptTag({content:read("js/permission-catalog.js")});
-  await page.evaluate(({view,search,download,mode})=>{
+  await page.evaluate(({view,search,download,mode,matchCount})=>{
    document.documentElement.dataset.mode=mode;
    document.documentElement.dataset.design="neumorphism";
    window.__caps=["view",view,search,download,"report_device_details"];
    window.__requests=[];
    window.__outputs=[];
-   window.__stale=false;
+   window.__staleAt=null;
+   window.__timeout=true;
    window.__delayRead=false;
    window.GREENLOOP_CAN=(cap,p)=>p==="reports"&&__caps.includes(cap);
    window.GREENLOOP_PAGE_ACCESS={pageKey:"reports"};
@@ -43,15 +46,15 @@ async function test(browser,width,mode){
    window.GREENLOOP_CAN_VIEW_PARTNER_NAMES=false;
    window.GREENLOOP_CONFIG={supabaseUrl:"https://fixture.test",supabaseAnonKey:"fixture"};
    window.supabase={};
-   const make=(n,second=false)=>({imei:n===59?null:"39990000000"+String(n).padStart(4,"0"),model:second?"iPhone 15":"iPhone 13",
-    serial_number:n===59?"WIFI-SERIAL":null,color:"Black",storage_gb:128,supplier_code:second?"SUP-07":"SUP-06",supplier_name:"Protected Supplier",
+   const make=(n,second=false)=>({imei:n===matchCount+2?null:"39990000000"+String(n).padStart(4,"0"),model:second?"iPhone 15":"iPhone 13",
+    serial_number:n===matchCount+2?"WIFI-SERIAL":null,color:"Black",storage_gb:128,supplier_code:second?"SUP-07":"SUP-06",supplier_name:"Protected Supplier",
     batch_number:second?"BATCH-2026-0002":"BATCH-2026-0001",receipt_quantity:second?2:342,
     invoice_number:second?"INV-002":"INV-001",batch_id:second?"batch-2":"batch-1",supplier_id:second?"sup-2":"sup-1",
     parts:n===2?[]:[{name:"Screen",quantity:2}],services:n===2?[]:["Polish"],
     requirement_history:n===2?[{same_inspection:true,inspected_at:"2026-12-17T07:48:28Z",
       parts:[{name:"Housing (4G)",quantity:1,status:"not_required"},{name:"Diagnostic Battery",quantity:1,status:"not_required"}],services:[]},
       {same_inspection:false,inspected_at:"2026-12-16T07:00:00Z",parts:[],services:["Diagnosis"]}]:[],saved_at:"2026-12-20T23:00:00Z",state:n%2===0?"issued":"awaiting_issuance"});
-   const stock=Array.from({length:57},(_,i)=>make(i+1)).concat([make(58,true),make(59,true)]);
+   const stock=Array.from({length:matchCount},(_,i)=>make(i+1)).concat([make(matchCount+1,true),make(matchCount+2,true)]);
    const catalogue={suppliers:[{supplier_id:"sup-1",supplier_code:"SUP-06",supplier_name:"Protected Supplier"},
      {supplier_id:"sup-2",supplier_code:"SUP-07",supplier_name:"Protected Supplier"}],
     batches:[{batch_id:"batch-1",supplier_id:"sup-1",batch_number:"BATCH-2026-0001",receipt_quantity:342,invoice_number:"INV-001"},
@@ -62,21 +65,26 @@ async function test(browser,width,mode){
     auth:{getSession:async()=>({data:{session:{user:{id:"fixture"}}}})},
     async rpc(name,args,options){
      if(name==="has_role")return {data:true};
-     if(!["get_issuance_work_report_v1","export_issuance_work_report_v1"].includes(name))throw Error("Unexpected RPC "+name);
+     if(!["get_issuance_work_catalog_v1","get_issuance_work_page_v2","export_issuance_work_page_v2"].includes(name))throw Error("Unexpected RPC "+name);
      __requests.push({name,args});
+     if(name==="get_issuance_work_catalog_v1")return {data:{catalogue,names_allowed:false}};
+     if(name==="get_issuance_work_page_v2"&&__timeout){
+       __timeout=false;
+       return {error:{code:"57014",message:"canceling statement due to statement timeout"}};
+     }
      if(__delayRead){
        await new Promise(resolve=>setTimeout(resolve,350));
        if(options.signal.aborted)return {error:{message:"Aborted"}};
      }
      const exportMode=name.startsWith("export_");
-     if(exportMode&&__stale)return {error:{code:"40001",message:"Saved Issuance requirements changed. Refresh the report before continuing."}};
+     if(exportMode&&__staleAt===args.p_offset)return {error:{code:"40001",message:"Saved Issuance requirements changed. Refresh the report before continuing."}};
      const rows=stock.filter(row=>Object.entries(args.p_filters).every(([key,value])=>row[keys[key]||key]===value));
      const offset=args.p_offset||0;
      return {data:{filters:args.p_filters,offset,total:rows.length,part_units:rows.length*2,service_count:rows.length,
-      names_allowed:false,catalogue,snapshot:"a".repeat(32),rows:exportMode?rows:rows.slice(offset,offset+50)}};
+      names_allowed:false,snapshot:"a".repeat(32),rows:rows.slice(offset,offset+(exportMode?500:50))}};
     }
    });
-  },{view,search,download,mode});
+  },{view,search,download,mode,matchCount});
   await page.addScriptTag({content:read("js/report-downloads.js")});
   await page.evaluate(()=>{
    const output=GREENLOOP_REPORT_DOWNLOADS.output;
@@ -88,8 +96,11 @@ async function test(browser,width,mode){
   await page.addScriptTag({content:read("js/issuance-work-report.js",root)});
   await page.addScriptTag({content:read("js/reports.js")});
   const report=page.locator(".issuance-work-report"),body=report.locator("tbody");
-  await report.getByText("1–50 of 59").waitFor();
+  await report.getByText("The report took too long. Choose a supplier or batch, or use Refresh.").waitFor();
   assert.equal(await page.evaluate(()=>__catalogueReads),0);
+  assert.equal(await body.locator("tr").count(),0);
+  await report.getByLabel("Supplier",{exact:true}).selectOption("sup-1");
+  await report.getByText("1–50 of "+matchCount).waitFor();
   assert.equal(await body.locator("tr").count(),50);
   assert.equal(await body.getByText("Protected Supplier").count(),0);
   assert.equal(await body.getByText("SUP-06-(342)",{exact:true}).count(),50);
@@ -97,29 +108,30 @@ async function test(browser,width,mode){
   await savedExample.getByText(/Housing \(4G\) × 1 \(No longer required\)/).waitFor();
   await savedExample.getByText(/Diagnostic Battery × 1 \(No longer required\)/).waitFor();
   assert.match(await savedExample.locator(".iwr-work").nth(1).textContent(),/Earlier 1st QC[\s\S]*Diagnosis/);
-  await report.getByLabel("Supplier",{exact:true}).selectOption("sup-1");
-  await report.getByText("1–50 of 57").waitFor();
   await report.getByLabel("Stock / Batch",{exact:true}).selectOption("batch-1");
-  await report.getByText("1–50 of 57").waitFor();
+  await report.getByText("1–50 of "+matchCount).waitFor();
   await report.getByLabel("Invoice",{exact:true}).selectOption("INV-001");
-  await report.getByText("1–50 of 57").waitFor();
+  await report.getByText("1–50 of "+matchCount).waitFor();
   await report.getByRole("button",{name:"Next",exact:true}).click();
-  await report.getByText("51–57 of 57").waitFor();
-  assert.equal(await body.locator("tr").count(),7);
+  await report.getByText("51–"+Math.min(100,matchCount)+" of "+matchCount).waitFor();
+  assert.equal(await body.locator("tr").count(),Math.min(50,matchCount-50));
   assert.equal(await body.locator("tr").first().locator("td").first().innerText(),"51");
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   if(width<500)assert(await report.getByRole("region").evaluate(node=>node.scrollWidth>node.clientWidth));
 
   for(const [button,kind,ext] of [["Download Excel","excel",".xlsx"],["Download PDF","pdf",".pdf"]]){
-   const result=page.waitForEvent("download");
+   const before=await page.evaluate(()=>__requests.filter(r=>r.name==="export_issuance_work_page_v2").length);
+   const result=page.waitForEvent("download",{timeout:25000});
    await report.getByRole("button",{name:button,exact:true}).click();
    const saved=await result;
    assert(saved.suggestedFilename().endsWith(ext));
    const exported=await page.evaluate(()=>__outputs.at(-1));
    assert.equal(exported.kind,kind);
-   assert.equal(exported.file.rows.length,57);
+   assert.equal(exported.file.rows.length,matchCount);
    assert.equal(exported.file.rows[0][1],"399900000000001");
-   assert.equal(exported.file.rows.at(-1)[1],"399900000000057");
+   assert.equal(exported.file.rows.at(-1)[1],lastImei);
+   const offsets=await page.evaluate(before=>__requests.filter(r=>r.name==="export_issuance_work_page_v2").slice(before).map(r=>r.args.p_offset),before);
+   assert.deepEqual(offsets,matchCount>500?[0,500]:[0]);
    const savedExample=exported.file.rows[1];
    assert.match(savedExample[8],/Housing \(4G\) × 1 \(No longer required\)/);
    assert.match(savedExample[8],/Diagnostic Battery × 1 \(No longer required\)/);
@@ -129,7 +141,7 @@ async function test(browser,width,mode){
     const zipped=await Zip.loadAsync(bytes);
     const xml=await zipped.file("xl/worksheets/sheet1.xml").async("string");
     assert.match(xml,/<c r="B8" t="inlineStr"[^>]*><is><t xml:space="preserve">399900000000001<\/t>/);
-    assert.match(xml,/399900000000057/);
+    assert(xml.includes(lastImei));
     assert.match(xml,/Screen × 2/);
     assert.match(xml,/Polish/);
     assert.match(xml,/Housing \(4G\) × 1 \(No longer required\)/);
@@ -138,7 +150,7 @@ async function test(browser,width,mode){
     assert((await PDFDocument.load(bytes)).getPageCount()>=2);
    }
   }
-  await page.evaluate(()=>__stale=true);
+  await page.evaluate(offset=>__staleAt=offset,matchCount>500?500:0);
   await report.getByRole("button",{name:"Download Excel",exact:true}).click();
   await report.getByText(/Saved Issuance requirements changed/).waitFor();
   assert(await report.getByRole("button",{name:"Download Excel",exact:true}).isDisabled());
@@ -147,7 +159,7 @@ async function test(browser,width,mode){
     __caps=["view",view,"report_device_details"];
     window.dispatchEvent(new Event("greenloop:permissions-changed"));
   },{view});
-  await report.getByText("1–50 of 59").waitFor();
+  await report.getByText("1–50 of "+(matchCount+2)).waitFor();
   assert(await report.getByLabel("Supplier",{exact:true}).isDisabled());
   assert.equal(await report.getByRole("button",{name:"Download Excel",exact:true}).count(),0);
   await page.evaluate(()=>__delayRead=true);
@@ -157,7 +169,7 @@ async function test(browser,width,mode){
   await page.waitForTimeout(425);
   assert.equal(await report.count(),0);
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,mode,"Reports entry, stock filters, 50-row pages, full PDF and Excel, snapshot and access cancellation");
+  console.log("PASS",width,mode,"timeout recovery, independent filters, 50-row history, paged full PDF and Excel, snapshot and access cancellation");
  }finally{await page.close();}
 }
 (async()=>{
