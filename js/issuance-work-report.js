@@ -53,7 +53,40 @@
         !validHistory(row.requirement_history))) {
       throw Error("Some saved Issuance requirements could not be verified.");
     }
+    if (!validSummary(data.part_summary,data.total) || !validSummary(data.service_summary,data.total) ||
+        data.part_summary.some(row=>!count(row.required_qty) || row.required_qty<row.phones) ||
+        data.part_summary.reduce((sum,row)=>sum+row.required_qty,0)!==data.part_units ||
+        (data.service_count>0)!==(data.service_summary.length>0) ||
+        data.service_summary.reduce((sum,row)=>sum+row.phones,0)>data.service_count) {
+      throw Error("The Issuance requirements summaries could not be verified.");
+    }
     return data;
+  }
+  function validSummary(rows,total) {
+    return Array.isArray(rows) && rows.every(row => text(row?.name) &&
+      count(row.phones) && row.phones > 0 && row.phones <= total) &&
+      new Set(rows.map(row=>row.name)).size === rows.length;
+  }
+  function summaryTables(data) {
+    return [
+      {title:"Required Parts Summary",sheetName:"Parts Summary",headers:["S.No","Part","Phones","Required Qty"],
+        rows:data.part_summary.map((row,i)=>[i+1,row.name,row.phones,row.required_qty]),
+        numericColumns:[0,2,3],columnWeights:[.5,3,1,1],columnWidths:[8,44,15,18]},
+      {title:"Required Services Summary",sheetName:"Services Summary",headers:["S.No","Service","Phones"],
+        rows:data.service_summary.map((row,i)=>[i+1,row.name,row.phones]),
+        numericColumns:[0,2],columnWeights:[.5,3,1],columnWidths:[8,44,15]}
+    ];
+  }
+  function drawRequirementSummaries() {
+    find("[data-iwr-requirement-summaries]").innerHTML=summaryTables(report).map(table=>{
+      const rows=table.rows.map(row=>"<tr>"+row.map((value,i)=>
+        i===1 ? '<th scope="row">'+esc(value)+'</th>' : "<td>"+number(value)+"</td>").join("")+"</tr>").join("");
+      return '<section class="iwr-requirement-summary"><h3>'+table.title+'</h3>'+
+        '<table aria-label="'+table.title+'" data-no-serial data-no-table-filters data-preserve-table-layout>'+
+        '<thead><tr>'+table.headers.map(label=>'<th scope="col">'+label+'</th>').join("")+'</tr></thead>'+
+        '<tbody>'+(rows || '<tr><td colspan="'+table.headers.length+'">No current requirements for this selection.</td></tr>')+
+        '</tbody></table></section>';
+    }).join("");
   }
   function verifyCatalogue(data) {
     const options=data?.catalogue;
@@ -122,11 +155,12 @@
 
     find("[data-iwr-summary]").innerHTML=selectedSummary().map(([label,n]) =>
       "<div><span>"+label+"</span><strong>"+number(n)+"</strong></div>").join("");
-    find("tbody").innerHTML=report.rows.length ? report.rows.map((row,i) =>
+    find("[data-iwr-phone-rows]").innerHTML=report.rows.length ? report.rows.map((row,i) =>
       "<tr>"+cells(row,report.offset+i+1,names).map((value,j) =>
         "<td"+(j===1?' class="iwr-imei"':j===8||j===9?' class="iwr-work"':"")+
           (j===1&&row.imei||j===6&&row.batch_number?" data-gl-copy-identifier":"")+">"+esc(value)+"</td>").join("")+"</tr>"
     ).join("") : '<tr><td colspan="12">No saved Issuance records match this selection.</td></tr>';
+    drawRequirementSummaries();
     find("[data-iwr-range]").textContent=report.total ?
       (report.offset+1)+"–"+Math.min(report.offset+pageSize,report.total)+" of "+number(report.total) : "0 records";
   }
@@ -145,8 +179,9 @@
     return response.data;
   }
   function clearRows() {
-    find("tbody").replaceChildren();
+    find("[data-iwr-phone-rows]").replaceChildren();
     find("[data-iwr-summary]").replaceChildren();
+    find("[data-iwr-requirement-summaries]").replaceChildren();
     find("[data-iwr-range]").textContent="";
   }
   async function load(offset=0,expected=null) {
@@ -219,7 +254,9 @@
           {p_filters:{...filters},p_offset:offset,p_expected:selected.snapshot},request.signal);
         if(!keep())return;
         const data=validate(response,offset,selected.snapshot,downloadPageSize);
-        if(data.total!==selected.total || withNames(data)!==names)
+        if(data.total!==selected.total || withNames(data)!==names ||
+            JSON.stringify(data.part_summary)!==JSON.stringify(selected.part_summary) ||
+            JSON.stringify(data.service_summary)!==JSON.stringify(selected.service_summary))
           throw Error("Saved Issuance requirements changed. Refresh the report before continuing.");
         rows.push(...data.rows);
         note("Preparing download · "+number(rows.length)+" of "+number(selected.total));
@@ -228,6 +265,7 @@
       const file={title,subtitle:scope.join(" · ")||"All saved Issuance requirements",
         headers,rows:rows.map((row,i)=>cells(row,i+1,names)),
         summaryRows:selectedSummary().map(([label,total])=>label+" · "+number(total)),
+        appendixTables:summaryTables(selected),
         numericColumns:[0,3],columnWeights:[.45,1.28,1.15,.48,.74,1.32,1.4,1,2,1.76,.9,.88],wrapWords:true};
       await window.GREENLOOP_REPORT_DOWNLOADS.output(kind,file,keep,"reports",downloadCapability);
       if(keep())note();
@@ -259,9 +297,10 @@
       '<div class="pug-summary" data-iwr-summary></div><p role="status" data-iwr-notice hidden></p>'+
       '<div class="iwr-downloads">'+window.GREENLOOP_REPORT_DOWNLOADS.buttons("data-iwr-output","reports",downloadCapability)+'</div>'+
       '<div class="pug-scroll" role="region" aria-label="Saved Issuance requirements" tabindex="0"><table data-no-serial data-no-table-filters data-preserve-table-layout>'+
-      '<thead><tr>'+headers.map(heading=>'<th scope="col">'+esc(heading)+'</th>').join("")+'</tr></thead><tbody></tbody></table></div>'+
+      '<thead><tr>'+headers.map(heading=>'<th scope="col">'+esc(heading)+'</th>').join("")+'</tr></thead><tbody data-iwr-phone-rows></tbody></table></div>'+
       '<div class="iwr-pager"><button type="button" class="secondary-button" data-iwr-prev data-search-read-only>Previous</button>'+
-      '<span data-iwr-range aria-live="polite"></span><button type="button" class="secondary-button" data-iwr-next data-search-read-only>Next</button></div>';
+      '<span data-iwr-range aria-live="polite"></span><button type="button" class="secondary-button" data-iwr-next data-search-read-only>Next</button></div>'+
+      '<div class="iwr-requirement-summaries" data-iwr-requirement-summaries></div>';
     host.replaceChildren(root);
     root.addEventListener("change",event=>{
       const field=event.target;

@@ -5,7 +5,8 @@ const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE
 const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
 const install=read("supabase/migrations/20261224_445_issuance_parts_services.sql");
 const historyInstall=read("supabase/migrations/20261224_446_issuance_requirements_history.sql");
-const pageInstall=read("supabase/migrations/20261224_447_issuance_report_page_reads.sql",root);
+const pageInstall=read("supabase/migrations/20261224_447_issuance_report_page_reads.sql");
+const summaryInstall=read("supabase/migrations/20261224_448_issuance_parts_services_summary.sql",root);
 const roles=read("supabase/migrations/20261104_244_report_section_access.sql");
 const body=(name)=>{
  const tail=roles.slice(roles.indexOf("create or replace function greenloop_private."+name+"("));
@@ -204,6 +205,14 @@ const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JS
    await db.exec(pageSource);
    await db.exec(windows?pageInstall:pageInstall.replace(/\n/g,"\r\n"));
    assert.equal(await rpc(db,"get_issuance_work_page_reads_version"),"20261224-issuance-page-reads-1");
+   const summarySource=windows?summaryInstall.replace(/\n/g,"\r\n"):summaryInstall;
+   await assert.rejects(db.exec(summarySource.replace("commit;",()=>"do $$begin raise exception 'Fixture late summary failure'; end$$;")),/Fixture late summary failure/);
+   await db.exec("rollback");
+   assert.equal((await db.query("select to_regprocedure('public.get_issuance_work_summary_version()') is null as rolled_back")).rows[0].rolled_back,true);
+   assert.equal(await rpc(db,"get_issuance_work_page_reads_version"),"20261224-issuance-page-reads-1");
+   await db.exec(summarySource);
+   await db.exec(windows?summaryInstall:summaryInstall.replace(/\n/g,"\r\n"));
+   assert.equal(await rpc(db,"get_issuance_work_summary_version"),"20261224-issuance-work-summary-1");
    const page=(filter={},offset=0,expected=null)=>rpc(db,"get_issuance_work_page_v2",filter,offset,expected);
    const exportPage=(filter,offset,expected)=>rpc(db,"export_issuance_work_page_v2",filter,offset,expected);
    const catalogue=()=>rpc(db,"get_issuance_work_catalog_v1");
@@ -217,6 +226,33 @@ const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JS
    assert.deepEqual((await readReport(filter)).rows,newer.rows);
    assert.equal((await exportReport(filter,newer.snapshot)).rows.length,90);
    assert.equal((await catalogue()).catalogue.batches.length,2);
+   const empty=await page({invoice:"NONEXISTENT"});
+   assert.deepEqual(empty.part_summary,[]);
+   assert.deepEqual(empty.service_summary,[]);
+   await db.exec(`
+     update jobs set device_id=fixture_id(3,87) where id=fixture_id(4,88);
+     update initial_qc_inspections set device_id=fixture_id(3,87) where id=fixture_id(5,88);
+     update greenloop_private.qc_saved_issuance set device_id=fixture_id(3,87) where job_id=fixture_id(4,88);
+     insert into initial_qc_part_requirements values
+       (fixture_id(4,87),fixture_id(5,87),'Diagnostic Battery',2,'identified'),
+       (fixture_id(4,88),fixture_id(5,88),'Diagnostic Battery',1,'identified'),
+       (fixture_id(4,90),fixture_id(5,90),'Glass',1,'requested'),
+       (fixture_id(4,100),fixture_id(5,100),'Glass',9,'requested');
+   `);
+   const summarized=await page(filter);
+   assert.deepEqual(summarized.part_summary,[
+     {name:"Diagnostic Battery",phones:1,required_qty:3},
+     {name:"Glass",phones:1,required_qty:1},
+     {name:"Retired part",phones:1,required_qty:1},
+     {name:"Screen",phones:88,required_qty:179}
+   ]);
+   assert.deepEqual(summarized.service_summary,[{name:"Polish",phones:88}]);
+   const next=await page(filter,50,summarized.snapshot);
+   assert.deepEqual(next.part_summary,summarized.part_summary);
+   assert.deepEqual(next.service_summary,summarized.service_summary);
+   const summaryExport=await exportPage(filter,0,summarized.snapshot);
+   assert.deepEqual(summaryExport.part_summary,summarized.part_summary);
+   assert.deepEqual(summaryExport.service_summary,summarized.service_summary);
    await cap(db,["view","report_issuance_work"]);
    await assert.rejects(catalogue(),{code:"42501"});
    assert.equal((await page()).total,120);
@@ -261,10 +297,14 @@ const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JS
    const end=await timed("final download page",()=>exportPage({},6000,big.snapshot));
    assert.equal(first.rows.length,500);
    assert.equal(end.rows.length,120);
+   assert.deepEqual(big.part_summary.find(row=>row.name==="Housing (4G)"),{name:"Housing (4G)",phones:6000,required_qty:6000});
+   assert.deepEqual(big.service_summary.find(row=>row.name==="Cleaning"),{name:"Cleaning",phones:6000});
+   assert.deepEqual(first.part_summary,big.part_summary);
+   assert.deepEqual(end.service_summary,big.service_summary);
    assert.equal(first.rows[0].requirement_history[0].parts.length,2);
    await db.exec("update initial_qc_part_requirements set quantity_required=2 where inspection_id=fixture_id(6,1000) and part_name='Glass'");
    await assert.rejects(exportPage({},500,big.snapshot),{code:"40001"});
-   console.log("PASS",windows?"CRLF":"LF","history, permissions, large report, bounded pages, and off-page change detection");
+   console.log("PASS",windows?"CRLF":"LF","history, permissions, full filtered summaries, large report, bounded pages, and off-page change detection");
   }finally{await db.close();}
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

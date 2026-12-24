@@ -8,3 +8,35 @@
 .iwr-pager, .iwr-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
 .iwr-pager { justify-content: space-between; }
 .iwr-downloads:empty { display: none; }
+
+.iwr-requirement-summaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+  align-items: start;
+}
+.iwr-requirement-summaries:empty { display: none; }
+.iwr-requirement-summary {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--nm-line, #cbd5df);
+  border-radius: 12px;
+}
+.iwr-requirement-summary h3 {
+  margin: 0;
+  padding: 8px 10px;
+  text-align: center;
+  background: #c1e2d2;
+  color: #184c3b;
+}
+.iwr-requirement-summary table { width: 100%; margin: 0; border-collapse: collapse; }
+.iwr-requirement-summary th, .iwr-requirement-summary td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--nm-line, #cbd5df);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.iwr-requirement-summary th:nth-child(2) { text-align: left; }
+.iwr-requirement-summary th[scope="row"] { text-align: left; overflow-wrap: anywhere; }
+.iwr-requirement-summary tbody tr:last-child > * { border-bottom: 0; }

@@ -32,6 +32,10 @@
       for(const group of r.pdfRowGroups||[]) sections.push({...group,indices});
       if(!sections.length) sections.push({label:'',indices});
     }
+    for(const table of r.appendixTables||[]){
+      validate(table);
+      sections.push({label:table.title,indices:table.headers.map((_,i)=>i),rows:table.rows,table});
+    }
     const singlePage=r.pdfSinglePage===true&&sections.length===1;
     let size=singlePage?8.6:7,line=singlePage?9.2:10;
     doc.setTitle(clean(r.title));doc.setAuthor('Greenloop FZC');
@@ -39,16 +43,16 @@
     function wrap(v,w,n=size){if(r.wrapWords){const result=[];for(const para of clean(v).split('\n')){let current='';for(const word of para.split(/\s+/)){if(measure(word,n)>w){if(current){result.push(current);current='';}for(const ch of word){if(current&&measure(current+ch,n)>w){result.push(current);current='';}current+=ch;}}else if(current&&measure(current+' '+word,n)>w){result.push(current);current=word;}else current+=(current?' ':'')+word;}result.push(current);}return result;}const lines=[];for(const para of clean(v).split('\n')){let s='';for(const ch of para){if(s&&measure(s+ch,n)>w){lines.push(s);s='';}s+=ch;}lines.push(s);}return lines;}
     function text(v,x,top,n=size,heavy=false,color=lib.rgb(.14,.23,.25)){const s=clean(v).replace(/[–—‑]/g,'-'),face=heavy?bold:font;try{face.encodeText(s);page.drawText(s,{x,y:top-n,size:n,font:face,color});}catch(_){canvas.width=Math.ceil(measure(s,n)*2+4);canvas.height=Math.ceil(n*3);ctx.font=(heavy?'bold ':'')+(n*2)+'px Arial';ctx.fillStyle='#233b40';ctx.textBaseline='top';ctx.fillText(s,0,0);pages.push({page,data:canvas.toDataURL('image/png'),x,y:top-n*1.5,width:canvas.width/2,height:canvas.height/2});}}
     function cells(values,height,header=false){let x=M;values.forEach((parts,i)=>{page.drawRectangle({x,y:y-height,width:widths[i],height,color:header?lib.rgb(.87,.94,.90):lib.rgb(1,1,1),borderColor:lib.rgb(.78,.84,.86),borderWidth:.4});parts.forEach((v,j)=>text(v,x+(widths[i]-measure(clean(v)))/2,y-(height-parts.length*line)/2-j*line,size,header));x+=widths[i];});y-=height;}
-    for(const {label,indices,rows:sectionRows=r.rows} of sections){
-      const headers=indices.map(i=>r.headers[i]);
-      const weights=Array.isArray(r.columnWeights)&&r.columnWeights.length===r.headers.length
-        &&r.columnWeights.every(n=>Number.isFinite(n)&&n>0)
-        ?indices.map(i=>r.columnWeights[i])
-        :headers.map((h,i)=>i===0?.48:r.pdfColumnGroups&&i===1?1.85
+    for(const {label,indices,rows:sectionRows=r.rows,table=r} of sections){
+      const headers=indices.map(i=>table.headers[i]);
+      const weights=Array.isArray(table.columnWeights)&&table.columnWeights.length===table.headers.length
+        &&table.columnWeights.every(n=>Number.isFinite(n)&&n>0)
+        ?indices.map(i=>table.columnWeights[i])
+        :headers.map((h,i)=>i===0?.48:table.pdfColumnGroups&&i===1?1.85
           :/IMEI|Batch|Invoice|Supplier|Customer|Code|Date|Received|Exported/.test(h)?1.5:1);
       const sum=weights.reduce((a,b)=>a+b,0);
       widths=weights.map(v=>available*v/sum);
-      const summaryLines=[r.subtitle||'',...(r.summaryRows||[]),...(label?[label]:[])]
+      const summaryLines=[r.subtitle||'',...(table.summaryRows||[]),...(label?[label]:[])]
         .flatMap(summary=>wrap(summary,available,8).map(text=>({text,heavy:!!label&&summary===label})));
       const startPage=()=>{
         page=doc.addPage([W,H]);
@@ -58,7 +62,7 @@
         y=H-(singlePage?62:80);
         for(const summary of summaryLines){text(summary.text,M,y,8,summary.heavy);y-=11;}
       };
-      const rows=r.footerRow?[...sectionRows,r.footerRow]:sectionRows;
+      const rows=table.footerRow?[...sectionRows,table.footerRow]:sectionRows;
       const wrapCells=values=>values.map((v,i)=>wrap(v,widths[i]-8));
       const lineCount=cells=>Math.max(...cells.map(c=>c.length));
       if(singlePage){
@@ -76,7 +80,7 @@
           const rewrapped=layout();
           const grid=height(rewrapped,padding)<=room?rewrapped:original;
           grid.forEach((row,i)=>cells(row,lineCount(row)*line+padding,
-            i===0||(i===grid.length-1&&!!r.footerRow)));
+            i===0||(i===grid.length-1&&!!table.footerRow)));
           continue;
         }
       }
@@ -105,23 +109,31 @@
   const filename=(r,ext)=>'Greenloop-'+clean(r.title).replace(/[^a-z0-9_-]+/gi,'-')+'.'+ext;
   async function excel(r){
     validate(r);const Zip=await library('JSZip','js/vendor/jszip-3.10.1.min.js'),zip=new Zip(),ns='http://schemas.openxmlformats.org/',letter=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
-    const summaryRows=r.summaryRows||[],headerRow=4+summaryRows.length,lastColumn=letter(r.headers.length-1);
-    const layoutRows=[[r.title],[r.subtitle||''],['Date: '+date(new Date())],...summaryRows.map(value=>[value]),r.headers,...r.rows,...(r.footerRow?[r.footerRow]:[])];
-    const rows=layoutRows.map((row,i)=>{
-      const rowNumber=i+1,bold=rowNumber===1||rowNumber===headerRow||(r.footerRow&&rowNumber===layoutRows.length);
-      const attributes=summaryRows.length&&rowNumber<headerRow?' ht="30" customHeight="1"':'';
-      return '<row r="'+rowNumber+'"'+attributes+'>'+row.map((v,j)=>rowNumber>headerRow&&r.numericColumns?.includes(j)&&typeof v==='number'&&Number.isFinite(v)
-        ? '<c r="'+letter(j)+rowNumber+'" t="n" s="'+(bold?1:0)+'"><v>'+v+'</v></c>'
-        : '<c r="'+letter(j)+rowNumber+'" t="inlineStr" s="'+(bold?1:0)+'"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>';
-    }).join('');
-    const merged=summaryRows.length?'<mergeCells count="'+(headerRow-1)+'">'+layoutRows.slice(0,headerRow-1)
-      .map((_,i)=>'<mergeCell ref="A'+(i+1)+':'+lastColumn+(i+1)+'"/>').join('')+'</mergeCells>':'';
-    zip.file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    function writeSheet(r,id){
+      const summaryRows=r.summaryRows||[],headerRow=4+summaryRows.length,lastColumn=letter(r.headers.length-1);
+      const layoutRows=[[r.title],[r.subtitle||''],['Date: '+date(new Date())],...summaryRows.map(value=>[value]),r.headers,...r.rows,...(r.footerRow?[r.footerRow]:[])];
+      const rows=layoutRows.map((row,i)=>{
+        const rowNumber=i+1,bold=rowNumber===1||rowNumber===headerRow||(r.footerRow&&rowNumber===layoutRows.length);
+        const attributes=summaryRows.length&&rowNumber<headerRow?' ht="30" customHeight="1"':'';
+        return '<row r="'+rowNumber+'"'+attributes+'>'+row.map((v,j)=>rowNumber>headerRow&&r.numericColumns?.includes(j)&&typeof v==='number'&&Number.isFinite(v)
+          ? '<c r="'+letter(j)+rowNumber+'" t="n" s="'+(bold?1:0)+'"><v>'+v+'</v></c>'
+          : '<c r="'+letter(j)+rowNumber+'" t="inlineStr" s="'+(bold?1:0)+'"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>';
+      }).join('');
+      const merged=r.sheetName||summaryRows.length?'<mergeCells count="'+(headerRow-1)+'">'+layoutRows.slice(0,headerRow-1)
+        .map((_,i)=>'<mergeCell ref="A'+(i+1)+':'+lastColumn+(i+1)+'"/>').join('')+'</mergeCells>':'';
+      zip.file('xl/worksheets/sheet'+id+'.xml','<worksheet xmlns="'+ns+'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+headerRow+'" topLeftCell="A'+(headerRow+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+r.headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(r.columnWidths?.[i]??(i===0?8:/IMEI|Batch|Supplier|Customer|Invoice/.test(h)?28:19))+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A'+headerRow+':'+lastColumn+(r.rows.length+headerRow)+'"/>'+merged+'</worksheet>');
+    }
+    const sheets=[r,...(r.appendixTables||[])]
+      .map((table,i)=>({id:i+1,name:i===0?'Report':table.sheetName,table}));
+    for(const {id,table} of sheets){
+      validate(table);
+      writeSheet(id===1?table:{subtitle:r.subtitle,...table},id);
+    }
+    zip.file('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map(({id})=>'<Override PartName="/xl/worksheets/sheet'+id+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
     zip.file('_rels/.rels','<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+ns+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-    zip.file('xl/workbook.xml','<workbook xmlns="'+ns+'spreadsheetml/2006/main" xmlns:r="'+ns+'officeDocument/2006/relationships"><sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets></workbook>');
-    zip.file('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+ns+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+ns+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    zip.file('xl/workbook.xml','<workbook xmlns="'+ns+'spreadsheetml/2006/main" xmlns:r="'+ns+'officeDocument/2006/relationships"><sheets>'+sheets.map(({id,name})=>'<sheet name="'+xml(name)+'" sheetId="'+id+'" r:id="rId'+id+'"/>').join('')+'</sheets></workbook>');
+    zip.file('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+ns+'package/2006/relationships">'+sheets.map(({id})=>'<Relationship Id="rId'+id+'" Type="'+ns+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+id+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+ns+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
     zip.file('xl/styles.xml','<styleSheet xmlns="'+ns+'spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" horizontal="center" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>');
-    zip.file('xl/worksheets/sheet1.xml','<worksheet xmlns="'+ns+'spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+headerRow+'" topLeftCell="A'+(headerRow+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+r.headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(i===0?8:/IMEI|Batch|Supplier|Customer|Invoice/.test(h)?28:19)+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A'+headerRow+':'+lastColumn+(r.rows.length+headerRow)+'"/>'+merged+'</worksheet>');
     return {bytes:await zip.generateAsync({type:'uint8array'}),filename:filename(r,'xlsx')};
   }
   let preview=null;
