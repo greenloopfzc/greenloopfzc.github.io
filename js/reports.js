@@ -20,10 +20,11 @@
   let reportData = {};
   let activeReport = "";
   let loadedReport = "";
+  let tabSelection = 0;
   const reportSections = window.GREENLOOP_PERMISSION_CATALOG?.reportSections || {};
   const removedReportKeys = new Set(["overview", "stock_received", "work_in_progress", "parts_requests", "parts_inventory", "technicians", "final_qc", "costs"]);
   const allowedReport = key => !removedReportKeys.has(key) && (key==="stock_progress" ? Boolean(window.GREENLOOP_CAN?.("view","reports")&&window.GREENLOOP_CAN?.("report_supplier_progress","reports")) : key==="chaman_correction" ? Boolean(canResetData&&window.GREENLOOP_CAN?.("report_chaman_correction","reports")) : key==="bulk_imei_correction" ? Boolean(window.GREENLOOP_CAN?.("report_imei_correction","reports")&&window.GREENLOOP_CAN?.("workflow_correction","reports")&&window.GREENLOOP_CAN?.("bulk_imei_correction","reports")) : Boolean(reportSections[key] && window.GREENLOOP_CAN?.(reportSections[key].view,"reports")));
-  const selfLoadedReports = new Set(["chaman_correction","stock_receipt_correction","rma_correction","bulk_imei_correction","supplier_progress","stock_progress","esim_stock","stock_grade_analysis","parts_usage","technician_work","activity_log","lab_qc_handover","stock_parts_cost","manual_damage","production_correction","complete_device_details","data_correction","restricted_data"]);
+  const selfLoadedReports = new Set(["issuance_work","chaman_correction","stock_receipt_correction","rma_correction","bulk_imei_correction","supplier_progress","stock_progress","esim_stock","stock_grade_analysis","parts_usage","technician_work","activity_log","lab_qc_handover","stock_parts_cost","manual_damage","production_correction","complete_device_details","data_correction","restricted_data"]);
   let selectedExportBox = "";
   let exportBoxImeiFilter = "";
   let correctionRecord = null;
@@ -93,6 +94,7 @@
     esim_stock:{title:"eSIM Stock",description:"",columns:[]},
     lab_qc_handover:{title:"Handover Reports",description:"",columns:[]},
     activity_log:{title:"Activity Log",description:"",columns:[]},
+    issuance_work:{title:"Issuance Parts & Services",description:"Saved phone requirements by supplier, stock or invoice.",columns:[]},
     stock_grade_analysis:{title:"Stock Grade & Work Analysis",description:"Initial QC GL grades and required Glass / Polish by supplier, stock / batch or invoice.",columns:[]},
     parts_usage: {title:"Parts Usage Report",description:"Supplier and batch-wise parts issued and installed on each model, with exact IMEI details.",columns:[]},
     stock_parts_cost: {title:"Stock Parts Cost",description:"Supplier, invoice and batch parts cost with phone and part breakdown. Missing prices remain explicit.",columns:[]},
@@ -934,6 +936,7 @@
     if(activeReport!=='chaman_correction')window.GREENLOOP_CHAMAN_CORRECTION?.unmount();
     filterForm.querySelectorAll('input,button').forEach(control=>{const allowed=Boolean(activeReport&&window.GREENLOOP_CAN?.('search','reports'));control.disabled=!allowed;if(allowed){control.removeAttribute('aria-disabled');control.removeAttribute('data-view-only-locked');if(control.title==='Access not granted')control.removeAttribute('title');}});
     if(!activeReport){
+      window.GREENLOOP_ISSUANCE_WORK?.unmount();
       for(const name of ['GREENLOOP_PARTS_USAGE','GREENLOOP_STOCK_RECEIPT_CORRECTION','GREENLOOP_RMA_CORRECTION','GREENLOOP_STOCK_GRADE_ANALYSIS','GREENLOOP_STOCK_PARTS_COST','GREENLOOP_RESTRICTED_SCOPES','GREENLOOP_FULL_IMEI_CORRECTION','GREENLOOP_BULK_IMEI_CORRECTION','GREENLOOP_PRODUCTION_CORRECTION','GREENLOOP_DAMAGE_MANAGEMENT','GREENLOOP_COMPLETE_DEVICE_DETAILS'])window[name]?.unmount();
       filterForm.hidden=true;document.querySelectorAll('.table-filters').forEach(el=>el.hidden=true);document.getElementById('supplier-progress-controls')?.setAttribute('hidden','');
       panelKicker.textContent='Reports';panelTitle.textContent='Reports';panelDescription.textContent='';rowCount.textContent='';
@@ -943,6 +946,7 @@
     if(activeReport!=="stock_receipt_correction")window.GREENLOOP_STOCK_RECEIPT_CORRECTION?.unmount();
     if(activeReport!=="rma_correction")window.GREENLOOP_RMA_CORRECTION?.unmount();
     if(activeReport!=="stock_grade_analysis")window.GREENLOOP_STOCK_GRADE_ANALYSIS?.unmount();
+    if(activeReport!=="issuance_work")window.GREENLOOP_ISSUANCE_WORK?.unmount();
     if(activeReport!=="parts_usage")window.GREENLOOP_PARTS_USAGE?.unmount();
     if(activeReport!=="stock_parts_cost")window.GREENLOOP_STOCK_PARTS_COST?.unmount();
     if(activeReport!=="restricted_data")window.GREENLOOP_RESTRICTED_SCOPES?.unmount();
@@ -956,7 +960,7 @@
     });
     const liveDetails = activeReport === "complete_device_details";
     const supplierControls=document.getElementById("supplier-progress-controls");if(supplierControls)supplierControls.hidden=activeReport!=="supplier_progress";
-    filterForm.hidden = activeReport === "parts_usage" || activeReport === "supplier_progress" || activeReport === "stock_parts_cost" || activeReport === "stock_grade_analysis" || liveDetails || activeReport === "restricted_data" || activeReport === "data_correction" || activeReport === "manual_damage" || activeReport === "production_correction";
+    filterForm.hidden = activeReport === "issuance_work" || activeReport === "parts_usage" || activeReport === "supplier_progress" || activeReport === "stock_parts_cost" || activeReport === "stock_grade_analysis" || liveDetails || activeReport === "restricted_data" || activeReport === "data_correction" || activeReport === "manual_damage" || activeReport === "production_correction";
     window.GREENLOOP_PRODUCTION_CORRECTION?.unmount();
     if(activeReport==="stock_progress"){
       filterForm.hidden=true;
@@ -987,6 +991,16 @@
     if(activeReport==='chaman_correction'){
       filterForm.hidden=true;panelKicker.textContent='Admin · Audited correction';panelTitle.textContent=reports.chaman_correction.title;panelDescription.textContent=reports.chaman_correction.description;rowCount.textContent='Chaman transfers';
       window.GREENLOOP_CHAMAN_CORRECTION?.mount(reportContent);return;
+    }
+    if (activeReport === "issuance_work") {
+      window.GREENLOOP_DAMAGE_MANAGEMENT?.unmount();
+      window.GREENLOOP_COMPLETE_DEVICE_DETAILS?.unmount();
+      panelKicker.textContent="Reports";
+      panelTitle.textContent=reports.issuance_work.title;
+      panelDescription.textContent=reports.issuance_work.description;
+      rowCount.textContent="";
+      window.GREENLOOP_ISSUANCE_WORK?.mount(reportContent);
+      return;
     }
     if(activeReport === "stock_grade_analysis") {
       window.GREENLOOP_DAMAGE_MANAGEMENT?.unmount();window.GREENLOOP_COMPLETE_DEVICE_DETAILS?.unmount();
@@ -1095,6 +1109,7 @@
     if(activeReport==='stock_grade_analysis'){await window.GREENLOOP_STOCK_GRADE_ANALYSIS?.refresh();return;}
     if(activeReport==='technician_work'){await window.GREENLOOP_TECHNICIAN_WORK_REPORT?.refresh();return;}
     if(activeReport==='activity_log'||activeReport==='lab_qc_handover'||activeReport==='esim_stock')return;
+    if(activeReport==='issuance_work'){await window.GREENLOOP_ISSUANCE_WORK?.refresh();return;}
     if(activeReport==='parts_usage'){await window.GREENLOOP_PARTS_USAGE?.refresh();return;}
     if(activeReport==='stock_parts_cost'){await window.GREENLOOP_STOCK_PARTS_COST?.refresh();return;}
     if(activeReport==='manual_damage'){await window.GREENLOOP_DAMAGE_MANAGEMENT?.refresh();return;}
@@ -1123,7 +1138,7 @@
     if (error) throw error;
     if (!canView) { permissionMessage.textContent = "Your account does not have Reports permission."; permissionMessage.hidden = false; return; }
     // Wait for the shared page permission check before any local USB requests.
-    await window.GREENLOOP_ACCESS_READY;await window.GREENLOOP_STOCK?.ready();
+    await window.GREENLOOP_ACCESS_READY;
     if (window.GREENLOOP_PAGE_ACCESS?.pageKey !== "reports") return;
     const { data: correctionPermission } = await getClient().rpc("has_role", { required_roles: ["super_admin", "owner", "manager"] });
     canManageCorrections = Boolean(correctionPermission);
@@ -1134,6 +1149,7 @@
     const first=[...document.querySelectorAll('.report-tab[data-report]')].find(tab=>!tab.hidden)?.dataset.report||'';
     activeReport=requested?(removedReportKeys.has(requested)?first:allowedReport(requested)?requested:''):first;
     if(requested&&!removedReportKeys.has(requested)&&!allowedReport(requested))setMessage('You do not have permission to view this report.');
+    if(activeReport&&activeReport!=='issuance_work')await window.GREENLOOP_STOCK?.ready();
     const now = new Date();
     dateFrom.value = localDate(new Date(now.getFullYear(), now.getMonth(), 1));
     dateTo.value = localDate(now);
@@ -1156,7 +1172,7 @@
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));
   filterForm.addEventListener("submit", loadReports);
-  tabs.addEventListener("click", (event) => {
+  tabs.addEventListener("click", async (event) => {
     const tab = event.target.closest(".report-tab[data-report]");
     if (window.GREENLOOP_RMA_CORRECTION?.isSaving()||window.GREENLOOP_CHAMAN_CORRECTION?.isSaving()||window.GREENLOOP_STOCK_RECEIPT_CORRECTION?.isSaving()||window.GREENLOOP_FULL_IMEI_CORRECTION?.isSaving()||window.GREENLOOP_BULK_IMEI_CORRECTION?.isSaving()) return;
     if(window.GREENLOOP_BULK_IMEI_CORRECTION?.isBusy()&&!window.confirm("Discard unsaved Bulk IMEI corrections and leave this report?"))return;
@@ -1164,6 +1180,12 @@
     if(!allowedReport(tab.dataset.report))return;
     if(tab.dataset.report === "stock_parts_cost" && !window.GREENLOOP_CAN?.("stock_parts_cost","reports"))return;
     if(tab.dataset.report === "stock_grade_analysis" && !window.GREENLOOP_CAN?.("stock_grade_analysis","reports"))return;
+    const choice=++tabSelection;
+    if(activeReport==='issuance_work'&&tab.dataset.report!=='issuance_work'){
+      try { await window.GREENLOOP_STOCK?.ready(); }
+      catch(error) { if(choice===tabSelection)setMessage(error.message||"Stock filters could not load.");return; }
+      if(choice!==tabSelection||!allowedReport(tab.dataset.report)||!allowedReport(activeReport))return;
+    }
     resetDeletionPreview();
     correctionSearchGeneration += 1;
     setMessage();

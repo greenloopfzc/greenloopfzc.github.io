@@ -319,3 +319,9 @@
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs,rules);
   Object.assign(root.GREENLOOP_RPC_CAPABILITIES,rules);
 })(typeof window !== "undefined" ? window : globalThis);
+
+(function(root){
+  const reads={"get_issuance_work_report_v1": {"page": "reports", "capability": "report_issuance_work", "read": true}, "export_issuance_work_report_v1": {"page": "reports", "capability": "issuance_work_download", "read": true}};
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES.rpcs,reads);
+  Object.assign(root.GREENLOOP_RPC_CAPABILITIES,reads);
+})(typeof window!=="undefined"?window:globalThis);

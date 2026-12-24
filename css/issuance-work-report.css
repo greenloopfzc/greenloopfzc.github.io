@@ -1,0 +1,10 @@
+.issuance-work-report .pug-summary { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+.issuance-work-report .pug-summary:empty { display: none; }
+.issuance-work-report .pug-scroll table { min-width: 1100px; }
+.issuance-work-report .pug-scroll td { vertical-align: top; }
+.issuance-work-report .iwr-imei { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.issuance-work-report .iwr-work { min-width: 125px; white-space: pre-line; text-align: left; }
+.issuance-work-report [data-iwr-notice].is-error { color: var(--danger, #bf2c2c); }
+.iwr-pager, .iwr-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
+.iwr-pager { justify-content: space-between; }
+.iwr-downloads:empty { display: none; }

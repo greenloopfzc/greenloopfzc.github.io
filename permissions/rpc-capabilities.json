@@ -1,6 +1,9 @@
 {
   "version": "20261105-stock-consistency-1",
   "rpcs": {
+    "get_issuance_work_report_v1": {"page": "reports", "capability": "report_issuance_work", "read": true},
+    "export_issuance_work_report_v1": {"page": "reports", "capability": "issuance_work_download", "read": true},
+
     "get_parts_removal_order_v1": {
       "page": "parts",
       "capability": "view",
@@ -4652,5 +4655,7 @@
     "page": "stock_exported",
     "capability": "print",
     "read": true
-  }
+  },
+  "get_issuance_work_report_v1": {"page": "reports", "capability": "report_issuance_work", "read": true},
+  "export_issuance_work_report_v1": {"page": "reports", "capability": "issuance_work_download", "read": true}
 }

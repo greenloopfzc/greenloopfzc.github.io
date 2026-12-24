@@ -81,3 +81,10 @@
   catalog.reportSections.rma_correction={"label": "RMA Correction", "view": "report_rma_correction", "actions": ["rma_correct_receipt", "rma_correct_customer", "rma_correct_phone"]};
   for(const key of catalog.reportSections.rma_correction.actions) catalog.reportDependencies[key]="report_rma_correction";
 })(typeof window!=="undefined"?window:globalThis);
+
+(function(root){
+  const catalog=root.GREENLOOP_PERMISSION_CATALOG;
+  catalog.byPage.reports.capabilities.push(...[{"key": "report_issuance_work", "label": "View Issuance Parts & Services", "write": false}, {"key": "issuance_work_search", "label": "Filter Issuance Parts & Services", "write": false}, {"key": "issuance_work_download", "label": "Download Issuance Parts & Services PDF and Excel", "write": false}]);
+  catalog.reportSections.issuance_work={"label": "Issuance Parts & Services", "view": "report_issuance_work", "actions": ["issuance_work_search", "issuance_work_download"], "search": "issuance_work_search", "download": "issuance_work_download"};
+  for(const action of catalog.reportSections.issuance_work.actions)catalog.reportDependencies[action]="report_issuance_work";
+})(typeof window!=="undefined"?window:globalThis);

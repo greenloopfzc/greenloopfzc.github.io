@@ -723,6 +723,9 @@
       "label": "Reports",
       "description": "Open Reports, then explicitly select each report and its actions below.",
       "capabilities": [
+        {"key": "report_issuance_work", "label": "View Issuance Parts & Services", "write": false},
+        {"key": "issuance_work_search", "label": "Filter Issuance Parts & Services", "write": false},
+        {"key": "issuance_work_download", "label": "Download Issuance Parts & Services PDF and Excel", "write": false},
         {
           "key": "view",
           "label": "View page",
@@ -1482,6 +1485,7 @@
     }
   ],
   "reportSections": {
+    "issuance_work": {"label": "Issuance Parts & Services", "view": "report_issuance_work", "actions": ["issuance_work_search", "issuance_work_download"], "search": "issuance_work_search", "download": "issuance_work_download"},
     "overview": {
       "label": "Overview",
       "view": "report_overview",
@@ -1750,6 +1754,8 @@
     }
   },
   "reportDependencies": {
+    "issuance_work_search": "report_issuance_work",
+    "issuance_work_download": "report_issuance_work",
     "report_overview_search": "report_overview",
     "report_stock_received_search": "report_stock_received",
     "report_stock_received_sort": "report_stock_received",

@@ -1,0 +1,154 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const {PGlite}=require(process.env.PGLITE_MODULE||"@electric-sql/pglite");
+const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
+const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
+const install=read("supabase/migrations/20261224_445_issuance_parts_services.sql",root);
+const roles=read("supabase/migrations/20261104_244_report_section_access.sql");
+const body=(name)=>{
+ const tail=roles.slice(roles.indexOf("create or replace function greenloop_private."+name+"("));
+ return tail.slice(0,tail.indexOf("$$;",tail.indexOf("$$")+2)+3);
+};
+const rpc=async(db,name,...args)=>(await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") result",args)).rows[0].result;
+
+async function setup(db){
+ await db.exec(`
+  create role anon;
+  create role authenticated;
+  create schema greenloop_private;
+  create table public.user_profiles(id uuid primary key,is_active boolean not null);
+  create table public.roles(id integer primary key,role_key text);
+  create table public.user_roles(user_id uuid,role_id integer);
+  create table greenloop_private.user_page_capabilities(user_id uuid primary key,capabilities jsonb);
+  create table greenloop_private.page_capability_catalog(page_key text primary key,capabilities jsonb);
+  create table greenloop_private.page_capability_installation(identity text primary key,hash text);
+  create table greenloop_private.report_access_sections(report_key text primary key,config jsonb);
+  create table greenloop_private.report_access_dependencies(capability text primary key,required_views jsonb);
+  create table greenloop_private.report_access_config_seal(singleton boolean primary key,sections_hash text,dependencies_hash text);
+  create table greenloop_private.capability_rpc_rules(rpc_name text primary key,rule jsonb);
+  insert into greenloop_private.page_capability_catalog values ('reports','[{"key":"view","write":false}]');
+  insert into greenloop_private.page_capability_installation values ('catalog',''),('rules','');
+  insert into greenloop_private.report_access_config_seal values(true,'','');
+  insert into public.user_profiles values ('00000000-0000-0000-0000-000000000001',true);
+  insert into roles values(1,'super_admin');
+  insert into user_roles values ('00000000-0000-0000-0000-000000000001',1);
+  create function public.get_rma_previous_reference_version() returns text language sql as $$select '20261223-rma-previous-reference-1'$$;
+  create function greenloop_private.rmac_reports_ready() returns boolean language sql as $$select true$$;
+  create function greenloop_private.damage_tv_only(uuid) returns boolean language sql as $$select false$$;
+  create function public.get_my_partner_name_access() returns boolean language sql stable as
+    $$select coalesce(current_setting('fixture.names',true)='on',false)$$;
+  create function greenloop_private.user_capabilities(uuid) returns jsonb language sql stable as
+    $$select coalesce((select capabilities from greenloop_private.user_page_capabilities where user_id=$1),'{"reports":["view"]}'::jsonb)$$;
+  create function greenloop_private.require_office_network() returns void language plpgsql stable as $$begin
+    if current_setting('fixture.office',true)='locked' then raise exception 'Office required' using errcode='42501'; end if; end$$;
+  create table public.devices(id uuid primary key,imei_1 text,model text,storage_gb integer,color text,deleted_at timestamptz,serial_number text);
+  create table public.jobs(id uuid primary key,device_id uuid,receiving_batch_id uuid,supplier_id uuid,current_status text,deleted_at timestamptz);
+  create table public.initial_qc_inspections(id uuid primary key,job_id uuid);
+  create table public.initial_qc_part_requirements(job_id uuid,inspection_id uuid,part_name text,quantity_required integer,status text);
+  create table public.initial_qc_findings(inspection_id uuid,check_item text,issue_found boolean);
+  create table public.receiving_batches(id uuid primary key,supplier_id uuid,batch_number text,invoice_number text,planned_quantity integer);
+  create table public.suppliers(id uuid primary key,supplier_code text,company_name text);
+  create table greenloop_private.qc_saved_issuance(job_id uuid primary key,device_id uuid,inspection_id uuid,state text,saved_at timestamptz);
+  create table greenloop_private.srp_receipts(original_batch_id uuid,replacement_batch_id uuid);
+  create function public.is_initial_qc_service(text) returns boolean language sql immutable as $$select $1 in ('Polish','Diagnosis')$$;
+  create function fixture_id(kind integer,n integer) returns uuid language sql immutable as
+    $$select ('00000000-0000-0000-'||lpad(kind::text,4,'0')||'-'||lpad(n::text,12,'0'))::uuid$$;
+ `);
+ await db.exec(body("rp_cap_allowed"));
+ await db.exec(`
+  create function greenloop_private.pf_cap(p text,c text) returns void language plpgsql stable as $$begin
+    if p<>'reports' or not greenloop_private.rp_cap_allowed(c,current_setting('fixture.caps')::jsonb)
+      then raise exception 'Report capability required' using errcode='42501'; end if; end$$;
+  `);
+ await db.exec(body("rp_require"));
+ await db.exec(`
+  insert into public.suppliers values(fixture_id(1,1),'SUP-06','Protected Supplier A'),(fixture_id(1,2),'SUP-07','Protected Supplier B');
+  insert into public.receiving_batches values
+    (fixture_id(2,1),fixture_id(1,1),'BATCH-2026-0001','INV-001',342),
+    (fixture_id(2,2),fixture_id(1,2),'BATCH-2026-0002','INV-002',72),
+    (fixture_id(2,3),fixture_id(1,2),'ALLOCATION','INTERNAL',7);
+  insert into greenloop_private.srp_receipts values(fixture_id(2,1),fixture_id(2,3));
+  insert into devices select fixture_id(3,n),lpad((399800000000000+n)::text,15,'0'),
+    case when n%2=0 then 'iPhone 13' else 'iPhone 15' end,128,'Black',
+    case when n=122 then now() end,case when n=1 then 'WIFI-SERIAL' end from generate_series(1,122) n;
+  update devices set imei_1=null where id=fixture_id(3,1);
+  insert into jobs select fixture_id(4,n),fixture_id(3,n),fixture_id(2,case when n<=88 then 1 when n<=90 then 3 else 2 end),
+    fixture_id(1,case when n<=88 then 1 else 2 end),
+    case when n%2=0 then 'initial_qc_pending' else 'laboratory_pending' end,
+    case when n=121 then now() end from generate_series(1,122)n;
+  insert into initial_qc_inspections select fixture_id(5,n),fixture_id(4,n) from generate_series(1,122)n;
+  insert into greenloop_private.qc_saved_issuance select fixture_id(4,n),fixture_id(3,n),fixture_id(5,n),
+    case when n%2=0 then 'awaiting_issuance' else 'issued' end,
+    '2026-12-01T21:00Z'::timestamptz+n*interval '1 minute' from generate_series(1,122)n;
+  insert into initial_qc_part_requirements select fixture_id(4,n),fixture_id(5,n), 'Screen',2,'identified' from generate_series(1,122)n;
+  insert into initial_qc_part_requirements values(fixture_id(4,90),fixture_id(5,90),'Retired part',1,'identified'),
+    (fixture_id(4,90),fixture_id(5,90),'Cancelled part',1,'cancelled');
+  insert into initial_qc_findings select fixture_id(5,n),'Polish',true from generate_series(1,122)n;
+  insert into initial_qc_findings values(fixture_id(5,90),'Polish',true),(fixture_id(5,90),'Diagnosis',false),
+    (fixture_id(5,90),'Screen',true);
+ `);
+}
+const full=["view","report_issuance_work","issuance_work_search","issuance_work_download"];
+const cap=(db,values)=>db.query("select set_config('fixture.caps',$1,false)",[JSON.stringify(values)]);
+(async()=>{
+ for(const windows of [false,true]){
+  const db=new PGlite();
+  try{
+   await setup(db);
+   const source=windows?install.replace(/\n/g,"\r\n"):install;
+   const broken=source.replace("commit;",()=>"do $$begin raise exception 'Fixture late failure'; end$$;");
+   await assert.rejects(db.exec(broken),/Fixture late failure/);
+   await db.exec("rollback");
+   assert.equal((await db.query("select count(*)::int n from greenloop_private.report_access_sections")).rows[0].n,0);
+   await db.exec(source);
+   await db.exec(windows?install:install.replace(/\n/g,"\r\n"));
+   assert.equal(await rpc(db,"get_issuance_work_report_version"),"20261224-issuance-work-report-1");
+   const readReport=(filter={},offset=0,expected=null)=>rpc(db,"get_issuance_work_report_v1",filter,offset,expected);
+   const exportReport=(filter,expected)=>rpc(db,"export_issuance_work_report_v1",filter,expected);
+   const filter={batch_id:"00000000-0000-0000-0002-000000000001",invoice:"INV-001"};
+   await cap(db,full);
+   await db.exec("set role authenticated");
+   const report=await readReport(filter);
+   assert.equal(report.total,90);
+   assert.equal(report.rows.length,50);
+   assert.equal(report.service_count,90);
+   assert.equal(report.part_units,181);
+   assert.equal(report.rows[0].imei,"399800000000090");
+   assert.equal(report.rows[0].supplier_code,"SUP-06");
+   assert.equal(report.rows[0].batch_number,"BATCH-2026-0001");
+   assert.equal(report.rows[0].receipt_quantity,342);
+   assert.equal(report.rows[0].supplier_name,null);
+   assert.deepEqual(report.rows[0].parts,[{name:"Retired part",quantity:1},{name:"Screen",quantity:2}]);
+   assert.deepEqual(report.rows[0].services,["Polish"]);
+   assert.equal(report.catalogue.batches.length,2);
+   assert.equal((await readReport(filter,50,report.snapshot)).rows.length,40);
+   const fullExport=await exportReport(filter,report.snapshot);
+   assert.equal(fullExport.rows.length,90);
+   assert.equal(fullExport.rows.at(-1).imei,null);
+   assert.equal(fullExport.rows.at(-1).serial_number,"WIFI-SERIAL");
+   assert.equal((await readReport({model:"iPhone 15",state:"issued"})).total,60);
+   assert.equal((await readReport({supplier_id:"00000000-0000-0000-0001-000000000002"})).total,30);
+   assert.equal((await readReport({invoice:"no matching invoice"})).total,0);
+   await db.exec("set fixture.names='on'");
+   assert.equal((await readReport(filter)).rows[0].supplier_name,"Protected Supplier A");
+   await assert.rejects(exportReport(filter,report.snapshot),{code:"40001"});
+   await db.exec("reset fixture.names");
+   await cap(db,["view","report_issuance_work"]);
+   assert.equal((await readReport()).total,120);
+   await assert.rejects(readReport(filter),{code:"42501"});
+   await assert.rejects(exportReport({},report.snapshot),{code:"42501"});
+   await cap(db,["view","issuance_work_download"]);
+   await assert.rejects(exportReport({},report.snapshot),{code:"42501"});
+   await cap(db,full);
+   await db.exec("set fixture.office='locked'");
+   await assert.rejects(readReport(),{code:"42501"});
+   await db.exec("reset fixture.office;reset role");
+   await db.exec("update initial_qc_part_requirements set quantity_required=3 where job_id=fixture_id(4,1)");
+   await assert.rejects(exportReport(filter,report.snapshot),{code:"40001"});
+   await assert.rejects(readReport(filter,50,report.snapshot),{code:"40001"});
+   await db.exec("set role anon");
+   await assert.rejects(readReport(),{code:"42501"});
+   console.log("PASS",windows?"CRLF":"LF","canonical batches, saved parts and services, filters, 50-row pages, full export, permissions and rollback");
+  }finally{await db.close();}
+ }
+})().catch(error=>{console.error(error);process.exitCode=1;});
