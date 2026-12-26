@@ -26,6 +26,8 @@
     "get_parts_remove_version": {
       "read": true
     },
+    "search_greenloop_universal_v1": {"page":"imei_search","capability":"search","read":true},
+    "get_universal_imei_matches_v1": {"page":"imei_search","capability":"search","read":true},
     "search_imei_export_boxes_v1": {
       "page": "imei_search",
       "capability": "search",

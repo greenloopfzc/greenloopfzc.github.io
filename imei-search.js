@@ -41,7 +41,7 @@
   const phonePlaceholder = query.placeholder;
   const boxApi = window.GREENLOOP_IMEI_BOX_HISTORY;
   const boxHistory = boxApi.attach(document.querySelector("#imei-box-result"), imei => openDevice({identifier:imei},{popup:true}));
-  const boxQuery = value => searchMode === "box" || /^box(?:[-\s]|$)/i.test(value.trim());
+  const boxQuery = () => searchMode === "box";
   let receiptItems=[];
   let receiptId="";
   let receiptOffset=0;
@@ -596,7 +596,7 @@ function buildStageSections(sortedRows) {
   }
   async function openDevice(item,{popup=false}={}) {
     if(!allowed)return;
-    if(!popup)boxHistory.reset();
+    if(!popup){boxHistory.reset();closeRelated();}
     const identifier=scalar(item.imei_1 || item.serial_number || item.identifier || item.device_number);
     if(!identifier)return;
     window.GREENLOOP_IMEI_CORRECTIONS.clear();searchWidget?.close();
@@ -637,6 +637,140 @@ function buildStageSections(sortedRows) {
     } catch(error) {if(current()){result.hidden=true;report(error.message || "Device history could not be loaded.");}}
     finally {if(!popup&&version===searchVersion)setSubmitting(false);}
   }
+  const related = document.querySelector("#imei-related-result");
+  const relatedTitle = related.querySelector("[data-related-title]");
+  const relatedDetail = related.querySelector("[data-related-detail]");
+  const relatedNotice = related.querySelector("[data-related-notice]");
+  const relatedRows = related.querySelector("[data-related-rows]");
+  const relatedPrev = related.querySelector("[data-related-prev]");
+  const relatedNext = related.querySelector("[data-related-next]");
+  const relatedRange = related.querySelector("[data-related-range]");
+  const resultTypes = {device:"Phone",receipt:"Stock / Invoice",box:"Box / Export",rma_case:"RMA case",
+    rma_receipt:"RMA receipt",technician:"Technician",part:"Part",service:"Service"};
+  let relatedSelection,relatedRequest,relatedReport;
+
+  function visibleSearch() {
+    return allowed && window.GREENLOOP_CAN_SEARCH!==false &&
+      window.GREENLOOP_CAN?.("view","imei_search")===true && window.GREENLOOP_CAN?.("search","imei_search")===true;
+  }
+  async function universalRead(name,args,signal) {
+    if(!visibleSearch())throw Error("IMEI Search permission is required.");
+    const response=await getClient().rpc(name,args,{signal});
+    if(response.error){
+      if(["PGRST202","42883"].includes(response.error.code))throw Error("Install the Universal IMEI Search update to search these records.");
+      throw response.error;
+    }
+    return response.data;
+  }
+  async function lookupRecords(term,offset,signal) {
+    if(boxQuery(term))return boxApi.lookup(term,offset);
+    const data=await universalRead("search_greenloop_universal_v1",{p_query:term,p_offset:offset},signal);
+    if(!data||!Array.isArray(data.items)||data.items.length>12||typeof data.has_more!=="boolean"||
+      typeof data.exact_match!=="boolean"||data.has_more&&data.next_offset!==offset+12||
+      data.items.some(item=>!Object.hasOwn(resultTypes,item?.kind)||typeof item.id!=="string"||
+        typeof item.title!=="string"||!item.title||typeof item.matched_field!=="string")){
+      throw Error("The search results could not be verified.");
+    }
+    return data;
+  }
+  function describeRecord(item) {
+    if(!item.matched_field)return window.GREENLOOP_RECORD_SEARCH.describe(item);
+    return {title:item.title,meta:resultTypes[item.kind]+" · Matched "+item.matched_field,detail:item.detail};
+  }
+  function closeRelated() {
+    relatedRequest?.abort();
+    relatedRequest=relatedReport=relatedSelection=null;
+    related.hidden=true;
+    relatedTitle.textContent=relatedDetail.textContent=relatedNotice.textContent=relatedRange.textContent="";
+    relatedRows.replaceChildren();
+    relatedPrev.disabled=relatedNext.disabled=true;
+  }
+  async function loadRelated(offset=0) {
+    const selected=relatedSelection;
+    if(!selected||!visibleSearch())return;
+    const snapshot=offset===0?null:relatedReport?.snapshot;
+    if(offset>0&&!snapshot)return;
+    const request=new AbortController();
+    relatedRequest?.abort();
+    relatedRequest=request;
+    const keep=()=>relatedRequest===request&&relatedSelection===selected&&visibleSearch();
+    relatedNotice.textContent="Loading matching phones…";
+    relatedRows.replaceChildren();
+    relatedRange.textContent="";
+    relatedPrev.disabled=relatedNext.disabled=true;
+    try{
+      const data=await universalRead("get_universal_imei_matches_v1",
+        {p_kind:selected.kind,p_key:selected.id,p_offset:offset,p_expected:snapshot},request.signal);
+      if(!keep())return;
+      if(!data||data.kind!==selected.kind||data.key!==selected.id||data.offset!==offset||
+        !Number.isSafeInteger(data.total)||data.total<0||!/^[0-9a-f]{32}$/.test(data.snapshot)||
+        snapshot&&data.snapshot!==snapshot||!Array.isArray(data.rows)||
+        data.rows.length!==Math.min(50,Math.max(0,data.total-offset))||
+        data.rows.some(row=>!row||!scalar(row.imei||row.serial_number||row.device_number))||
+        new Set(data.rows.map(row=>row.id)).size!==data.rows.length){
+        throw Error("The related records could not be verified. Search again.");
+      }
+      relatedReport=data;
+      relatedTitle.textContent=data.title;
+      relatedDetail.textContent=data.detail||resultTypes[selected.kind];
+      const buttons=data.rows.map(row=>{
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="history-receipt-device";
+        button.dataset.searchReadOnly="";
+        button.dataset.capability="search";
+        button.dataset.capabilityPage="imei_search";
+        const title=document.createElement("strong");
+        title.textContent=row.imei||row.serial_number||row.device_number;
+        if(row.imei)title.setAttribute("data-gl-copy-identifier","");
+        const detail=document.createElement("small");
+        detail.textContent=[row.model,row.storage_gb==null?null:row.storage_gb+" GB",row.color,row.stage].filter(Boolean).join(" · ");
+        button.append(title,detail);
+        button.addEventListener("click",()=>openDevice({imei_1:row.imei,serial_number:row.serial_number,device_number:row.device_number},{popup:true}));
+        return button;
+      });
+      relatedRows.replaceChildren(...buttons);
+      relatedNotice.textContent=data.total?"":"No phone records are available for this result.";
+      relatedRange.textContent=data.total?(offset+1)+"–"+Math.min(offset+50,data.total)+" of "+data.total:"";
+      relatedPrev.disabled=offset===0;
+      relatedNext.disabled=offset+50>=data.total;
+    }catch(error){
+      if(keep()){
+        relatedReport=null;
+        relatedNotice.textContent=error.message||"Related records could not load. Search again.";
+      }
+    }finally{
+      if(relatedRequest===request)relatedRequest=null;
+    }
+  }
+  function openRelated(item) {
+    if(!visibleSearch())return;
+    closeRelated();
+    ++searchVersion;
+    ++bulkVersion;
+    boxHistory.reset();
+    closeHistoryPopup();
+    bulkSearchResult?.remove();
+    result.hidden=receiptResult.hidden=true;
+    window.GREENLOOP_IMEI_CORRECTIONS.clear();
+    setSubmitting(false);
+    setMessage();
+    relatedSelection=item;
+    relatedTitle.textContent=item.title;
+    relatedDetail.textContent=resultTypes[item.kind];
+    related.hidden=false;
+    relatedTitle.focus();
+    void loadRelated();
+  }
+  function selectRecord(item) {
+    if(item.kind==="box"){openBox(item);return;}
+    if(item.kind==="receipt"){openReceipt(item);return;}
+    if(item.kind==="device"||item.kind==="rma_case"&&item.imei_1){openDevice(item);return;}
+    openRelated(item);
+  }
+  relatedPrev.addEventListener("click",()=>{if(relatedReport?.offset)void loadRelated(relatedReport.offset-50);});
+  relatedNext.addEventListener("click",()=>{if(relatedReport&&relatedReport.offset+50<relatedReport.total)void loadRelated(relatedReport.offset+50);});
+
   function receiptButtons() {
     const container=receiptResult.querySelector(".history-receipt-devices");
     container.replaceChildren();
@@ -651,7 +785,7 @@ function buildStageSections(sortedRows) {
   }
   async function openReceipt(item,append=false) {
     if(!allowed)return;
-    searchWidget?.close();const version=++searchVersion;
+    closeRelated();boxHistory.reset();searchWidget?.close();const version=++searchVersion;
     if(!append){receiptId=item.id;receiptOffset=0;receiptItems=[];result.hidden=true;receiptResult.hidden=true;query.value=item.invoice_number || item.identifier || "";}
     setMessage();setSubmitting(true);
     try {
@@ -685,7 +819,7 @@ function buildStageSections(sortedRows) {
   }
   let bulkSearchResult;
   async function bulkSearch(imeis,{isCurrent=()=>true,offset=0}={}){
-    const version=++bulkVersion;closeHistoryPopup();searchWidget?.close();result.hidden=true;receiptResult.hidden=true;bulkSearchResult?.remove();
+    const version=++bulkVersion;closeHistoryPopup();closeRelated();searchWidget?.close();result.hidden=true;receiptResult.hidden=true;bulkSearchResult?.remove();
     const panel=document.createElement('section');bulkSearchResult=panel;panel.className='stock-bulk-results';panel.setAttribute('aria-label','Pasted phone results');panel.setAttribute('aria-busy','true');
     const heading=document.createElement('h2');heading.textContent=imeis.length+' pasted IMEIs';panel.append(heading);
     const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Checking current stages…';panel.append(status);form.after(panel);
@@ -727,6 +861,7 @@ function buildStageSections(sortedRows) {
     ++searchVersion;
     ++bulkVersion;
     closeHistoryPopup();
+    closeRelated();
     window.GREENLOOP_IMEI_CORRECTIONS.clear();
     searchWidget.close();
     bulkSearchResult?.remove();
@@ -734,7 +869,6 @@ function buildStageSections(sortedRows) {
     receiptResult.hidden=true;
     setSubmitting(false);
     setMessage();
-    setSearchMode("box");
     query.value=box.box_number;
     boxHistory.open(box);
   }
@@ -748,12 +882,18 @@ function buildStageSections(sortedRows) {
   });
   async function search(event) {
     event?.preventDefault();if(!allowed)return;
-    if(boxQuery(query.value)){
-      if(query.value.trim().length<2){setMessage("Enter at least two characters of the box number.");return;}
-      await searchWidget.search({selectExact:true});return;
+    const term=query.value.trim();
+    if(/^\d{15}$/.test(term)){
+      await searchWidget.search({selectExact:true});
+      return;
+    }
+    if(boxQuery(term)){
+      if(term.length<2){setMessage("Enter at least two characters of the box number.");return;}
+      await searchWidget.search({selectExact:true});
+      return;
     }
     const pasted=window.GREENLOOP_BULK_IMEI?.list(query.value);if(pasted){await bulkSearch(pasted);return;}
-    if(!query.value.trim()){setMessage("Enter an IMEI, invoice, device number, serial number, or model.");return;}
+    if(!term){setMessage("Enter a word, number or IMEI to search GreenLoop.");return;}
     await searchWidget.search({selectExact:true});
   }
   async function initialize() {
@@ -767,21 +907,34 @@ function buildStageSections(sortedRows) {
     modes.hidden=!boxApi.allowed();
     searchWidget=window.GREENLOOP_RECORD_SEARCH.attach(query,{
       autoExactIdentifier:true,
-      onExactIdentifier:value=>{if(searchMode==="box"){setMessage("Enter a box number.");return;}return openDevice({identifier:value});},
-      lookup:(term,offset)=>boxQuery(term)?boxApi.lookup(term,offset):window.GREENLOOP_RECORD_SEARCH.lookup(term,offset),
-      onSelect:item=>item.kind==="box"?openBox(item):item.kind==="receipt"?openReceipt(item):openDevice(item)
+      onExactIdentifier:value=>{setSearchMode("phone");return openDevice({identifier:value});},
+      lookup:lookupRecords,
+      describe:describeRecord,
+      onSelect:selectRecord
     });
     const requestedReceipt=new URLSearchParams(window.location.search).get("receipt");
     if(requestedReceipt){await openReceipt({id:requestedReceipt});return;}
-    if (requestedQuery.trim()) { query.value = requestedQuery.trim(); await search(); }
+    if (requestedQuery.trim()) {
+      const term=requestedQuery.trim();
+      query.value=term;
+      if(/^box[-\s]/i.test(term)&&boxApi.allowed()){
+        const version=searchVersion;
+        const legacy=await boxApi.lookup(term,0).catch(()=>null);
+        if(version!==searchVersion||query.value!==term)return;
+        const exact=legacy?.items?.find(item=>item.box_number?.toLowerCase()===term.toLowerCase());
+        if(exact){openBox(exact);return;}
+      }
+      await search();
+    }
     else window.GREENLOOP_SCAN_READY.focus(query,()=>allowed&&window.GREENLOOP_CAN?.('view','imei_search')===true&&window.GREENLOOP_CAN_SEARCH!==false);
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-corrections-refresh]');if(!button||button.disabled||!allowed||window.GREENLOOP_CAN?.('view','imei_search')!==true)return;openDevice({identifier:button.dataset.correctionsRefresh},{popup:Boolean(historyDialog?.open)});});
-  query.addEventListener("input", () => { boxHistory.reset(); ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
+  query.addEventListener("input", () => { closeRelated();boxHistory.reset(); ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
   form.addEventListener("submit", search);
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));
-  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{boxHistory.reset();modes.hidden=!boxApi.allowed();if(modes.hidden)setSearchMode("phone");searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
+  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{closeRelated();boxHistory.reset();modes.hidden=!boxApi.allowed();if(modes.hidden)setSearchMode("phone");searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
+  window.addEventListener("pagehide",closeRelated);
   initialize().catch(error => { permissionMessage.textContent = error.message || "IMEI Search could not be loaded."; permissionMessage.hidden = false; });
 })();

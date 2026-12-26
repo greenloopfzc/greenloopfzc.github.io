@@ -73,7 +73,7 @@
     const more=textElement("button","gl-record-search-more","Show more matches"); more.type="button"; more.dataset.searchReadOnly="true"; more.hidden=true;
     panel.append(status,list,more); document.body.append(panel);
     input.setAttribute("role","combobox"); input.setAttribute("aria-autocomplete","list"); input.setAttribute("aria-controls",list.id); input.setAttribute("aria-expanded","false"); input.autocomplete="off";
-    let timer,version=0,active=-1,items=[],nextOffset=0,lastQuery="",busy=false,destroyed=false,composing=false,exactFlight;
+    let timer,version=0,active=-1,items=[],nextOffset=0,lastQuery="",busy=false,destroyed=false,composing=false,exactFlight,lookupRequest;
     const listeners=[];
     const listen=(target,event,handler,settings)=>{target.addEventListener(event,handler,settings);listeners.push(()=>target.removeEventListener(event,handler,settings));};
     function position() {
@@ -88,7 +88,7 @@
       panel.style.bottom=up ? `${window.innerHeight-rect.top+6}px` : "auto";
     }
     function show() {panel.hidden=false;input.setAttribute("aria-expanded","true");position();}
-    function close() {++version;clearTimeout(timer);busy=false;panel.hidden=true;input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");active=-1;}
+    function close() {++version;clearTimeout(timer);lookupRequest?.abort();lookupRequest=null;busy=false;panel.hidden=true;input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");active=-1;}
     function select(index) {
       const item=items[index]; if(!item)return;
       ++version;clearTimeout(timer);busy=false;close();
@@ -105,7 +105,7 @@
       list.replaceChildren();active=-1;input.removeAttribute("aria-activedescendant");
       items.forEach((item,index)=>{
         const row=textElement("div","gl-record-search-option","");row.id=`${id}-${index}`;row.setAttribute("role","option");row.setAttribute("aria-selected","false");
-        const info=describe(item);
+        const info=(options.describe||describe)(item);
         row.append(textElement("strong","",info.title),textElement("span","",info.meta));
         if(info.detail)row.append(textElement("small","",info.detail));
         row.addEventListener("mousedown",event=>event.preventDefault());row.addEventListener("click",()=>select(index));list.append(row);
@@ -128,10 +128,13 @@
         return flight.promise;
       }
       const currentVersion=++version;
+      lookupRequest?.abort();
+      const request=new AbortController();
+      lookupRequest=request;
       if(!append){items=[];list.replaceChildren();active=-1;input.removeAttribute("aria-activedescendant");nextOffset=0;}
       lastQuery=term;busy=true;more.hidden=true;status.textContent="Searching…";show();
       try {
-        const data=await (options.lookup || lookup)(term,append?nextOffset:0);
+        const data=await (options.lookup || lookup)(term,append?nextOffset:0,request.signal);
         if(destroyed || currentVersion!==version || clean(input.value)!==term)return;
         const incoming=Array.isArray(data?.items)?data.items:[];
         items=append ? [...items,...incoming] : incoming;
@@ -145,7 +148,7 @@
       } catch(error) {
         if(destroyed || currentVersion!==version || clean(input.value)!==term)return;
         busy=false;items=[];render();more.hidden=true;status.textContent=error.message || "Search failed. Please try again.";show();
-      }
+      }finally{if(lookupRequest===request)lookupRequest=null;}
     }
     function inputChanged(event){
       ++version;clearTimeout(timer);busy=false;items=[];close();
@@ -180,7 +183,7 @@
     listen(window,"resize",position);listen(window,"scroll",position,true);
     for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])listen(window,name,()=>{exactFlight=null;close();});
     const removalObserver=new MutationObserver(()=>{if(!input.isConnected)api.destroy();});
-    const api={search,close,destroy(){if(destroyed)return;destroyed=true;++version;clearTimeout(timer);removalObserver.disconnect();listeners.forEach(remove=>remove());panel.remove();widgets.delete(input);["role","aria-autocomplete","aria-controls","aria-expanded","aria-activedescendant"].forEach(name=>input.removeAttribute(name));}};
+    const api={search,close,destroy(){if(destroyed)return;destroyed=true;++version;clearTimeout(timer);lookupRequest?.abort();lookupRequest=null;removalObserver.disconnect();listeners.forEach(remove=>remove());panel.remove();widgets.delete(input);["role","aria-autocomplete","aria-controls","aria-expanded","aria-activedescendant"].forEach(name=>input.removeAttribute(name));}};
     removalObserver.observe(document.body,{childList:true,subtree:true});
     widgets.set(input,api);return api;
   }
