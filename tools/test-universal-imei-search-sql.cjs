@@ -5,7 +5,8 @@ const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE
 const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
 const migration=name=>read("supabase/migrations/"+name);
 const prerequisite=migration("20261224_451_universal_imei_search.sql");
-const installer=read("supabase/migrations/20261226_452_universal_imei_search_fast.sql",root);
+const fast=migration("20261226_452_universal_imei_search_fast.sql");
+const installer=read("supabase/migrations/20261226_453_universal_imei_search_sources.sql",root);
 const rpc=async(db,name,...args)=>(await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") data",args)).rows[0].data;
 const uid=(family,n)=>family+"0000000-0000-0000-0000-"+String(n).padStart(12,"0");
 function definition(sql,signature){
@@ -23,6 +24,8 @@ async function setup(db){
      $$select current_setting('fixture.roles',true) is distinct from 'denied'$$;
    create function public.has_page_capability_v1(p_page text,p_cap text) returns boolean language sql stable as
      $$select coalesce(current_setting('fixture.caps',true)::jsonb->p_page?p_cap,false)$$;
+   create function public.get_my_page_capabilities_v1() returns jsonb language sql stable as
+     $$select current_setting('fixture.caps',true)::jsonb$$;
    alter table public.devices add column device_number text;
    alter table public.jobs add column job_number text;
    alter table public.receiving_batches add column batch_number text,add column invoice_number text,
@@ -134,15 +137,16 @@ async function test(windows){
  try{
   await setup(db);
   await db.exec(prerequisite);
+  await db.exec(fast);
   const source=windows?installer.replace(/\n/g,"\r\n"):installer;
   const broken=source.replace("notify pgrst,'reload schema';",()=>"do $$begin raise exception 'fixture late failure'; end$$;");
   await assert.rejects(db.exec(broken),/fixture late failure/);
   await db.exec("rollback");
-  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261224-universal-imei-search-1");
-  assert.equal((await db.query("select to_regprocedure('greenloop_private.uis_ready_cases(uuid[])') is null absent")).rows[0].absent,true);
+  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261226-universal-imei-search-2");
+  assert.equal((await db.query("select to_regprocedure('greenloop_private.uis_source(text,boolean,text[])') is null absent")).rows[0].absent,true);
   await db.exec(source);
   await db.exec(windows?installer:installer.replace(/\n/g,"\r\n"));
-  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261226-universal-imei-search-2");
+  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261226-universal-imei-search-3");
   await db.exec(`
     create or replace function greenloop_private.rsbe_current(p_from date,p_to date)
     returns table(job_id uuid,device_id uuid,final_grade text,passed_at timestamptz)
@@ -154,10 +158,25 @@ async function test(windows){
     language plpgsql stable security definer as $$begin raise exception 'Whole stock balance was loaded'; end$$;
   `);
   const find=(q,o=0)=>rpc(db,"search_greenloop_universal_v1",q,o);
+  const findSource=(source,q,o=0)=>rpc(db,"search_greenloop_universal_v1",q,o,source);
   const related=(kind,key,offset=0,expected=null)=>rpc(db,"get_universal_imei_matches_v1",kind,key,offset,expected);
   await caps(db,full);
   await db.exec("set role authenticated");
   const mixed=await find("0028");
+  const sourceKinds={box:["box"],phone:["device"],stock:["receipt"],work:["technician","part","service"],rma:["rma_case","rma_receipt"]};
+  for(const [source,term,kind] of [["box","box","box"],["box","2026-0028","box"],["phone","400000000001","device"],
+    ["phone","500000000001","device"],["stock","inv-2026-028","receipt"],["work","aman","technician"],
+    ["work","diag batt","part"],["work","pol","service"],["rma","RMA Ready","rma_case"],["rma","RMA-2026","rma_receipt"]]){
+    const page=await findSource(source,term);
+    assert.equal(page.source,source);
+    assert(page.items.some(row=>row.kind===kind),term);
+    assert(page.items.every(row=>sourceKinds[source].includes(row.kind)&&row.title!=="BOX-PRIVATE-0028"&&Number.isInteger(row.match_rank)));
+    if(page.has_more){
+      const more=await findSource(source,term,page.next_offset);
+      assert(more.items.every(row=>!page.items.some(prior=>prior.id===row.id&&prior.kind===row.kind)));
+    }
+  }
+  await assert.rejects(findSource("unknown","box"),{code:"22023"});
   assert(mixed.items.some(row=>row.kind==="box"&&row.box_number==="BOX-2026-0028"));
   assert(mixed.items.some(row=>row.kind==="receipt"&&row.title==="BATCH-2026-0028-(1000)"));
   assert(mixed.items.every(row=>row.title!=="BOX-PRIVATE-0028"));
@@ -194,13 +213,20 @@ async function test(windows){
   assert.equal((await related("service","polish")).total,1);
   assert.equal((await related("part","glass")).total,1);
   assert.equal((await find("secret")).items.length,0);
+  for(const source of Object.keys(sourceKinds))assert.equal((await findSource(source,"secret")).items.length,0);
+  assert.equal((await findSource("box","BOX-PRIVATE")).items.length,0);
   await db.exec("set fixture.names='on'");
   assert((await find("secret customer")).items.length>0);
+  assert((await findSource("box","secret customer")).items.length>0);
+  assert((await findSource("phone","secret customer")).items.length>0);
   await assert.rejects(related(tech.kind,tech.id,50,techPage.snapshot),{code:"40001"});
   await db.exec("reset fixture.names");
   await caps(db,baseCaps);
   assert((await find("0028")).items.every(row=>!["box","technician","part","service","rma_case","rma_receipt"].includes(row.kind)));
   assert.equal((await find("aman")).items.length,0);
+  for(const [source,term] of [["box","box"],["work","aman"],["rma","RMA"]]){
+    assert.equal((await findSource(source,term)).items.length,0);
+  }
   assert.equal((await find("polish")).items.length,0);
   assert.equal((await find("RMA Ready")).items.length,0);
   await assert.rejects(related("technician","amanuel sol"),{code:"42501"});
@@ -210,15 +236,19 @@ async function test(windows){
   assert.equal((await find("RMA Ready")).items.length,0);
   await db.exec("reset fixture.roles; set fixture.tv='on'");
   await assert.rejects(find("box"),{code:"42501"});
+  await assert.rejects(findSource("box","box"),{code:"42501"});
   await db.exec("reset fixture.tv;set fixture.office='off'");
   await assert.rejects(find("box"),{code:"42501"});
+  await assert.rejects(findSource("box","box"),{code:"42501"});
   await assert.rejects(related("part","glass"),{code:"42501"});
   await db.exec("reset fixture.office");
   await caps(db,{imei_search:["view"]});
   await assert.rejects(find("box"),{code:"42501"});
+  await assert.rejects(findSource("box","box"),{code:"42501"});
   await caps(db,full);
   await db.exec("reset role;set role anon");
   await assert.rejects(find("box"),{code:"42501"});
+  await assert.rejects(findSource("box","box"),{code:"42501"});
   await db.exec("reset role");
   if(!windows){
     await db.exec(`
@@ -245,13 +275,17 @@ async function test(windows){
       insert into public.technician_job_timers
         select fixture_search_id('d',n),fixture_search_id('c',n),case when n=10000 then 'Zulfiqar Test' else 'Other technician' end
         from generate_series(131,10000)n;
+      insert into public.export_boxes
+        select fixture_search_id('5',n),'BOX-2026-'||lpad(n::text,4,'0') from generate_series(100,2099)n;
+      insert into greenloop_private.box_workflow(box_id,state,customer_code,first_verified_at)
+        select fixture_search_id('5',n),'exported','CUS-01',now() from generate_series(100,2099)n;
       analyze;
       set statement_timeout='3s';
     `);
     await db.exec("set role authenticated");
-    for(const [term,kind] of [["zulfiqar","technician"],["2026-0028","box"],["400000000001","device"],
-      ["13 128","device"],["polish","service"],["not found example",""]]){
-      const start=performance.now(),result=await find(term);
+    for(const [source,term,kind] of [["box","box","box"],["box","2026-0028","box"],["work","zulfiqar","technician"],
+      ["phone","400000000001","device"],["phone","13 128","device"],["work","polish","service"],["phone","not found example",""]]){
+      const start=performance.now(),result=await findSource(source,term);
       assert(result.items.length<=12);
       if(kind)assert(result.items.some(row=>row.kind===kind),term);
       else assert.equal(result.items.length,0);
@@ -259,6 +293,19 @@ async function test(windows){
     }
     await db.exec("reset role");
   }
+  // Model a production-only slow branch. An unrelated source must neither
+  // execute it nor inherit its timeout.
+  await db.exec(`
+    create or replace function greenloop_private.uis_work_filtered(p_kind text,p_patterns text[])
+    returns table(kind text,work_key text,label text,device_id uuid)
+    language plpgsql stable as $$begin raise exception 'Simulated workflow statement timeout' using errcode='57014'; end$$;
+    set statement_timeout='350ms';
+    set role authenticated;
+  `);
+  await assert.rejects(findSource("work","box"),{code:"57014"});
+  assert((await findSource("box","box")).items.some(row=>row.box_number==="BOX-2026-0028"));
+  assert.equal((await findSource("phone","400000000001")).items[0].imei_1,"399400000000001");
+  console.log("PASS a workflow timeout does not delay box and partial IMEI suggestions");
   console.log("PASS",windows?"CRLF":"LF","ranked matches, all record types, exact links, related paging, permission gates, privacy and atomic install");
  }finally{await db.close();}
 }

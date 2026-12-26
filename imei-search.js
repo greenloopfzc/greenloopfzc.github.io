@@ -657,15 +657,75 @@ function buildStageSections(sortedRows) {
     }
     return response.data;
   }
-  async function lookupRecords(term,offset,signal) {
-    const data=await universalRead("search_greenloop_universal_v1",{p_query:term,p_offset:offset},signal);
-    if(!data||!Array.isArray(data.items)||data.items.length>12||typeof data.has_more!=="boolean"||
-      typeof data.exact_match!=="boolean"||data.has_more&&data.next_offset!==offset+12||
-      data.items.some(item=>!Object.hasOwn(resultTypes,item?.kind)||typeof item.id!=="string"||
-        typeof item.title!=="string"||!item.title||typeof item.matched_field!=="string")){
+  const searchSources = {
+    box: ["box"], phone: ["device"], stock: ["receipt"],
+    work: ["technician","part","service"], rma: ["rma_case","rma_receipt"]
+  };
+  const suggestionPageSize = 12;
+  let suggestionSearch;
+  const suggestionKey = item => item.kind + ":" + item.id;
+
+  async function sourcePage(term,source,offset,signal) {
+    const data=await universalRead("search_greenloop_universal_v1",{p_query:term,p_offset:offset,p_source:source},signal);
+    if(data?.source!==source||!Array.isArray(data.items)||data.items.length>suggestionPageSize||
+      typeof data.has_more!=="boolean"||data.has_more&&data.next_offset!==offset+suggestionPageSize||
+      data.items.some(item=>!searchSources[source].includes(item?.kind)||typeof item.id!=="string"||
+        typeof item.title!=="string"||!item.title||typeof item.matched_field!=="string"||
+        !Number.isInteger(item.match_rank)||item.match_rank<0||item.match_rank>3||
+        !Number.isSafeInteger(item.kind_rank)||item.kind_rank<1)){
       throw Error("The search results could not be verified.");
     }
     return data;
+  }
+  function orderedSuggestions(search) {
+    const items=search.sources.flatMap(source=>source.items).filter(item=>!search.shown.has(suggestionKey(item)));
+    return items.sort((a,b)=>a.match_rank-b.match_rank||a.kind_rank-b.kind_rank||
+      a.kind.localeCompare(b.kind)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+  }
+  async function lookupRecords(term,offset,signal,progress) {
+    if(offset===0){
+      suggestionSearch={
+        term,offset:0,shown:new Set(),
+        sources:Object.keys(searchSources).map(name=>({name,next:0,items:[],error:null}))
+      };
+    }
+    const search=suggestionSearch;
+    if(search?.term!==term||search.offset!==offset)throw Error("Search again to load the current matches.");
+    const current=()=>suggestionSearch===search&&!signal.aborted&&visibleSearch();
+    const queue=search.sources.filter(source=>source.next!==null&&source.items.length<suggestionPageSize&&!source.error);
+    async function loadSources() {
+      while(queue.length&&current()){
+        const source=queue.shift();
+        try{
+          const data=await sourcePage(term,source.name,source.next,signal);
+          if(!current())return;
+          const keys=new Set(source.items.map(suggestionKey));
+          for(const item of data.items){
+            const key=suggestionKey(item);
+            if(!keys.has(key)&&!search.shown.has(key)){source.items.push(item);keys.add(key);}
+          }
+          source.next=data.has_more?data.next_offset:null;
+        }catch(error){
+          if(!current())return;
+          source.error=error;
+        }
+        const items=orderedSuggestions(search).slice(0,suggestionPageSize);
+        if(items.length)progress?.(items);
+      }
+    }
+    // Two in-flight source reads keep results responsive without flooding the API on each edit.
+    await Promise.all([loadSources(),loadSources()]);
+    if(!current())return;
+    const errors=search.sources.filter(source=>source.error);
+    if(errors.length===search.sources.length)throw errors[0].error;
+    const items=orderedSuggestions(search).slice(0,suggestionPageSize);
+    for(const item of items)search.shown.add(suggestionKey(item));
+    for(const source of search.sources)source.items=source.items.filter(item=>!search.shown.has(suggestionKey(item)));
+    const hasMore=search.sources.some(source=>source.items.length||source.next!==null&&!source.error);
+    search.offset=offset+suggestionPageSize;
+    return {items,has_more:hasMore,next_offset:hasMore?search.offset:null,
+      exact_match:offset===0&&!hasMore&&!errors.length&&items.length===1&&items[0].match_rank===0,
+      notice:errors.length?"Some records could not be searched. Press Search to retry.":""};
   }
   function describeRecord(item) {
     if(!item.matched_field)return window.GREENLOOP_RECORD_SEARCH.describe(item);
@@ -876,7 +936,9 @@ function buildStageSections(sortedRows) {
     allowed = true; app.hidden = false;
     searchWidget=window.GREENLOOP_RECORD_SEARCH.attach(query,{
       autoExactIdentifier:true,
+      selectExactMatch:false,
       onExactIdentifier:value=>openDevice({identifier:value}),
+      progressive:true,
       lookup:lookupRecords,
       describe:describeRecord,
       onSelect:selectRecord
@@ -900,12 +962,12 @@ function buildStageSections(sortedRows) {
     else window.GREENLOOP_SCAN_READY.focus(query,()=>allowed&&window.GREENLOOP_CAN?.('view','imei_search')===true&&window.GREENLOOP_CAN_SEARCH!==false);
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-corrections-refresh]');if(!button||button.disabled||!allowed||window.GREENLOOP_CAN?.('view','imei_search')!==true)return;openDevice({identifier:button.dataset.correctionsRefresh},{popup:Boolean(historyDialog?.open)});});
-  query.addEventListener("input", () => { closeRelated();boxHistory.reset(); ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
+  query.addEventListener("input", () => { suggestionSearch=null;closeRelated();boxHistory.reset(); ++searchVersion;++bulkVersion;closeHistoryPopup();bulkSearchResult?.remove(); setSubmitting(false); result.hidden = true; receiptResult.hidden=true; setMessage(); });
   form.addEventListener("submit", search);
   document.querySelector("#open-menu").addEventListener("click", () => setMenu(true));
   document.querySelector("#close-menu").addEventListener("click", () => setMenu(false));
   backdrop.addEventListener("click", () => setMenu(false));
-  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{closeRelated();boxHistory.reset();searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
+  for(const name of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(name,()=>{suggestionSearch=null;closeRelated();boxHistory.reset();searchVersion++;bulkVersion++;closeHistoryPopup();result.hidden=true;body.replaceChildren();receiptResult.hidden=true;bulkSearchResult?.remove();});
   window.addEventListener("pagehide",closeRelated);
   initialize().catch(error => { permissionMessage.textContent = error.message || "IMEI Search could not be loaded."; permissionMessage.hidden = false; });
 })();

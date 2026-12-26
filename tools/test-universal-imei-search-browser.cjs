@@ -9,7 +9,7 @@ const fixture=prior.slice(0,prior.indexOf("(async()=>")).replace(/const \{chromi
 const {history,setup}=new Function("require","__dirname",fixture+";return {history,setup};")(
  createRequire(path.join(source,"tools/test-imei-activity-time.cjs")),path.join(source,"tools"));
 const html=read("imei-search.html",root).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"").replace(/<img\b[^>]*>/gi,"");
-const css=["styles","appearance","imei-search","record-search"].map(name=>read("css/"+name+".css",name==="imei-search"?root:source)).join("\n");
+const css=["styles","appearance","imei-search","record-search"].map(name=>read("css/"+name+".css")).join("\n");
 const primary="399400000000001",secondary="399500000000001";
 
 async function test(browser,width,mode){
@@ -33,10 +33,16 @@ async function test(browser,width,mode){
    window.__waitHistory=false;
    window.__waitRelated=false;
    window.__locked=false;
+   window.__slowWork=false;
    const base=GREENLOOP_GET_CLIENT(),phone=structuredClone(__history);
    const may=key=>!__locked&&["imei_search","stock_exported"].includes(key);
    window.GREENLOOP_CAN=(cap,key)=>may(key)&&["view","search"].includes(cap);
-   const result=(kind,id,title,matched_field,detail,extra={})=>({kind,id,title,identifier:title,detail,matched_field,...extra});
+   const result=(kind,id,title,matched_field,detail,extra={})=>({
+     kind,id,title,identifier:title,detail,matched_field,match_rank:0,kind_rank:1,...extra
+   });
+   const sourceKinds={box:["box"],phone:["device"],stock:["receipt"],work:["technician","part","service"],rma:["rma_case","rma_receipt"]};
+   const retried=new Set();
+   const timeout={error:{code:"57014",message:"canceling statement due to statement timeout"}};
    const tech=result("technician","zulfiqar test","Zulfiqar Test","Technician","76 matching phones");
    const box=result("box","box-id","BOX-2026-0028","Box number","Exported",{box_number:"BOX-2026-0028",state:"exported"});
    const receipt=result("receipt","receipt-id","BATCH-2026-0028-(1000)","Invoice","INV-2026-028",{invoice_number:"INV-2026-028"});
@@ -45,23 +51,36 @@ async function test(browser,width,mode){
    const part=result("part","diagnostic battery","Diagnostic Battery","Part","1 matching phone");
    const service=result("service","polish","Polish","Service","1 matching phone");
    const device=result("device","phone-id",primary,"Model / GB","iPhone 15 Pro · 256 GB",{imei_1:primary});
-   let releaseHistory, releaseRelated;
+   let releaseHistory, releaseRelated, releaseWork;
    window.__resumeHistory=()=>releaseHistory?.();
    window.__resumeRelated=()=>releaseRelated?.();
+   window.__resumeWork=()=>releaseWork?.();
    window.GREENLOOP_GET_CLIENT=()=>({...base,rpc:async(name,args,options)=>{
     __trace.push({name,args});
     if(name==="search_greenloop_universal_v1"){
-     if(args.p_query==="retry" && __trace.filter(x=>x.args?.p_query==="retry").length===1){
-       return {error:{code:"57014",message:"canceling statement due to statement timeout"}};
+     const source=args.p_source,term=args.p_query,offset=args.p_offset;
+     if(!sourceKinds[source])throw Error("Every universal lookup must select an independent source.");
+     if(term==="retry"&&!retried.has(source)){retried.add(source);return timeout;}
+     if(term==="box"&&source==="work"){
+       if(__slowWork)await new Promise(resolve=>{releaseWork=resolve;});
+       if(options.signal.aborted)return {error:{message:"cancelled"}};
+       return timeout;
      }
-     if(args.p_query==="am"){
-      await new Promise(resolve=>setTimeout(resolve,420));
-      if(options.signal.aborted)return {error:{message:"cancelled"}};
+     if(term==="am"&&source==="work"){
+       await new Promise(resolve=>setTimeout(resolve,420));
+       if(options.signal.aborted)return {error:{message:"cancelled"}};
      }
-     const items=({"0028":[receipt,box],"BOX-2026-0028":[box],"retry":[tech],"RMA Ready":[rma],"rma-2026-0001":[rmaReceipt],
-       "zulfiqar":[tech],"am":[tech],"diag batt":[part],"pol":[service],"15 pro 256":[device],
-       "3994000":[device]})[args.p_query]||[];
-     return {data:{items,has_more:false,next_offset:null,exact_match:false}};
+     let items=({"box":[box],"0028":[receipt,box],"BOX-2026-0028":[box],"retry":[tech],"RMA Ready":[rma],
+       "rma-2026-0001":[rmaReceipt],"zulfiqar":[tech],"am":[tech],"diag batt":[part],
+       "pol":[service],"15 pro 256":[device],"3994000":[device]})[term]||[];
+     if(term==="boxes")items=Array.from({length:25},(_,i)=>{
+       const number="BOX-2026-"+String(i+70).padStart(4,"0");
+       return result("box","box-"+i,number,"Box number","Exported",{box_number:number,state:"exported",kind_rank:i+1});
+     });
+     items=items.filter(item=>sourceKinds[source].includes(item.kind));
+     const hasMore=items.length>offset+12;
+     return {data:{source,items:items.slice(offset,offset+12),has_more:hasMore,
+       next_offset:hasMore?offset+12:null,exact_match:false}};
     }
     if(name==="get_imei_search_box_v1")return {data:{
       box:{id:box.id,box_number:box.box_number,state:"exported"},snapshot:"box-fixture",
@@ -109,6 +128,21 @@ async function test(browser,width,mode){
   }
   assert.equal(await page.locator("[data-imei-search-mode]").count(),0);
   assert.equal(await input.getAttribute("placeholder"),"IMEI, invoice, batch, box, RMA, technician or part");
+  await page.evaluate(()=>__slowWork=true);
+  await option("box",/BOX-2026-0028.*Matched Box number/);
+  await page.waitForFunction(()=>__trace.some(x=>x.args?.p_query==="box"&&x.args.p_source==="work"));
+  await dropdown.getByText("Searching more records…",{exact:true}).waitFor();
+  await page.evaluate(()=>{__slowWork=false;__resumeWork();});
+  await dropdown.getByText("Some records could not be searched. Press Search to retry.",{exact:true}).waitFor();
+  assert.equal(await dropdown.getByRole("option",{name:/BOX-2026-0028/}).count(),1);
+  await option("boxes",/BOX-2026-0070/);
+  await dropdown.getByRole("button",{name:"Show more matches"}).click();
+  await dropdown.getByRole("option",{name:/BOX-2026-0093/}).waitFor();
+  await dropdown.getByRole("button",{name:"Show more matches"}).click();
+  await dropdown.getByRole("option",{name:/BOX-2026-0094/}).waitFor();
+  assert.equal(await dropdown.getByRole("option").count(),25);
+  const paged=await page.evaluate(()=>__trace.filter(x=>x.args?.p_query==="boxes"&&x.args.p_offset>0).map(x=>x.args.p_source));
+  assert.deepEqual(paged,["box","box"]);
   await option("3994000",/Phone.*Matched Model/);
   const boxOption=await option("BOX-2026-0028",/BOX-2026-0028.*Matched Box number/);
   await page.evaluate(()=>__allowBoxDetail=true);
@@ -151,7 +185,7 @@ async function test(browser,width,mode){
   assert(await related.isVisible());
 
   await input.fill("am");
-  await page.waitForFunction(()=>__trace.some(x=>x.args?.p_query==="am"));
+  await page.waitForFunction(()=>__trace.some(x=>x.args?.p_query==="am"&&x.args.p_source==="work"));
   await option("diag batt",/Diagnostic Battery.*Matched Part/);
   await page.waitForTimeout(450);
   assert.equal(await dropdown.getByText("Zulfiqar Test",{exact:true}).count(),0);

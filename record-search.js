@@ -101,7 +101,8 @@
       if(element){input.setAttribute("aria-activedescendant",element.id);element.scrollIntoView({block:"nearest"});}
       else input.removeAttribute("aria-activedescendant");
     }
-    function render() {
+    const key=item=>item.kind+":"+(item.id||item.identifier);
+    function render(selected) {
       list.replaceChildren();active=-1;input.removeAttribute("aria-activedescendant");
       items.forEach((item,index)=>{
         const row=textElement("div","gl-record-search-option","");row.id=`${id}-${index}`;row.setAttribute("role","option");row.setAttribute("aria-selected","false");
@@ -111,6 +112,10 @@
         row.addEventListener("mousedown",event=>event.preventDefault());row.addEventListener("click",()=>select(index));list.append(row);
       });
       window.GREENLOOP_HIGHLIGHTS?.show(list,lastQuery);
+      if(selected!==null&&selected!==undefined){
+        const index=items.findIndex(item=>key(item)===selected);
+        if(index>=0)highlight(index);
+      }
     }
     async function search({append=false,selectExact=false}={}) {
       clearTimeout(timer);
@@ -133,17 +138,32 @@
       lookupRequest=request;
       if(!append){items=[];list.replaceChildren();active=-1;input.removeAttribute("aria-activedescendant");nextOffset=0;}
       lastQuery=term;busy=true;more.hidden=true;status.textContent="Searching…";show();
+      const previous=items;
+      const stillCurrent=()=>!destroyed&&currentVersion===version&&clean(input.value)===term;
+      function showItems(incoming,keepSelection) {
+        const selected=keepSelection&&items[active]?key(items[active]):null;
+        const seen=new Set();
+        items=[...previous,...incoming].filter(item=>{
+          const identity=key(item);
+          if(seen.has(identity))return false;
+          seen.add(identity);return true;
+        });
+        render(selected);
+      }
+      const progress=options.progressive?incoming=>{
+        if(!stillCurrent())return;
+        showItems(incoming,true);
+        status.textContent="Searching more records…";
+        show();
+      }:undefined;
       try {
-        const data=await (options.lookup || lookup)(term,append?nextOffset:0,request.signal);
-        if(destroyed || currentVersion!==version || clean(input.value)!==term)return;
+        const data=await (options.lookup || lookup)(term,append?nextOffset:0,request.signal,progress);
+        if(!stillCurrent())return;
         const incoming=Array.isArray(data?.items)?data.items:[];
-        items=append ? [...items,...incoming] : incoming;
-        // Duplicates can occur if the underlying records change between pages.
-        items=items.filter((item,i,all)=>all.findIndex(other=>`${other.kind}:${other.id || other.identifier}`===`${item.kind}:${item.id || item.identifier}`)===i);
-        nextOffset=Number(data.next_offset) || items.length;
-        busy=false;render();more.hidden=!data.has_more;
-        status.textContent=items.length ? `${items.length}${data.has_more?"+":""} matching record${items.length===1 && !data.has_more?"":"s"} · choose one to open` : "No matching records found.";
-        if(selectExact && data.exact_match && items.length===1){select(0);return items[0];}
+        nextOffset=Number(data?.next_offset) || previous.length+incoming.length;
+        busy=false;showItems(incoming,options.progressive);more.hidden=!data?.has_more;
+        status.textContent=data?.notice||(items.length ? `${items.length}${data?.has_more?"+":""} matching record${items.length===1 && !data?.has_more?"":"s"} · choose one to open` : "No matching records found.");
+        if(selectExact && options.selectExactMatch!==false && data?.exact_match && items.length===1){select(0);return items[0];}
         show();return data;
       } catch(error) {
         if(destroyed || currentVersion!==version || clean(input.value)!==term)return;
@@ -174,7 +194,7 @@
       }
       if(event.key==="Enter") {
         event.preventDefault();event.stopImmediatePropagation();
-        if(!panel.hidden && active>=0 && !busy)select(active);
+        if(!panel.hidden && active>=0 && (!busy||options.progressive))select(active);
         else search({selectExact:true});
       }
     },true);
