@@ -2,8 +2,9 @@
   "use strict";
 
   const get = selector => document.querySelector(selector);
-  const api = async (name, args = {}) => {
-    const {data, error} = await window.GREENLOOP_GET_CLIENT().rpc(name, args);
+  const api = async (name, args = {}, signal) => {
+    const client = window.GREENLOOP_GET_CLIENT();
+    const {data, error} = await (signal ? client.rpc(name,args,{signal}) : client.rpc(name,args));
     if (error) throw error;
     return data;
   };
@@ -159,15 +160,218 @@
   if (!get("#customer-rma")) return;
   const sidebar = get("#sidebar");
   const backdrop = get("#menu-backdrop");
-  const history = report(get("#rma-case-report"),"get_rma_cases_v1", row => {
-    const imeiLink = document.createElement("a");
-    imeiLink.href = "imei-search.html?q=" + encodeURIComponent(row.imei);
-    imeiLink.textContent = row.imei;
-    return [window.GREENLOOP_CAN?.("view","imei_search") ? imeiLink : row.imei,
-      row.model,storage(row),customer(row),originalBox(row),dateTime(row.recorded_at),row.received_by,
-      row.status,row.reexport_box,row.reason||"Not recorded"];
-  }, data => data.total + " received · " + data.in_repair + " in repair · " + data.ready +
-    " RMA ready · " + data.reexported + " re-exported · " + data.pending + " pending");
+  function caseReport(container) {
+    const query = selector => container.querySelector(selector);
+    const form = query("[data-rma-filter]");
+    const tbody = query("[data-rma-rows]");
+    const notice = query("[data-rma-status]");
+    const previous = query("[data-rma-prev]");
+    const next = query("[data-rma-next]");
+    const range = query("[data-rma-page]");
+    const downloadButtons = [...container.querySelectorAll("[data-rma-download]")];
+    const customerField = form.elements.namedItem("customer");
+    const headers = [...container.querySelectorAll("thead th")].map(cell => cell.textContent.trim());
+    const statuses = ["Received","In Repair","RMA Ready","Re-exported","Record unavailable"];
+    const countKeys = ["received","in_repair","ready","reexported","unavailable"];
+    const emptyFilters = () => ({p_from:null,p_to:null,p_customer:null,p_status:null});
+    const readFilters = () => ({
+      p_from:form.elements.namedItem("from").value||null,
+      p_to:form.elements.namedItem("to").value||null,
+      p_customer:customerField.value||null,
+      p_status:form.elements.namedItem("status").value||null
+    });
+    const allowed = () => !container.hidden && window.GREENLOOP_CAN?.("view","rma")===true;
+    const canSeeNames = () => window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true;
+    const count = value => Number.isSafeInteger(value) && value>=0;
+    let filters=emptyFilters(), report=null, active=null, exporting=false;
+    const matchesDraft = () => Object.entries(readFilters()).every(([key,value])=>filters[key]===value);
+
+    function check(data,offset,size,snapshot) {
+      if (!data || data.offset!==offset || typeof data.names_allowed!=="boolean" ||
+          !count(data.total) || countKeys.some(key=>!count(data[key])) ||
+          countKeys.reduce((sum,key)=>sum+data[key],0)!==data.total ||
+          !/^[0-9a-f]{32}$/.test(data.snapshot) || snapshot && data.snapshot!==snapshot ||
+          !data.filters || Object.entries(filters).some(([key,value])=>data.filters[key]!==value) ||
+          !Array.isArray(data.rows) || data.rows.length!==Math.min(size,Math.max(0,data.total-offset)) ||
+          data.rows.some(row=>typeof row?.id!=="string" || !statuses.includes(row.status) ||
+            row.imei!=null&&typeof row.imei!=="string" || !Number.isFinite(Date.parse(row.recorded_at)) ||
+            row.received_on!=null&&!/^\d{4}-\d{2}-\d{2}$/.test(row.received_on)) ||
+          new Set(data.rows.map(row=>row.id)).size!==data.rows.length) {
+        throw Error("The RMA report could not be verified. Apply filters to retry.");
+      }
+      return data;
+    }
+    function sync() {
+      const locked=!allowed()||!!active||!report||!matchesDraft();
+      previous.disabled=locked||!report?.offset;
+      next.disabled=locked||report.offset+50>=report.total;
+      for(const button of downloadButtons)button.disabled=locked||!report?.total;
+    }
+    function summary(data) {
+      return [data.total+" records",data.received+" received",data.in_repair+" in repair",data.ready+" RMA ready",
+        data.reexported+" re-exported",...(data.unavailable?[data.unavailable+" unavailable"]:[])];
+    }
+    function customerLabel(row,showNames) {
+      return customer({...row,customer_name:showNames?row.customer_name:null});
+    }
+    function setCustomers(rows, showNames) {
+      if(!Array.isArray(rows)||rows.some(row=>!row||row.customer_id!==null&&
+        (typeof row.customer_id!=="string"||!row.customer_id)))throw Error("RMA customers could not be verified.");
+      const draft=customerField.value;
+      const options=[new Option("All customers","")];
+      for(const row of rows){
+        options.push(new Option(row.customer_id===null?"Not recorded":customerLabel(row,showNames),
+          row.customer_id??"unrecorded"));
+      }
+      if(filters.p_customer&&!options.some(option=>option.value===filters.p_customer)){
+        options.push(new Option("Selected customer",filters.p_customer));
+      }
+      customerField.replaceChildren(...options);
+      customerField.value=options.some(option=>option.value===draft)?draft:filters.p_customer||"";
+    }
+    function values(row,index,showNames) {
+      return [index,row.imei||"Not recorded",row.model||"Not recorded",row.storage_gb??"—",
+        customerLabel(row,showNames),row.receipt_number||"Not recorded",
+        dateOnly(row.received_on),originalBox({...row,previous_reference:showNames?row.previous_reference:null}),
+        dateTime(row.recorded_at),row.received_by||"Not recorded",row.status,
+        row.reexport_box||"—",row.reason||"Not recorded"];
+    }
+    function draw(data) {
+      const showNames=data.names_allowed&&canSeeNames();
+      if(data.offset===0)setCustomers(data.customers,showNames);
+      const linkAllowed=window.GREENLOOP_CAN?.("view","imei_search")===true;
+      const rows=data.rows.map((item,i)=>{
+        const tr=document.createElement("tr");
+        for(const [column,value] of values(item,data.offset+i+1,showNames).entries()){
+          const cell=tr.insertCell();
+          if(column===1 && item.imei){
+            cell.setAttribute("data-gl-copy-identifier","");
+            if(linkAllowed){
+              const link=document.createElement("a");
+              link.href="imei-search.html?q="+encodeURIComponent(item.imei);
+              link.textContent=value;
+              cell.append(link);
+              continue;
+            }
+          }
+          cell.textContent=String(value);
+        }
+        return tr;
+      });
+      if(!rows.length){
+        const tr=document.createElement("tr"), cell=tr.insertCell();
+        cell.colSpan=headers.length;
+        cell.textContent="No RMA records match these filters.";
+        rows.push(tr);
+      }
+      tbody.replaceChildren(...rows);
+      range.textContent=data.total ? (data.offset+1)+"–"+Math.min(data.offset+50,data.total)+" of "+data.total : "0 records";
+      showStatus(notice,summary(data).join(" · "));
+    }
+    function cancel() {
+      active?.abort();
+      active=null;
+      exporting=false;
+    }
+    function clearRows() {
+      report=null;
+      tbody.replaceChildren();
+      range.textContent="";
+    }
+    async function load(offset=0,snapshot=null) {
+      if(!allowed())return;
+      cancel();
+      const request=new AbortController();
+      active=request;
+      const keep=()=>active===request&&allowed();
+      clearRows();
+      sync();
+      showStatus(notice,"Loading RMA report…");
+      try{
+        const data=await api("get_rma_report_page_v1",{...filters,p_offset:offset,p_expected:snapshot},request.signal);
+        if(!keep())return;
+        const verified=check(data,offset,50,snapshot);
+        draw(verified);
+        report=verified;
+      }catch(error){
+        if(keep())showStatus(notice,error.message||"The RMA report could not load. Apply filters to retry.",true);
+      }finally{
+        if(active===request){active=null;sync();}
+      }
+    }
+    async function download(kind) {
+      if(!report?.total||active||!allowed()||!matchesDraft())return;
+      const selected=report,names=selected.names_allowed&&canSeeNames(),request=new AbortController();
+      active=request;
+      exporting=true;
+      const keep=()=>active===request&&report===selected&&allowed()&&matchesDraft()&&names===(selected.names_allowed&&canSeeNames());
+      const selectedCustomer=customerField.selectedOptions[0]?.textContent||"All customers";
+      sync();
+      showStatus(notice,"Preparing complete RMA report…");
+      try{
+        const rows=[],ids=new Set();
+        for(let offset=0;offset<selected.total;offset+=500){
+          if(!keep())return;
+          const response=await api("export_rma_report_page_v1",{...filters,p_offset:offset,p_expected:selected.snapshot},request.signal);
+          if(!keep())return;
+          const data=check(response,offset,500,selected.snapshot);
+          if(data.total!==selected.total||data.names_allowed!==selected.names_allowed||data.rows.some(row=>ids.has(row.id))){
+            throw Error("RMA records changed. Apply filters again before downloading.");
+          }
+          for(const row of data.rows){ids.add(row.id);rows.push(values(row,rows.length+1,names));}
+        }
+        const criteria=[selectedCustomer,filters.p_status||"All statuses",
+          "UAE dates: "+(filters.p_from?dateOnly(filters.p_from):"Any start date")+" – "+(filters.p_to?dateOnly(filters.p_to):"Any end date")];
+        await window.GREENLOOP_REPORT_DOWNLOADS.output(kind,{
+          title:"RMA Report",subtitle:criteria.join(" · "),headers,rows,
+          summaryRows:[summary(selected).join(" · "),"Dates use receipt date when available, or recorded UAE date for legacy records."],
+          numericColumns:[0,3],columnWeights:[.45,1.4,1.05,.44,1.22,1.22,.85,1.06,1.22,1,1.02,1.03,1.52],wrapWords:true
+        },keep,"rma","view");
+        if(keep())showStatus(notice,summary(selected).join(" · "));
+      }catch(error){
+        if(keep()){
+          if(error.code==="40001")clearRows();
+          showStatus(notice,error.message||"The RMA download could not be prepared.",true);
+        }
+      }finally{
+        if(active===request){cancel();sync();}
+      }
+    }
+
+    form.addEventListener("submit",event=>{
+      event.preventDefault();
+      const draft=readFilters();
+      if(draft.p_from&&draft.p_to&&draft.p_from>draft.p_to){
+        showStatus(notice,"The To date must be on or after the From date.",true);
+        return;
+      }
+      filters=draft;
+      void load();
+    });
+    form.addEventListener("change",()=>{
+      if(exporting){cancel();if(report)showStatus(notice,summary(report).join(" · "));}
+      sync();
+    });
+    query("[data-rma-clear]").addEventListener("click",()=>{
+      form.reset();
+      filters=emptyFilters();
+      void load();
+    });
+    previous.addEventListener("click",()=>{if(report?.offset&&!previous.disabled)void load(report.offset-50,report.snapshot);});
+    next.addEventListener("click",()=>{if(report&&!next.disabled)void load(report.offset+50,report.snapshot);});
+    for(const button of downloadButtons)button.addEventListener("click",()=>void download(button.dataset.rmaDownload));
+    return {reload:load,clear:()=>{
+      cancel();
+      clearRows();
+      form.reset();
+      filters=emptyFilters();
+      customerField.replaceChildren(new Option("All customers",""));
+      showStatus(notice,"");
+      sync();
+    }};
+  }
+
+  const history = caseReport(get("#rma-case-report"));
 
   function menu(open) {
     sidebar.classList.toggle("is-open",open);
@@ -181,7 +385,7 @@
   document.addEventListener("greenloop:rma-history-refresh", () => {
     if (window.GREENLOOP_CAN?.("view","rma")) void history.reload();
   });
-  for (const event of ["greenloop:office-locked","greenloop:signed-out","greenloop:permissions-changed"]) {
+  for (const event of ["greenloop:office-locked","greenloop:signed-out","greenloop:permissions-changed","pagehide"]) {
     window.addEventListener(event, history.clear);
   }
 })();

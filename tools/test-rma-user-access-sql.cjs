@@ -13,6 +13,7 @@ const body=(data,name)=>{
 };
 const uid=n=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
 const install=read("supabase/migrations/20261223_443_rma_user_access.sql");
+const reportInstall=read("supabase/migrations/20261224_450_rma_report_downloads.sql",root);
 const referenceInstall=read("supabase/migrations/20261223_444_rma_previous_reference.sql",root);
 const rpc=async(db,name,...args)=>(await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") result",args)).rows[0].result;
 const actor=(db,n)=>db.query("select set_config('fixture.actor',$1,false)",[uid(n)]);
@@ -145,6 +146,128 @@ async function setup(db,lineEndings) {
   `);
 }
 
+async function testReportDownloads(db,eol,windows){
+ const base=sql("20261128_386_customer_rma.sql");
+ await db.exec(eol(`
+   create table public.final_qc_inspections(job_id uuid,final_grade text,inspected_at timestamptz,result text);
+   create view greenloop_private.qdr_ready_outcomes as select * from public.final_qc_inspections;
+   create table greenloop_private.chaman_lines(device_id uuid,phase text,voided_at timestamptz);
+   create index on public.export_box_items(job_id,device_id);
+   create index on public.final_qc_inspections(job_id);
+ `));
+ await db.exec(eol(body(base,"greenloop_private.rma_ready_after_qc(")));
+ await db.exec(eol(body(sql("20261120_335_ready_stock_until_export.sql"),"greenloop_private.rsbe_current(")));
+ const makeId=(family,n)=>family+"0000000-0000-0000-0000-"+String(n).padStart(12,"0");
+ const customerA=makeId("a",1),customerB=makeId("a",2);
+ const receivedFilter=["2026-12-23","2026-12-23",customerA,null];
+ const customerFilter=[null,null,customerA,null];
+ const allFilter=[null,null,null,null];
+ const page=(filter,offset=0,expected=null)=>rpc(db,"get_rma_report_page_v1",...filter,offset,expected);
+ const download=(filter,offset,expected)=>rpc(db,"export_rma_report_page_v1",...filter,offset,expected);
+ const broken=reportInstall.replace("notify pgrst,'reload schema';",()=>"do $$begin raise exception 'Fixture late report failure'; end$$;");
+ await assert.rejects(db.exec(eol(broken)),/Fixture late report failure/);
+ await db.exec("rollback");
+ assert.equal((await db.query("select to_regprocedure('public.get_rma_report_downloads_version()') is null absent")).rows[0].absent,true);
+ await db.exec(eol(reportInstall));
+ await db.exec(windows?reportInstall:reportInstall.replace(/\n/g,"\r\n"));
+ assert.equal(await rpc(db,"get_rma_report_downloads_version"),"20261224-rma-report-downloads-1");
+ await db.exec(`
+   create function fixture_report_id(family text,n integer) returns uuid language sql immutable as
+     $$select (family||'0000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid$$;
+   insert into public.customers values(fixture_report_id('a',1),'CUS-A','Private Customer A',true),
+     (fixture_report_id('a',2),'CUS-B','Private Customer B',false);
+   insert into greenloop_private.rma_receipts(id,request_id,customer_id,received_on,quantity,entered_quantity,created_by)
+     values(fixture_report_id('b',1),fixture_report_id('9',1),fixture_report_id('a',1),'2026-12-23',1100,1100,auth.uid()),
+           (fixture_report_id('b',2),fixture_report_id('9',2),fixture_report_id('a',2),'2026-12-24',50,50,auth.uid());
+   insert into public.devices(id,imei_1,model,storage_gb,deleted_at)
+     select fixture_report_id('c',n),(399400000000000+n)::text,'15 Pro',256,case when n=4 then now() end
+     from generate_series(1,1205)n;
+   insert into public.jobs(id,device_id,current_status)
+     select fixture_report_id('d',n),fixture_report_id('c',n),case n when 1 then 'received'
+       when 2 then 'production_pending' when 3 then 'shipped' else 'laboratory_pending' end from generate_series(1,1205)n;
+   insert into greenloop_private.customer_rma_cases(
+     id,request_id,device_id,job_id,customer_id,opening_stock,reason,previous_reference,recorded_at,recorded_by,reviewed_token)
+     select fixture_report_id('e',n),fixture_report_id('8',n),fixture_report_id('c',n),fixture_report_id('d',n),
+       case when n between 2 and 1100 then fixture_report_id('a',1) when n between 1101 and 1150 then fixture_report_id('a',2) end,
+       true,case when n=1 then '' else 'Fixture return reason' end,'Private previous reference',
+       case when n=1151 then '2026-12-23T19:59:59Z'::timestamptz else '2026-12-23T20:00Z'::timestamptz end,auth.uid(),'fixture'
+     from generate_series(1,1205)n;
+   insert into greenloop_private.rma_receipt_entries(receipt_id,device_id,case_id,request_id,command,entered_by)
+     select fixture_report_id('b',case when n<=1100 then 1 else 2 end),fixture_report_id('c',n),fixture_report_id('e',n),
+       fixture_report_id('7',n),'{}',auth.uid() from generate_series(1,1150)n;
+   insert into public.final_qc_inspections values(fixture_report_id('d',2),'A','2026-12-24T07:00Z','pass');
+   insert into public.export_boxes values(fixture_report_id('6',1),'EX-OLD'),(fixture_report_id('6',2),'EX-LATEST'),(fixture_report_id('6',3),'DRAFT');
+   insert into greenloop_private.box_workflow(box_id,state,verified_at)
+     values(fixture_report_id('6',1),'exported','2026-12-24T08:00Z'),
+           (fixture_report_id('6',2),'exported','2026-12-24T09:00Z'),(fixture_report_id('6',3),'draft',null);
+   insert into public.export_box_items select fixture_report_id('5',n),fixture_report_id('d',3),fixture_report_id('c',3),
+     fixture_report_id('6',n) from generate_series(1,3)n;
+   analyze;
+   set statement_timeout='3s';
+   set role authenticated;
+ `);
+ const start=performance.now();
+ const first=await page(receivedFilter);
+ assert.equal(first.total,1100);
+ assert.equal(first.rows.length,50);
+ assert.equal(first.in_repair,1096);
+ assert.equal(first.ready,1);
+ assert.equal(first.received,1);
+ assert.equal(first.reexported,1);
+ assert.equal(first.unavailable,1);
+ assert.equal(first.customers.find(c=>c.customer_id===customerB).customer_code,"CUS-B");
+ assert.equal(first.customers.filter(c=>c.customer_id===null).length,1);
+ assert(!JSON.stringify(first).includes("Private "));
+ const second=await page(receivedFilter,50,first.snapshot);
+ assert(second.rows.every(row=>!first.rows.some(r=>r.id===row.id)));
+ const pages=[];
+ for(const offset of [0,500,1000]){
+  const file=await download(receivedFilter,offset,first.snapshot);
+  pages.push(...file.rows);
+ }
+ assert.equal(pages.length,1100);
+ assert.equal(new Set(pages.map(row=>row.id)).size,1100);
+ assert.equal(pages[0].customer_code,"CUS-A");
+ assert.equal(pages[0].received_on,"2026-12-23");
+ assert.match(pages[0].receipt_number,/^RMA-2026-/);
+ assert.equal(pages[0].reason,"");
+ assert.equal(pages.find(row=>row.imei==="399400000000003").reexport_box,"EX-LATEST");
+ const ready=await page([null,null,customerA,"RMA Ready"]);
+ assert.equal(ready.total,1);
+ assert.equal(ready.rows[0].imei,"399400000000002");
+ const unknown=await page(["2026-12-23","2026-12-23","unrecorded",null]);
+ assert.equal(unknown.total,1);
+ assert.equal(unknown.rows[0].imei,"399400000001151");
+ assert.equal(unknown.rows[0].received_on,null);
+ assert.equal((await page(["2026-12-24","2026-12-24","unrecorded",null])).total,54);
+ assert.equal((await page([null,null,customerB,null])).total,50);
+ assert.equal((await page(allFilter)).total,1207);
+ await assert.rejects(download(receivedFilter,0,null),{code:"22023"});
+ await assert.rejects(page(["2026-12-24","2026-12-23",null,null]),{code:"22023"});
+ await assert.rejects(page([null,null,null,"invalid"]),{code:"22023"});
+ await db.exec("set fixture.names='on'");
+ const named=await page(customerFilter);
+ assert.equal(named.rows[0].customer_name,"Private Customer A");
+ assert.equal(named.rows[0].previous_reference,"Private previous reference");
+ await assert.rejects(download(receivedFilter,0,first.snapshot),{code:"40001"});
+ await db.exec("reset fixture.names;set fixture.office='off'");
+ await assert.rejects(page(allFilter),{code:"42501"});
+ await assert.rejects(download(receivedFilter,0,first.snapshot),{code:"42501"});
+ await db.exec("reset fixture.office;set fixture.tv='on'");
+ await assert.rejects(page(allFilter),{code:"42501"});
+ await db.exec("reset fixture.tv");
+ await actor(db,2);
+ await assert.rejects(page(allFilter),{code:"42501"});
+ await assert.rejects(download(receivedFilter,0,first.snapshot),{code:"42501"});
+ await db.exec("reset role;set role anon");
+ await assert.rejects(page(allFilter),{code:"42501"});
+ await db.exec("reset role");
+ await db.query("update greenloop_private.customer_rma_cases set reason='Later correction' where id=$1",[makeId("e",1080)]);
+ await actor(db,5);
+ await assert.rejects(download(receivedFilter,500,first.snapshot),{code:"40001"});
+ console.log("PASS",windows?"CRLF":"LF","1,207 RMA records, customer/status/UAE filters, 1,100 complete export rows, rights and stale reads in",Math.round(performance.now()-start),"ms");
+}
+
 (async()=>{
  for (const windows of [false,true]) {
   const db=new PGlite();
@@ -263,6 +386,7 @@ async function setup(db,lineEndings) {
    assert.equal((await readReceipts()).total,1);
    await assert.rejects(rpc(db,"create_rma_receipt_v1",uid(30),"2026-01-05",2,uid(32)),{code:"42501"});
    assert.equal(await marker(),"20261223-rma-user-access-1");
+   await testReportDownloads(db,eol,windows);
    console.log("PASS",windows?"CRLF":"LF","existing grants, independent RMA, User Access saves, account creation, Office/TV denial, blank reasons, original replacement-batch supplier, export customer, name masking, no history, and atomic replay");
   } finally {await db.close();}
  }

@@ -14,16 +14,17 @@
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
   <link rel="stylesheet" href="css/stock-entry.css?v=20261105-complete-stock-lists-1">
   <link rel="stylesheet" href="css/batch-workflow.css?v=20260822-form-only-1">
-  <link rel="stylesheet" href="css/customer-rma.css?v=20261223-rma-receipt-lines-1">
+  <link rel="stylesheet" href="css/customer-rma.css?v=20261224-rma-report-downloads-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261223-rma-user-access-1"></script>
-  <script defer src="js/rpc-capabilities.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/rpc-capabilities.js?v=20261224-rma-report-downloads-1"></script>
   <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
   <script defer src="js/office-access.js?v=20261218-office-recovery-1"></script>
-  <script defer src="js/config.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/config.js?v=20261224-rma-report-downloads-1"></script>
   <script defer src="js/part-notifications.js?v=20261223-rma-user-access-1"></script>
   <script defer src="js/sidebar-compact.js?v=20261105-issuance-sidebar-1"></script>
-  <script defer src="js/customer-rma.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/report-downloads.js?v=20261224-issuance-work-summary-1"></script>
+  <script defer src="js/customer-rma.js?v=20261224-rma-report-downloads-1"></script>
   <script defer src="js/rma-bulk-entry.js?v=20261223-rma-previous-reference-1"></script>
   <script defer src="js/rma-receipts.js?v=20261223-rma-previous-reference-1"></script>
 </head>
@@ -199,15 +200,25 @@
         <section class="panel rma-panel" id="rma-case-report" hidden aria-labelledby="rma-history-title">
           <header class="rma-section-header"><h2 id="rma-history-title">RMA Report</h2></header>
           <form class="rma-controls" data-rma-filter>
-            <label>Recorded from · UAE<input name="from" type="date" data-capability="view" data-search-read-only></label>
-            <label>Recorded to · UAE<input name="to" type="date" data-capability="view" data-search-read-only></label>
-            <button class="primary-button" type="submit" data-capability="view" data-search-read-only>Apply dates</button>
+            <label>Customer<select name="customer" aria-label="Customer" data-capability="view" data-search-read-only><option value="">All customers</option></select></label>
+            <label>Received from · UAE<input name="from" type="date" data-capability="view" data-search-read-only aria-describedby="rma-report-date-note"></label>
+            <label>Received to · UAE<input name="to" type="date" data-capability="view" data-search-read-only aria-describedby="rma-report-date-note"></label>
+            <label>Status<select name="status" aria-label="Status" data-capability="view" data-search-read-only>
+              <option value="">All statuses</option>
+              <option>Received</option><option>In Repair</option><option>RMA Ready</option><option>Re-exported</option><option>Record unavailable</option>
+            </select></label>
+            <button class="primary-button" type="submit" data-capability="view" data-search-read-only>Apply filters</button>
             <button class="secondary-button" type="button" data-rma-clear data-capability="view" data-search-read-only>Clear</button>
           </form>
+          <p class="rma-report-date-note" id="rma-report-date-note">Uses the recorded UAE date when a receipt date is unavailable.</p>
+          <div class="rma-report-downloads">
+            <button class="secondary-button" type="button" data-rma-download="pdf" data-capability="view" data-capability-page="rma" data-search-read-only disabled>Download PDF</button>
+            <button class="secondary-button" type="button" data-rma-download="excel" data-capability="view" data-capability-page="rma" data-search-read-only disabled>Download Excel</button>
+          </div>
           <p class="rma-status" data-rma-status role="status" aria-live="polite"></p>
           <div class="rma-table-wrap">
             <table class="rsd-table" data-no-serial data-preserve-table-layout>
-              <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Model</th><th scope="col">GB</th><th scope="col">Customer</th><th scope="col">Original Export Box</th><th scope="col">Recorded · UAE</th><th scope="col">Recorded by</th><th scope="col">Status</th><th scope="col">Re-export Box</th><th scope="col">Return Reason</th></tr></thead>
+              <thead><tr><th scope="col">S.No</th><th scope="col">IMEI</th><th scope="col">Model</th><th scope="col">GB</th><th scope="col">Customer</th><th scope="col">Receipt No.</th><th scope="col">Received · UAE</th><th scope="col">Original Export Box</th><th scope="col">Recorded · UAE</th><th scope="col">Recorded by</th><th scope="col">Status</th><th scope="col">Re-export Box</th><th scope="col">Return Reason</th></tr></thead>
               <tbody data-rma-rows></tbody>
             </table>
           </div>

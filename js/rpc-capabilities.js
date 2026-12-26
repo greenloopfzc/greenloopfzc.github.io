@@ -205,6 +205,8 @@
       "page": "rma",
       "capability": "entry"
     },
+    "get_rma_report_page_v1": {"page":"rma","capability":"view","read":true},
+    "export_rma_report_page_v1": {"page":"rma","capability":"view","read":true},
     "get_rma_cases_v1": {
       "page": "rma",
       "capability": "view",

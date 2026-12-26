@@ -114,3 +114,8 @@ html:is([data-design="neumorphism"],[data-mode="dark"]) .rma-entry-layout .batch
   .rma-entry-layout .auto-save-control { margin-left:0; }
   .rma-bulk-entry .batch-entry-heading { flex-direction:row; align-items:center; }
 }
+
+.rma-report-downloads { display:flex; flex-wrap:wrap; gap:8px; margin-block:10px; }
+.rma-report-date-note { margin:8px 0; color:var(--nm-muted,#526875); font-size:.82rem; }
+#rma-case-report table { min-width:1050px; }
+#rma-case-report [data-gl-copy-identifier] { white-space:nowrap; }
