@@ -4,7 +4,8 @@ const {PGlite}=require(process.env.PGLITE_MODULE||"@electric-sql/pglite");
 const root=path.resolve(__dirname,".."),source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(file,base=source)=>fs.readFileSync(path.join(base,file),"utf8");
 const migration=name=>read("supabase/migrations/"+name);
-const installer=read("supabase/migrations/20261224_451_universal_imei_search.sql",root);
+const prerequisite=migration("20261224_451_universal_imei_search.sql");
+const installer=read("supabase/migrations/20261226_452_universal_imei_search_fast.sql",root);
 const rpc=async(db,name,...args)=>(await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") data",args)).rows[0].data;
 const uid=(family,n)=>family+"0000000-0000-0000-0000-"+String(n).padStart(12,"0");
 function definition(sql,signature){
@@ -132,14 +133,26 @@ async function test(windows){
  const db=new PGlite();
  try{
   await setup(db);
+  await db.exec(prerequisite);
   const source=windows?installer.replace(/\n/g,"\r\n"):installer;
   const broken=source.replace("notify pgrst,'reload schema';",()=>"do $$begin raise exception 'fixture late failure'; end$$;");
   await assert.rejects(db.exec(broken),/fixture late failure/);
   await db.exec("rollback");
-  assert.equal((await db.query("select to_regprocedure('public.get_universal_imei_search_version()') is null absent")).rows[0].absent,true);
+  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261224-universal-imei-search-1");
+  assert.equal((await db.query("select to_regprocedure('greenloop_private.uis_ready_cases(uuid[])') is null absent")).rows[0].absent,true);
   await db.exec(source);
   await db.exec(windows?installer:installer.replace(/\n/g,"\r\n"));
-  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261224-universal-imei-search-1");
+  assert.equal(await rpc(db,"get_universal_imei_search_version"),"20261226-universal-imei-search-2");
+  await db.exec(`
+    create or replace function greenloop_private.rsbe_current(p_from date,p_to date)
+    returns table(job_id uuid,device_id uuid,final_grade text,passed_at timestamptz)
+    language plpgsql stable security definer as $$begin raise exception 'Whole Ready Stock was loaded'; end$$;
+    create or replace function greenloop_private.sc_receipts()
+    returns table(batch_id uuid,parent_batch_id uuid,supplier_id uuid,supplier_code text,supplier_name text,batch_number text,
+      invoice_number text,received_at timestamptz,received_quantity bigint,returned_quantity bigint,replacement_quantity bigint,
+      balance_quantity bigint,return_pending bigint,descendant_ids uuid[])
+    language plpgsql stable security definer as $$begin raise exception 'Whole stock balance was loaded'; end$$;
+  `);
   const find=(q,o=0)=>rpc(db,"search_greenloop_universal_v1",q,o);
   const related=(kind,key,offset=0,expected=null)=>rpc(db,"get_universal_imei_matches_v1",kind,key,offset,expected);
   await caps(db,full);
@@ -148,6 +161,8 @@ async function test(windows){
   assert(mixed.items.some(row=>row.kind==="box"&&row.box_number==="BOX-2026-0028"));
   assert(mixed.items.some(row=>row.kind==="receipt"&&row.title==="BATCH-2026-0028-(1000)"));
   assert(mixed.items.every(row=>row.title!=="BOX-PRIVATE-0028"));
+  assert((await find("400000000001")).items.some(row=>row.matched_field==="IMEI"&&row.imei_1==="399400000000001"));
+  assert((await find("500000000001")).items.some(row=>row.matched_field==="IMEI 2"&&row.imei_1==="399400000000001"));
   const exact=await find("BOX 2026 0028");
   assert.equal(exact.items[0].kind,"box");
   assert.equal(exact.items[0].matched_field,"Box number");
@@ -209,23 +224,40 @@ async function test(windows){
     await db.exec(`
       insert into public.devices(id,imei_1,model,storage_gb,color,current_status)
         select fixture_search_id('c',n),(399400000000000+n)::text,'iPhone 13',128,'Black','laboratory_pending'
-        from generate_series(131,6120)n;
+        from generate_series(131,10000)n;
       insert into public.jobs(id,device_id,receiving_batch_id,current_status)
-        select fixture_search_id('d',n),fixture_search_id('c',n),fixture_search_id('b',1),'laboratory_pending' from generate_series(131,6120)n;
+        select fixture_search_id('d',n),fixture_search_id('c',n),fixture_search_id('b',1),'laboratory_pending' from generate_series(131,10000)n;
       insert into public.initial_qc_inspections(job_id,id,device_id)
-        select fixture_search_id('d',n),fixture_search_id('8',n),fixture_search_id('c',n) from generate_series(131,6120)n;
+        select fixture_search_id('d',n),fixture_search_id('8',n),fixture_search_id('c',n) from generate_series(131,10000)n;
       insert into public.initial_qc_part_requirements(job_id,inspection_id,part_name)
-        select fixture_search_id('d',n),fixture_search_id('8',n),p from generate_series(131,6120)n
+        select fixture_search_id('d',n),fixture_search_id('8',n),p from generate_series(131,10000)n
         cross join unnest(array['Glass','Battery','Housing (4G)']) p;
-      insert into public.initial_qc_findings select fixture_search_id('8',n),p,true from generate_series(131,6120)n
+      insert into public.initial_qc_findings select fixture_search_id('8',n),p,true from generate_series(131,10000)n
         cross join unnest(array['Polish','Glass','Cleaning']) p;
+      insert into public.final_qc_inspections
+        select fixture_search_id('d',n),'A',now(),'pass' from generate_series(131,10000)n;
+      update public.jobs set current_status='production_pending' where id>fixture_search_id('d',130);
+      insert into public.receiving_batches(id,supplier_id,batch_number,invoice_number,planned_quantity,received_at)
+        select fixture_search_id('b',n),fixture_search_id('a',1),'BATCH-2026-'||n,'INV-2026-'||n,30,now()
+        from generate_series(3,302)n;
+      update public.jobs set receiving_batch_id=fixture_search_id('b',3+(right(id::text,5)::int%300))
+        where id>fixture_search_id('d',130);
+      insert into public.technician_job_timers
+        select fixture_search_id('d',n),fixture_search_id('c',n),case when n=10000 then 'Zulfiqar Test' else 'Other technician' end
+        from generate_series(131,10000)n;
       analyze;
       set statement_timeout='3s';
     `);
-    const start=performance.now(),wide=await find("13 128");
-    assert.equal(wide.items.length,12);
-    assert(wide.has_more);
-    console.log("PASS 6,120 phones, saved work and bounded partial results in",Math.round(performance.now()-start),"ms");
+    await db.exec("set role authenticated");
+    for(const [term,kind] of [["zulfiqar","technician"],["2026-0028","box"],["400000000001","device"],
+      ["13 128","device"],["polish","service"],["not found example",""]]){
+      const start=performance.now(),result=await find(term);
+      assert(result.items.length<=12);
+      if(kind)assert(result.items.some(row=>row.kind===kind),term);
+      else assert.equal(result.items.length,0);
+      console.log("PASS 10,000 phones and 302 batches:",term,Math.round(performance.now()-start),"ms");
+    }
+    await db.exec("reset role");
   }
   console.log("PASS",windows?"CRLF":"LF","ranked matches, all record types, exact links, related paging, permission gates, privacy and atomic install");
  }finally{await db.close();}

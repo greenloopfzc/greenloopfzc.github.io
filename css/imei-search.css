@@ -77,7 +77,7 @@ html:is([data-design="neumorphism"],[data-mode="dark"]) .history-content { --his
   .history-total { padding:16px 18px; }
   .history-time-note { padding:14px 18px 0; }
 }
-@media(max-width:560px) { .search-row { grid-template-columns:1fr; } .search-row .primary-button { width:100%; } }
+@media(max-width:560px) { #imei-search-form .search-row { gap:8px; } #imei-search-form .search-row input { min-height:48px; padding-inline:10px; } #imei-search-form #search-button { min-height:48px; padding-inline:12px; } }
 @media print { .sidebar,.topbar,.menu-backdrop,.history-heading,.search-panel,.toast { display:none!important; } .app-main { margin:0!important; } .history-content { max-width:none; padding:0; } .history-result.imei-journey { box-shadow:none!important; background:#fff!important; --history-ink:#172d23; --history-muted:#425a4d; --history-green:#176648; --history-line:#cbd6ce; --history-well:#f4f6f4; } .history-stage { break-inside:avoid; } }
 
 /* Compact workflow visits, shared with Stock Journey; scoped to IMEI Search. */
@@ -182,8 +182,6 @@ html[data-mode="dark"] .app-page .history-corrections-table tbody tr[data-correc
 .history-phone .history-bulk-pager[hidden] { display:none; }
 
 /* Box lookup within IMEI Search */
-.imei-search-modes { display:flex; gap:8px; flex-wrap:wrap; }
-.imei-search-modes [aria-pressed="true"] { color:var(--history-green); border-color:var(--history-green); }
 .imei-box-history { padding:clamp(16px,2.4vw,30px); }
 .imei-box-header,.imei-box-pager { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
 .imei-box-header h2,.imei-box-history h3 { margin:0; color:var(--history-ink); }
@@ -206,5 +204,3 @@ html[data-mode="dark"] .app-page .history-corrections-table tbody tr[data-correc
 .imei-box-table .imei-box-phone-added > td { background:var(--history-green-bg); color:var(--history-green); }
 .imei-box-table .imei-box-phone-removed > td { background:var(--history-red-bg); color:var(--history-red); }
 .imei-box-table :is(.imei-box-phone-added,.imei-box-phone-removed) a { color:inherit; font-weight:700; }
-
-.imei-search-modes[hidden] { display:none; }
