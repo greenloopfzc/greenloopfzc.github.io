@@ -635,6 +635,7 @@ function buildStageSections(sortedRows) {
   const relatedTitle = related.querySelector("[data-related-title]");
   const relatedDetail = related.querySelector("[data-related-detail]");
   const relatedNotice = related.querySelector("[data-related-notice]");
+  const relatedList = related.querySelector("[data-related-list]");
   const relatedRows = related.querySelector("[data-related-rows]");
   const relatedPrev = related.querySelector("[data-related-prev]");
   const relatedNext = related.querySelector("[data-related-next]");
@@ -736,6 +737,7 @@ function buildStageSections(sortedRows) {
     relatedRequest=relatedReport=relatedSelection=null;
     related.hidden=true;
     relatedTitle.textContent=relatedDetail.textContent=relatedNotice.textContent=relatedRange.textContent="";
+    relatedList.hidden=true;
     relatedRows.replaceChildren();
     relatedPrev.disabled=relatedNext.disabled=true;
   }
@@ -749,6 +751,7 @@ function buildStageSections(sortedRows) {
     relatedRequest=request;
     const keep=()=>relatedRequest===request&&relatedSelection===selected&&visibleSearch();
     relatedNotice.textContent="Loading matching phones…";
+    relatedList.hidden=true;
     relatedRows.replaceChildren();
     relatedRange.textContent="";
     relatedPrev.disabled=relatedNext.disabled=true;
@@ -770,20 +773,47 @@ function buildStageSections(sortedRows) {
       const buttons=data.rows.map(row=>{
         const button=document.createElement("button");
         button.type="button";
-        button.className="history-receipt-device";
+        button.className="related-phone-row";
+        button.setAttribute("aria-haspopup","dialog");
         button.dataset.searchReadOnly="";
         button.dataset.capability="search";
         button.dataset.capabilityPage="imei_search";
         const title=document.createElement("strong");
         title.textContent=row.imei||row.serial_number||row.device_number;
         if(row.imei)title.setAttribute("data-gl-copy-identifier","");
-        const detail=document.createElement("small");
-        detail.textContent=[row.model,row.storage_gb==null?null:row.storage_gb+" GB",row.color,row.stage].filter(Boolean).join(" · ");
-        button.append(title,detail);
-        button.addEventListener("click",()=>openDevice({imei_1:row.imei,serial_number:row.serial_number,device_number:row.device_number},{popup:true}));
+        const values=[
+          scalar(row.model)||missing,
+          row.storage_gb==null?missing:row.storage_gb+" GB",
+          scalar(row.color)||missing,
+          row.stage?label(row.stage):missing
+        ];
+        const fields=document.createElement("span");
+        fields.className="related-phone-fields";
+        fields.append(...values.map(value=>{
+          const cell=document.createElement("span");
+          cell.textContent=value;
+          return cell;
+        }));
+        const arrow=document.createElement("span");
+        arrow.className="related-phone-arrow";
+        arrow.setAttribute("aria-hidden","true");
+        arrow.textContent="›";
+        button.setAttribute("aria-label",[
+          "Open phone history for "+title.textContent,"Model "+values[0],
+          "Storage "+values[1],"Color "+values[2],"Current Stage "+values[3]
+        ].join(", "));
+        button.append(title,fields,arrow);
+        button.addEventListener("click",event=>{
+          if(relatedReport!==data||relatedSelection!==selected||!button.isConnected||!visibleSearch())return;
+          const selection=window.getSelection();
+          if(event.detail&&row.imei&&title.contains(event.target)&&selection&&!selection.isCollapsed&&
+            title.contains(selection.anchorNode)&&title.contains(selection.focusNode))return;
+          void openDevice({imei_1:row.imei,serial_number:row.serial_number,device_number:row.device_number},{popup:true});
+        });
         return button;
       });
       relatedRows.replaceChildren(...buttons);
+      relatedList.hidden=!buttons.length;
       relatedNotice.textContent=data.total?"":"No phone records are available for this result.";
       relatedRange.textContent=data.total?(offset+1)+"–"+Math.min(offset+50,data.total)+" of "+data.total:"";
       relatedPrev.disabled=offset===0;

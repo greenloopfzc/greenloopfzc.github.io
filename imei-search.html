@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=20261016-strict-view-only-1">
-  <link rel="stylesheet" href="css/imei-search.css?v=20261226-universal-imei-search-3">
+  <link rel="stylesheet" href="css/imei-search.css?v=20261226-imei-related-rows-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/permission-catalog.js?v=20261223-rma-user-access-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261226-universal-imei-search-3"></script>
@@ -45,7 +45,7 @@
   <script defer src="js/esim-variant.js?v=20261125-imei-esim-highlight-1"></script>
   <script defer src="js/imei-phone-history.js?v=20261218-last-qc-laboratory-transfer-1"></script>
   <script defer src="js/imei-box-history.js?v=20261211-imei-box-steps-1"></script>
-  <script defer src="js/imei-search.js?v=20261226-universal-imei-search-3"></script>
+  <script defer src="js/imei-search.js?v=20261226-imei-related-rows-1"></script>
     <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
     <link rel="stylesheet" href="css/branding.css?v=20261009-brand-1">
   <link rel="stylesheet" href="css/sidebar-compact.css?v=20261009-sidebar-pdf-1">
@@ -102,7 +102,16 @@
             <header class="imei-box-header"><h2 id="imei-related-title" data-related-title tabindex="-1"></h2></header>
             <p data-related-detail></p>
             <p data-related-notice role="status" aria-live="polite"></p>
-            <div class="history-receipt-devices" data-related-rows></div>
+            <div class="related-phones" data-related-list hidden>
+              <div class="related-phone-columns" aria-hidden="true">
+                <span>IMEI / Serial</span>
+                <span>Model</span>
+                <span>Storage</span>
+                <span>Color</span>
+                <span>Current Stage</span>
+              </div>
+              <div class="related-phone-rows" data-related-rows></div>
+            </div>
             <div class="imei-box-pager">
               <button type="button" class="secondary-button" data-related-prev data-capability="search" data-search-read-only disabled>Previous</button>
               <span data-related-range aria-live="polite"></span>

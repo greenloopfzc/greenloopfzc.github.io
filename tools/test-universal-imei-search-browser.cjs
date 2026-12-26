@@ -9,11 +9,11 @@ const fixture=prior.slice(0,prior.indexOf("(async()=>")).replace(/const \{chromi
 const {history,setup}=new Function("require","__dirname",fixture+";return {history,setup};")(
  createRequire(path.join(source,"tools/test-imei-activity-time.cjs")),path.join(source,"tools"));
 const html=read("imei-search.html",root).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"").replace(/<img\b[^>]*>/gi,"");
-const css=["styles","appearance","imei-search","record-search"].map(name=>read("css/"+name+".css")).join("\n");
+const css=["styles","appearance","imei-search","record-search"].map(name=>read("css/"+name+".css",name==="imei-search"?root:source)).join("\n");
 const primary="399400000000001",secondary="399500000000001";
 
 async function test(browser,width,mode){
- const context=await browser.newContext({viewport:{width,height:950}});
+ const context=await browser.newContext({viewport:{width,height:950},hasTouch:width<500});
  const page=await context.newPage(),errors=[];
  page.setDefaultTimeout(8000);
  page.on("pageerror",e=>errors.push(e.message));
@@ -92,7 +92,8 @@ async function test(browser,width,mode){
      if(options.signal.aborted)return {error:{message:"cancelled"}};
      const count=args.p_kind==="technician"?76:1,start=args.p_offset;
      const rows=Array.from({length:Math.min(50,count-start)},(_,i)=>({id:"id-"+(start+i),
-       imei:String(Number(primary)+start+i),model:"15 Pro",storage_gb:256,color:"Blue",stage:"laboratory pending"}));
+       imei:String(Number(primary)+start+i),model:i===1?"SAMSUNG GALAXY S25 ULTRA":"15 Pro",
+       storage_gb:i===2?null:256,color:i===1?"Natural Titanium":"Blue",stage:i===1?"Ready Stock":"laboratory pending"}));
      return {data:{kind:args.p_kind,key:args.p_key,offset:start,title:args.p_kind==="technician"?tech.title:
        args.p_kind==="rma_receipt"?rmaReceipt.title:args.p_kind==="service"?service.title:part.title,
        detail:"",total:count,snapshot:"a".repeat(32),rows}};
@@ -109,12 +110,12 @@ async function test(browser,width,mode){
    }});
   },{primary,secondary,mode});
   await page.addScriptTag({content:read("js/permission-catalog.js")});
-  await page.addScriptTag({content:read("js/rpc-capabilities.js",root)});
+  await page.addScriptTag({content:read("js/rpc-capabilities.js")});
   const guard=await page.evaluate(()=>GREENLOOP_RPC_CAPABILITIES.rpcs.search_greenloop_universal_v1);
   assert.deepEqual(guard,{page:"imei_search",capability:"search",read:true});
-  await page.addScriptTag({content:read("config.js",root).split(/\r?\n/)[0]});
+  await page.addScriptTag({content:read("config.js").split(/\r?\n/)[0]});
   for(const f of ["stock-journey-summary","imei-corrections","imei-phone-history","imei-box-history","record-search","imei-search"]){
-   await page.addScriptTag({content:read("js/"+f+".js",["imei-search","record-search"].includes(f)?root:source)});
+   await page.addScriptTag({content:read("js/"+f+".js",f==="imei-search"?root:source)});
   }
   const input=page.locator("#imei-query"),dropdown=page.locator(".gl-record-search-list");
   const related=page.locator("#imei-related-result");
@@ -177,12 +178,68 @@ async function test(browser,width,mode){
   assert.equal(await related.locator("[data-related-rows] button").count(),26);
   const call=await page.evaluate(()=>__trace.find(item=>item.name==="get_universal_imei_matches_v1"&&item.args.p_offset===50));
   assert.equal(call.args.p_expected,"a".repeat(32));
-  await related.locator("[data-related-rows] button").first().click();
+  const actions=related.locator("[data-related-rows] button");
+  const first=actions.first();
+  const layout=await related.evaluate(section=>{
+    const header=section.querySelector(".related-phone-columns");
+    const rows=[...section.querySelectorAll(".related-phone-row")].slice(0,2);
+    const rect=el=>{
+      const {left,right,top,bottom}=el.getBoundingClientRect();
+      return {left,right,top,bottom};
+    };
+    return {
+      header:getComputedStyle(header).display,
+      headings:[...header.children].map(rect),
+      rows:rows.map(row=>({
+        row:rect(row),imei:rect(row.querySelector("strong")),arrow:rect(row.lastElementChild),
+        fields:[...row.querySelectorAll(".related-phone-fields > span")].map(rect),
+        copyTargets:row.querySelectorAll("[data-gl-copy-identifier]").length
+      }))
+    };
+  });
+  for(const row of layout.rows){
+    assert.equal(row.copyTargets,1);
+    assert(row.fields.every(field=>field.left>=row.row.left&&field.right<=row.row.right+1));
+    if(width>=500){
+      assert.equal(layout.header,"grid");
+      for(const [i,cell] of [row.imei,...row.fields].entries()){
+        assert(Math.abs(cell.left-layout.headings[i].left)<1,"column "+i+" aligns with its heading");
+      }
+      assert(row.fields.every(cell=>cell.top<row.imei.bottom&&cell.bottom>row.imei.top));
+    }else{
+      assert.equal(layout.header,"none");
+      assert(row.fields.every(cell=>cell.top>=row.imei.bottom));
+    }
+  }
+  assert.match(await actions.nth(2).getAttribute("aria-label"),/Storage Not recorded/);
+  const selectedImei=first.locator("[data-gl-copy-identifier]");
+  await selectedImei.evaluate(element=>{
+    const range=document.createRange();
+    range.selectNodeContents(element);
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    element.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1}));
+  });
   const modal=page.locator("#imei-history-dialog");
+  assert.equal(await modal.count(),0);
+  await page.evaluate(()=>window.getSelection().removeAllRanges());
+  const boxBounds=await first.boundingBox();
+  const hit={position:{x:boxBounds.width-3,y:boxBounds.height/2}};
+  if(width<500)await first.tap(hit);
+  else await first.click(hit);
   await modal.locator("#history-device").waitFor({state:"visible"});
   assert.match(await modal.locator("#history-device").innerText(),/399400000000051/);
   await modal.getByRole("button",{name:"Close",exact:true}).click();
   assert(await related.isVisible());
+  assert(await related.getByText("51–76 of 76",{exact:true}).isVisible());
+  await actions.nth(1).focus();
+  await actions.nth(1).press("Enter");
+  await modal.locator("#history-device").waitFor({state:"visible"});
+  assert.match(await modal.locator("#history-device").innerText(),/399400000000052/);
+  await page.keyboard.press("Escape");
+  await modal.waitFor({state:"hidden"});
+  assert.equal(await actions.nth(1).evaluate(row=>document.activeElement===row),true);
 
   await input.fill("am");
   await page.waitForFunction(()=>__trace.some(x=>x.args?.p_query==="am"&&x.args.p_source==="work"));
@@ -216,7 +273,7 @@ async function test(browser,width,mode){
   assert(await dropdown.isHidden());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,mode,"universal dropdown, matching field, keyboard and related pages, native IMEI scan and Office clearing");
+  console.log("PASS",width,mode,"universal dropdown, matching field, keyboard and related pages, related row alignment, click/tap/keyboard popup, native IMEI scan and Office clearing");
  }finally{await context.close();}
 }
 (async()=>{
