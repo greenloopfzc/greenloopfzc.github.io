@@ -25,9 +25,21 @@
  }
  window.GREENLOOP_STOCK_GRADE_FORMAT={title,num,columns,percentageColumns,percentageValue,supplier,validate};
  let root=null,host=null,data=null,filters={},epoch=0,busy=false,exporting=false,sort='model',dir=1,pdfUrl='',pdfFile='',detail=null,detailEpoch=0,detailBusy=false,detailRequest=null;
+ const modelPageSize=50;
+ let modelPage=null;
  const $=s=>root?.querySelector(s),ordered=rows=>[...rows].sort((a,b)=>dir*(sort==='model'?a.model.localeCompare(b.model,'en',{numeric:true,sensitivity:'base'}):a[sort]-b[sort]));
  function message(text='',error=false){const el=$('#sga-message');if(el){el.textContent=text;el.hidden=!text;el.classList.toggle('is-error',error);}}
- function controls(){if(!root)return;root.querySelectorAll('button,select').forEach(el=>{el.disabled=busy||exporting||!allowed()||!cap(el.dataset.capability||'stock_grade_analysis');});root.querySelectorAll('[data-sga-export]').forEach(el=>{el.hidden=!cap('stock_grade_download');el.disabled=el.disabled||!data?.selected||!data?.rows.length;});$('#sga-clear').disabled=busy||exporting||!cap('search')||!Object.keys(filters).length;detailControls();}
+ function controls(){
+  if(!root)return;
+  root.querySelectorAll('button,select').forEach(el=>{el.disabled=busy||exporting||!allowed()||!cap(el.dataset.capability||'stock_grade_analysis');});
+  root.querySelectorAll('[data-sga-export]').forEach(el=>{el.hidden=!cap('stock_grade_download');el.disabled=el.disabled||!data?.selected||!data?.rows.length;});
+  $('#sga-clear').disabled=busy||exporting||!cap('search')||!Object.keys(filters).length;
+  const toggle=$('#sga-model-toggle'),prev=$('#sga-model-prev'),next=$('#sga-model-next');
+  toggle.disabled=toggle.disabled||!data?.selected||(!data.rows.length&&data.stocks.length<=1);
+  prev.disabled=prev.disabled||modelPage===null||modelPage===0;
+  next.disabled=next.disabled||modelPage===null||(modelPage+1)*modelPageSize>=(data?.rows.length||0);
+  detailControls();
+ }
  function selectOptions(){
   const sup=$('#sga-supplier'),batch=$('#sga-batch'),inv=$('#sga-invoice');
   sup.innerHTML='<option value="">'+allLabels.supplier+'</option>'+data.catalogue.suppliers.map(s=>`<option value="${esc(s.supplier_id)}">${esc(supplier(s,data))}</option>`).join('');sup.value=filters.supplier_id||'';
@@ -35,12 +47,16 @@
   batch.innerHTML='<option value="">'+allLabels.batch+'</option>'+available.map(b=>`<option value="${esc(b.batch_id)}">${esc(b.batch_number)}${b.invoice_number?' / '+esc(b.invoice_number):''}</option>`).join('');batch.value=filters.batch_id||'';
   inv.innerHTML='<option value="">'+allLabels.invoice+'</option>'+[...new Set(available.map(b=>b.invoice_number).filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');inv.value=filters.invoice_number||'';
  }
- function table(r,percentage=false){
-  const cols=percentage?percentageColumns(r):columns(r),rows=ordered(r.rows);
+ function table(r,percentage=false,pageRows=null){
+  const cols=percentage?percentageColumns(r):columns(r);
   const value=(row,key)=>percentage?percentageValue(row,key):num(row[key]);
-  const headers=cols.map(([key,label])=>`<th scope="col" aria-sort="${sort===key?(dir===1?'ascending':'descending'):'none'}"><button type="button" class="sga-sort" data-sga-sort="${key}" data-capability="sort" data-capability-page="reports">${esc(label)} <span aria-hidden="true">${sort===key?(dir===1?'↑':'↓'):'↕'}</span></button></th>`).join('');
-  const body=rows.length?rows.map(row=>`<tr><th scope="row">${esc(row.model)}</th>${cols.slice(1).map(([key])=>`<td>${value(row,key)}</td>`).join('')}</tr>`).join(''):
-   `<tr><td colspan="${cols.length}" class="sga-empty">No IMEIs have been entered for this selection.</td></tr>`;
+  if(pageRows){
+   const headers=cols.map(([key,label])=>`<th scope="col" aria-sort="${sort===key?(dir===1?'ascending':'descending'):'none'}"><button type="button" class="sga-sort" data-sga-sort="${key}" data-capability="sort" data-capability-page="reports">${esc(label)} <span aria-hidden="true">${sort===key?(dir===1?'↑':'↓'):'↕'}</span></button></th>`).join('');
+   const body=pageRows.length?pageRows.map((row,index)=>`<tr><td>${modelPage*modelPageSize+index+1}</td><th scope="row">${esc(row.model)}</th>${cols.slice(1).map(([key])=>`<td>${value(row,key)}</td>`).join('')}</tr>`).join(''):
+    `<tr><td colspan="${cols.length+1}" class="sga-empty">No IMEIs have been entered for this selection.</td></tr>`;
+   return `<div class="sga-table-wrap"><table data-preserve-table-layout><thead><tr><th scope="col">S.No</th>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  const headers=cols.map(([key,label])=>`<th scope="col">${key==='model'?'Scope':esc(label)}</th>`).join('');
   const totals=cols.slice(1).map(([key,label])=>{
    const shown=value(r.totals,key);
    if(!cap('search')||shown==='—')return `<td>${shown}</td>`;
@@ -48,7 +64,37 @@
    const count=percentage?r.totals.eligible_counts[key]:r.totals[key];
    return `<td><button type="button" class="sga-total-link" data-sga-metric="${metric}" data-capability="stock_grade_analysis" data-capability-page="reports" aria-label="View ${num(count)} ${esc(label)} phones">${shown}</button></td>`;
   }).join('');
-  return `<div class="sga-table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody><tfoot><tr><th scope="row">TOTAL</th>${totals}</tr></tfoot></table></div>`;
+  return `<div class="sga-table-wrap"><table data-no-serial data-preserve-table-layout><thead><tr>${headers}</tr></thead><tfoot><tr><th scope="row">TOTAL</th>${totals}</tr></tfoot></table></div>`;
+ }
+ function drawModelDetails(){
+  const expanded=modelPage!==null;
+  const toggle=$('#sga-model-toggle');
+  toggle.textContent=expanded?'Hide Details':'View Details';
+  toggle.setAttribute('aria-expanded',String(expanded));
+  $('#sga-model-details').hidden=!expanded;
+  if(!expanded){
+   $('#sga-model-counts').replaceChildren();
+   $('#sga-model-percent').replaceChildren();
+   $('#sga-receipts').replaceChildren();
+   controls();
+   return;
+  }
+  const total=data.rows.length,start=modelPage*modelPageSize;
+  const rows=ordered(data.rows).slice(start,start+modelPageSize);
+  $('#sga-model-counts').innerHTML=table(data,false,rows);
+  $('#sga-model-percent').innerHTML=table(data,true,rows);
+  $('#sga-model-range').textContent=total?`${start+1}–${start+rows.length} of ${num(total)} models`:'0 models';
+  const receipts=$('#sga-receipts');
+  if(!receipts.firstElementChild&&data.stocks.length>1){
+   receipts.innerHTML=`<details><summary>${num(data.stocks.length)} selected stock receipts</summary><div class="sga-receipts"></div></details>`;
+   const disclosure=receipts.firstElementChild;
+   disclosure.addEventListener('toggle',()=>{
+    if(!disclosure.open||!disclosure.isConnected||!data||!allowed())return;
+    const list=disclosure.querySelector('.sga-receipts');
+    if(!list.firstElementChild)list.innerHTML=data.stocks.map(s=>`<p><strong>${esc(s.batch_number)}</strong> · ${esc(s.invoice_number||'Invoice not recorded')} · ${esc(supplier(s,data))} · ${num(s.stock_quantity)} pcs</p>`).join('');
+   });
+  }
+  controls();
  }
  const rSummary=r=>r.receipt_summary;
  function stockScope(r){
@@ -71,7 +117,6 @@
    $('#sga-stats').textContent=`Entered IMEIs: ${num(data.totals.qty)} · Not entered: ${num(data.totals.unentered)} · Initial QC pending: ${num(data.totals.qc_waiting)} · Grade missing after QC: ${num(data.totals.grade_missing)} · QC record missing: ${num(data.totals.qc_record_missing)}${data.totals.returned_ungraded?" · Returned without recorded grade: "+num(data.totals.returned_ungraded):""}`;
    $('#sga-counts').innerHTML=table(data);$('#sga-percent').innerHTML=table(data,true);
    $('#sga-other').textContent=data.other_grades.length?'Other grades: '+data.other_grades.map(g=>g.grade+' — '+num(g.qty)).join(' · '):'';$('#sga-other').hidden=!data.other_grades.length;
-   $('#sga-receipts').innerHTML=data.stocks.length>1?`<details><summary>${data.stocks.length} selected stock receipts</summary><div class="sga-receipts">${data.stocks.map(s=>`<p><strong>${esc(s.batch_number)}</strong> · ${esc(s.invoice_number||'Invoice not recorded')} · ${esc(supplier(s,data))} · ${num(s.stock_quantity)} pcs</p>`).join('')}</div></details>`:'';
   }
   controls();
  }
@@ -100,7 +145,7 @@
  }
 
  async function load(){
-  if(!root||!allowed())return;const token=++epoch;busy=true;controls();closeDetails();closePdf();$('#sga-output').hidden=true;message('Loading stock analysis...');
+  if(!root||!allowed())return;const token=++epoch;busy=true;modelPage=null;drawModelDetails();closeDetails();closePdf();$('#sga-output').hidden=true;message('Loading stock analysis...');
   try{const r=await GREENLOOP_GET_CLIENT().rpc('get_stock_grade_analysis_v1',{p_filters:{...filters}});if(token!==epoch||!root||!allowed())return;if(r.error)throw r.error;data=validate(r.data);if(!data.selected)throw Error('Install the Stock Grade Analysis All database update, then refresh.');draw();message();}
   catch(e){if(token===epoch&&root){data=null;$('#sga-counts').replaceChildren();$('#sga-percent').replaceChildren();$('#sga-output').hidden=true;message(e.message||'Stock analysis unavailable.',true);}}
   finally{if(token===epoch){busy=false;controls();}}
@@ -116,11 +161,44 @@
  }
  function mount(target){
   if(!allowed()){target.textContent='Stock Grade & Work Analysis permission is required.';return;}if(host===target&&root?.isConnected)return;unmount();host=target;root=document.createElement('section');root.className='sga-report';root.setAttribute('aria-label',title);
-  root.innerHTML=`<div class="sga-toolbar"><div class="sga-selectors">${[['supplier','Supplier'],['batch','Stock / Batch'],['invoice','Invoice']].map(([k,l])=>`<label>${l}<select id="sga-${k}" data-capability="search" data-capability-page="reports"><option value="">${allLabels[k]}</option></select></label>`).join('')}</div><div class="sga-actions"><button type="button" id="sga-clear" class="secondary-button" data-capability="search" data-capability-page="reports">Clear</button><button type="button" id="sga-refresh" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Refresh</button><button type="button" class="secondary-button" data-sga-export="view" data-capability="stock_grade_download" data-capability-page="reports">PDF View</button><button type="button" class="primary-button" data-sga-export="download" data-capability="stock_grade_download" data-capability-page="reports">Download PDF</button></div></div><p id="sga-message" role="status" hidden></p><div id="sga-output" hidden><div id="sga-scope" class="sga-scope"></div><p id="sga-stats" class="sga-stats"></p><section class="sga-sheet"><h3>Grade & required work</h3><div id="sga-counts"></div></section><section class="sga-sheet"><h3>Percentage analysis</h3><div id="sga-percent"></div></section><p id="sga-other" class="sga-note" hidden></p><div id="sga-receipts"></div></div><dialog id="sga-phones" aria-labelledby="sga-phones-title"><header class="sga-phones-heading"><div><p class="sga-phones-kicker">STOCK GRADE DETAILS</p><h2 id="sga-phones-title"></h2><p id="sga-phones-scope"></p></div><button type="button" id="sga-phones-close" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Close</button></header><p class="sga-phones-note">One phone per row · Initial QC grade, source and missing-data reason · Scroll sideways for all columns</p><p id="sga-phones-message" role="status" hidden></p><div id="sga-phone-list"></div><footer class="sga-phones-pager"><button type="button" id="sga-phones-prev" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Previous</button><span id="sga-phones-range" role="status"></span><button type="button" id="sga-phones-next" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Next</button></footer></dialog><dialog id="sga-pdf" aria-labelledby="sga-pdf-title"><header><h2 id="sga-pdf-title">Stock Grade & Work Analysis</h2><div><button type="button" id="sga-pdf-download" class="primary-button" data-capability="stock_grade_download" data-capability-page="reports">Download PDF</button><button type="button" id="sga-pdf-close" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Close</button></div></header><iframe id="sga-pdf-frame" title="Stock Grade Analysis PDF preview"></iframe><a id="sga-pdf-open" target="_blank" rel="noopener" data-capability="stock_grade_download" data-capability-page="reports">Open PDF in a new tab</a></dialog>`;host.replaceChildren(root);
+  root.innerHTML=`<div class="sga-toolbar"><div class="sga-selectors">${[['supplier','Supplier'],['batch','Stock / Batch'],['invoice','Invoice']].map(([k,l])=>`<label>${l}<select id="sga-${k}" data-capability="search" data-capability-page="reports"><option value="">${allLabels[k]}</option></select></label>`).join('')}</div><div class="sga-actions"><button type="button" id="sga-clear" class="secondary-button" data-capability="search" data-capability-page="reports">Clear</button><button type="button" id="sga-refresh" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Refresh</button><button type="button" class="secondary-button" data-sga-export="view" data-capability="stock_grade_download" data-capability-page="reports">PDF View</button><button type="button" class="primary-button" data-sga-export="download" data-capability="stock_grade_download" data-capability-page="reports">Download PDF</button></div></div><p id="sga-message" role="status" hidden></p><div id="sga-output" hidden><div id="sga-scope" class="sga-scope"></div><p id="sga-stats" class="sga-stats"></p><section class="sga-sheet"><h3>Grade & required work</h3><div id="sga-counts"></div></section><section class="sga-sheet"><h3>Percentage analysis</h3><div id="sga-percent"></div></section><p id="sga-other" class="sga-note" hidden></p><button type="button" id="sga-model-toggle" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports" aria-controls="sga-model-details" aria-expanded="false">View Details</button><section id="sga-model-details" aria-label="Model details" hidden><div class="sga-phones-pager" aria-label="Model detail pages"><button type="button" id="sga-model-prev" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Previous</button><span id="sga-model-range" role="status"></span><button type="button" id="sga-model-next" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Next</button></div><section class="sga-sheet"><h3>Grade & required work by model</h3><div id="sga-model-counts"></div></section><section class="sga-sheet"><h3>Percentages by model</h3><div id="sga-model-percent"></div></section><div id="sga-receipts"></div></section></div><dialog id="sga-phones" aria-labelledby="sga-phones-title"><header class="sga-phones-heading"><div><p class="sga-phones-kicker">STOCK GRADE DETAILS</p><h2 id="sga-phones-title"></h2><p id="sga-phones-scope"></p></div><button type="button" id="sga-phones-close" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Close</button></header><p class="sga-phones-note">One phone per row · Initial QC grade, source and missing-data reason · Scroll sideways for all columns</p><p id="sga-phones-message" role="status" hidden></p><div id="sga-phone-list"></div><footer class="sga-phones-pager"><button type="button" id="sga-phones-prev" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Previous</button><span id="sga-phones-range" role="status"></span><button type="button" id="sga-phones-next" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Next</button></footer></dialog><dialog id="sga-pdf" aria-labelledby="sga-pdf-title"><header><h2 id="sga-pdf-title">Stock Grade & Work Analysis</h2><div><button type="button" id="sga-pdf-download" class="primary-button" data-capability="stock_grade_download" data-capability-page="reports">Download PDF</button><button type="button" id="sga-pdf-close" class="secondary-button" data-capability="stock_grade_analysis" data-capability-page="reports">Close</button></div></header><iframe id="sga-pdf-frame" title="Stock Grade Analysis PDF preview"></iframe><a id="sga-pdf-open" target="_blank" rel="noopener" data-capability="stock_grade_download" data-capability-page="reports">Open PDF in a new tab</a></dialog>`;host.replaceChildren(root);
   root.addEventListener('change',e=>{if(busy||exporting||!cap('search'))return;const id=e.target.id,v=e.target.value;if(id==='sga-supplier')filters=v?{supplier_id:v}:{};else if(id==='sga-batch'){delete filters.invoice_number;if(v)filters.batch_id=v;else delete filters.batch_id;}else if(id==='sga-invoice'){delete filters.batch_id;if(v)filters.invoice_number=v;else delete filters.invoice_number;}else return;load();});
-  root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.id==='sga-phones-close')return closeDetails();if(b.dataset.sgaMetric)return openDetails(b.dataset.sgaMetric);if(b.id==='sga-phones-prev'&&detail&&detail.offset>=50){detail.offset-=50;return loadDetails();}if(b.id==='sga-phones-next'&&detail?.response&&detail.offset+50<detail.response.total){detail.offset+=50;return loadDetails();}if(b.id==='sga-pdf-close')return closePdf();if(b.id==='sga-pdf-download')return savePdf();if(b.id==='sga-clear'){filters={};return load();}if(b.id==='sga-refresh')return load();if(b.dataset.sgaExport)return exportPdf(b.dataset.sgaExport);if(b.dataset.sgaSort&&cap('sort')){dir=sort===b.dataset.sgaSort?-dir:1;sort=b.dataset.sgaSort;draw();}});$('#sga-phones').addEventListener('cancel',e=>{e.preventDefault();closeDetails();});$('#sga-pdf').addEventListener('cancel',e=>{e.preventDefault();closePdf();});load();
+  root.addEventListener('click',e=>{
+   const b=e.target.closest('button');
+   if(!b||b.disabled)return;
+   if(b.id==='sga-model-toggle'&&data?.selected&&allowed()){
+    modelPage=modelPage===null?0:null;
+    drawModelDetails();
+    return;
+   }
+   if((b.id==='sga-model-prev'||b.id==='sga-model-next')&&modelPage!==null&&allowed()){
+    modelPage+=b.id==='sga-model-next'?1:-1;
+    drawModelDetails();
+    if(b.disabled)$(b.id==='sga-model-next'?'#sga-model-prev':'#sga-model-next').focus();
+    return;
+   }
+   if(b.id==='sga-phones-close')return closeDetails();
+   if(b.dataset.sgaMetric)return openDetails(b.dataset.sgaMetric);
+   if(b.id==='sga-phones-prev'&&detail&&detail.offset>=50){detail.offset-=50;return loadDetails();}
+   if(b.id==='sga-phones-next'&&detail?.response&&detail.offset+50<detail.response.total){detail.offset+=50;return loadDetails();}
+   if(b.id==='sga-pdf-close')return closePdf();
+   if(b.id==='sga-pdf-download')return savePdf();
+   if(b.id==='sga-clear'){filters={};return load();}
+   if(b.id==='sga-refresh')return load();
+   if(b.dataset.sgaExport)return exportPdf(b.dataset.sgaExport);
+   if(b.dataset.sgaSort&&modelPage!==null&&allowed()&&cap('sort')){
+    const key=b.dataset.sgaSort;
+    dir=sort===key?-dir:1;
+    sort=key;
+    modelPage=0;
+    const table=b.closest('#sga-model-counts, #sga-model-percent');
+    drawModelDetails();
+    table?.querySelector(`[data-sga-sort="${key}"]`)?.focus();
+   }
+  });
+  $('#sga-phones').addEventListener('cancel',e=>{e.preventDefault();closeDetails();});$('#sga-pdf').addEventListener('cancel',e=>{e.preventDefault();closePdf();});load();
  }
- function unmount(){closeDetails();closePdf();epoch++;root?.remove();root=null;host=null;data=null;filters={};busy=false;exporting=false;sort='model';dir=1;}
+ function unmount(){closeDetails();closePdf();epoch++;root?.remove();root=null;host=null;data=null;filters={};busy=false;exporting=false;sort='model';dir=1;modelPage=null;}
  window.addEventListener('greenloop:office-locked',unmount);window.addEventListener('greenloop:signed-out',unmount);window.addEventListener('greenloop:permissions-changed',unmount);
  window.GREENLOOP_STOCK_GRADE_ANALYSIS={mount,unmount,refresh:load};
 })();
