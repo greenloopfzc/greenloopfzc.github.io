@@ -8,9 +8,9 @@ const source=process.env.GREENLOOP_TEST_SOURCE||root;
 const read=(name,base=source)=>fs.readFileSync(path.join(base,name),"utf8");
 const html=read("ready-stock.html",root).replace(/<script\b[\s\S]*?<\/script>/gi,"").replace(/<link\b[^>]*>/gi,"");
 const css=["styles","appearance","ready-stock","ready-stock-daily"].map(name=>read("css/"+name+".css")).join("\n")+
- read("css/customer-rma.css",root);
+ read("css/customer-rma.css");
 const Zip=require(path.join(source,"js/vendor/jszip-3.10.1.min.js"));
-const {PDFDocument}=require(path.join(source,"js/vendor/pdf-lib-1.17.1.min.js"));
+const {PDFDocument,PDFRawStream,decodePDFRawStream}=require(path.join(source,"js/vendor/pdf-lib-1.17.1.min.js"));
 
 async function test(browser,width,mode){
  const page=await browser.newPage({acceptDownloads:true,viewport:{width,height:900}});
@@ -47,6 +47,7 @@ async function test(browser,width,mode){
     imei:String(399400000000001+i),serial_number:null,
     model:i<253?"15 Pro":"16 Pro",model_key:i<253?"15 pro":"16 pro",
     storage_gb:i%2===0?128:256,color:i%2===0?"Blue":"Silver",final_grade:i%2===0?"A":"B",
+    batch_number:i%2===0?"BATCH-2026-0028":"BATCH-2026-0098",receipt_quantity:i%2===0?1000:80,
     customer_code:"CUS-FIXTURE",customer_name:null,original_box_number:i<253?"BOX-2026-0073":"BOX-2026-0090",
     ready_date:i<253?"2026-12-30":"2026-12-29"
    }));
@@ -96,6 +97,9 @@ async function test(browser,width,mode){
   const popup=page.getByRole("dialog",{name:"RMA Stock"});
   await trigger.click();
   await popup.getByText(/255 phones ready for re-export/).waitFor();
+  await popup.getByRole("columnheader",{name:"Stock / Batch",exact:true}).waitFor();
+  await popup.getByText("BATCH-2026-0028-(1000)",{exact:true}).first().waitFor();
+  await popup.getByText("BATCH-2026-0098-(80)",{exact:true}).first().waitFor();
   assert.equal(await popup.getByText("Protected customer",{exact:true}).count(),0);
   assert.equal(await popup.getByRole("columnheader",{name:"Color",exact:true}).count(),0);
   await popup.getByRole("button",{name:"Show Color",exact:true}).click();
@@ -106,7 +110,8 @@ async function test(browser,width,mode){
   await popup.getByText("1–50 of 127",{exact:true}).waitFor();
   await popup.getByRole("button",{name:"Next",exact:true}).click();
   await popup.getByText("51–100 of 127",{exact:true}).waitFor();
-  assert.equal(await popup.locator("tbody [data-gl-copy-identifier]").count(),50);
+  assert.equal(await popup.locator("tbody [data-gl-copy-identifier]").count(),100);
+  assert.equal(await popup.locator("tbody [data-batch-raw]").count(),50);
   if(width<500)assert(await popup.locator(".rsd-table-wrap").evaluate(node=>node.scrollWidth>node.clientWidth));
   await popup.getByRole("button",{name:/Back to summary/}).click();
   await popup.getByRole("button",{name:"Model Summary",exact:true}).click();
@@ -127,9 +132,16 @@ async function test(browser,width,mode){
    if(kind==="Excel"){
     const sheet=await (await Zip.loadAsync(bytes)).file("xl/worksheets/sheet1.xml").async("string");
     assert(sheet.includes("399400000000253"));
+    assert(sheet.includes("BATCH-2026-0028-(1000)")&&sheet.includes("BATCH-2026-0098-(80)"));
     assert(!sheet.includes("399400000000254")&&!sheet.includes("Protected customer"));
    }else{
-    assert((await PDFDocument.load(bytes)).getPageCount()>1);
+    const pdf=await PDFDocument.load(bytes);
+    assert(pdf.getPageCount()>1);
+    const content=pdf.getPages().flatMap(page=>{
+      const stream=page.node.Contents();
+      return stream instanceof PDFRawStream ? [stream] : stream.asArray().map(ref=>pdf.context.lookup(ref));
+    }).map(stream=>Buffer.from(decodePDFRawStream(stream).decode()).toString("ascii")).join("\n").toLowerCase();
+    assert(content.includes(Buffer.from("BATCH-2026-0028-(1000)","ascii").toString("hex")));
    }
    await popup.getByText("253 phones downloaded.",{exact:true}).waitFor();
   }
@@ -149,7 +161,7 @@ async function test(browser,width,mode){
   assert(await trigger.getAttribute("aria-expanded")==="false");
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
-  console.log("PASS",width,mode,"RMA Stock actions, grouped and matrix IMEIs, mobile table, dates, complete PDF/Excel, stale guard and lock");
+  console.log("PASS",width,mode,"RMA Stock batch labels, grouped and matrix IMEIs, mobile table, dates, complete PDF/Excel, stale guard and lock");
  }finally{await page.close();}
 }
 (async()=>{

@@ -97,6 +97,14 @@
       Object.entries(expected).every(([key,value])=>actual[key]===value);
   }
 
+  const validBatch = row => (row.batch_number===null||text(row.batch_number)) &&
+    (row.receipt_quantity===null||quantity(row.receipt_quantity));
+  function batchLabel(row) {
+    if(!row.batch_number)return "Not recorded";
+    const number=row.batch_number.replace(/-\(\d+\)$/,"");
+    return row.receipt_quantity===null ? number : number+"-("+row.receipt_quantity+")";
+  }
+
   function validRows(data) {
     const {view,rows,grades} = data;
     if(view==="matrix")return Array.isArray(grades) && grades.every(text) &&
@@ -106,8 +114,8 @@
     if(view==="models")return rows.every(row=>row && text(row.model) && text(row.model_key) &&
       quantity(row.quantity) && row.quantity>0);
     if(view==="groups")return rows.every(row=>row && text(row.model) && text(row.final_grade) &&
-      token(row.group_key) && quantity(row.quantity) && row.quantity>0);
-    return data.total===data.selected_total && rows.every(row=>row && text(row.model) && text(row.final_grade));
+      validBatch(row) && token(row.group_key) && quantity(row.quantity) && row.quantity>0);
+    return data.total===data.selected_total && rows.every(row=>row && text(row.model) && text(row.final_grade) && validBatch(row));
   }
 
   function action(value,name,handler) {
@@ -131,13 +139,13 @@
   }
 
   function baseRow(row) {
-    return [row.model,storage(row.storage_gb),row.color||"Not recorded",row.final_grade,
+    return [row.model,storage(row.storage_gb),row.color||"Not recorded",row.final_grade,batchLabel(row),
       customer(row),row.original_box_number||"Not recorded",readableDate(row.ready_date)];
   }
 
   function render(data,entry) {
     const phoneView = entry.view==="phones";
-    const baseHead = ["Model","GB","Color","Final Grade","Customer","Original Export Box","Ready Date · UAE"];
+    const baseHead = ["Model","GB","Color","Final Grade","Stock / Batch","Customer","Original Export Box","Ready Date · UAE"];
     const groupHead = showColor ? baseHead : baseHead.filter(name=>name!=="Color");
     const labels = ["S.No",...(phoneView ? ["IMEI / Serial",...baseHead] : entry.view==="groups" ? [...groupHead,"Qty"]
       : entry.view==="models" ? ["Model","Total Phones"] : ["GB",...data.grades,"Total Phones"])];
@@ -162,7 +170,7 @@
         const fields=baseRow(row);
         if(!showColor)fields.splice(2,1);
         const open=()=>drill({view:"phones",filter:{group:row.group_key},expected:row.quantity,
-          description:row.model+" · "+storage(row.storage_gb)+" · "+row.final_grade});
+          description:[row.model,storage(row.storage_gb),row.final_grade,row.batch_number&&batchLabel(row)].filter(Boolean).join(" · ")});
         fields[0]=action(row.model,"View phones for "+row.model+" · "+storage(row.storage_gb)+" · "+row.final_grade,open);
         values.push(...fields,action(row.quantity,"View "+row.quantity+" phones for "+row.model,open));
       }else if(entry.view==="models"){
@@ -177,11 +185,17 @@
               description:entry.description+" · "+storage(row.storage_gb)+" · "+grade})) : 0;
         }),row.quantity);
       }
-      for(const value of values){
+      values.forEach((value,i)=>{
         const cell=tr.insertCell();
         if(value instanceof HTMLElement)cell.append(value);
-        else cell.textContent=String(value);
-      }
+        else if(labels[i]==="Stock / Batch"&&row.batch_number){
+          const batch=document.createElement("span");
+          batch.dataset.glCopyIdentifier="";
+          batch.dataset.batchRaw="";
+          batch.textContent=value;
+          cell.append(batch);
+        }else cell.textContent=String(value);
+      });
     });
     if(!data.rows.length){
       const empty=body.insertRow().insertCell();
@@ -238,9 +252,9 @@
       await window.GREENLOOP_REPORT_DOWNLOADS.output(kind,{
         title:"RMA Stock",
         subtitle:dateText()+" · "+rows.length+" phones",
-        headers:["S.No","IMEI / Serial","Model","GB","Color","Final Grade","Customer","Original Export Box","Ready Date · UAE"],
+        headers:["S.No","IMEI / Serial","Model","GB","Color","Final Grade","Stock / Batch","Customer","Original Export Box","Ready Date · UAE"],
         rows:rows.map((row,i)=>[i+1,row.imei||row.serial_number||"Not recorded",...baseRow(row)]),
-        numericColumns:[0],columnWeights:[.55,1.5,1.2,.75,1,.75,1.45,1.4,1.1],wrapWords:true
+        numericColumns:[0],columnWeights:[.55,1.5,1.2,.75,1,.75,1.55,1.45,1.4,1.1],wrapWords:true
       },keep,"ready_stock","view");
       if(keep())exportStatus.textContent=rows.length+" phones downloaded.";
     }catch(error){
