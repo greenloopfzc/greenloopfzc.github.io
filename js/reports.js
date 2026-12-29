@@ -44,6 +44,13 @@
   let supplierRange = {from:"",to:""}, supplierDateDraft = {from:"",to:""}, supplierRangeOpen = false;
   const supplierAllDates = {p_date_from:"0001-01-01",p_date_to:"9999-12-30"};
   let supplierReturnsOpen = false, supplierReturnsOffset=0;
+  const supplierStockPageSize = 50;
+  let supplierStockPage = null;
+
+  function closeSupplierStockDetails() {
+    supplierStockPage = null;
+    supplierReturnsOpen = false;
+  }
   let reportGeneration = 0;
   let correctionSearchGeneration = 0;
   let reportMutationPending = false;
@@ -323,12 +330,13 @@
   }
   function resetSupplierRange() {
     supplierProgressGeneration++;supplierProgressBusy=false;supplierProgressError='';
-    supplierRange={from:"",to:""};supplierDateDraft={from:"",to:""};supplierRangeOpen=false;supplierReturnsOpen=false;
+    supplierRange={from:"",to:""};supplierDateDraft={from:"",to:""};supplierRangeOpen=false;closeSupplierStockDetails();
     supplierProgressData=supplierProgressAll;
   }
   async function loadSupplierProgress({refresh=false}={}) {
     const generation=++supplierProgressGeneration, range={...supplierRange};
     supplierProgressBusy=true;supplierProgressError='';supplierProgressData=null;
+    closeSupplierStockDetails();
     if(activeReport==='supplier_progress')renderSupplierProgress();
     try {
       // The existing RPC requires explicit dates. These bounds include all ordinary
@@ -357,26 +365,16 @@
     }
     const receipts=data.receipts.filter(row=>selectedSupplier==='all'||String(row.supplier_id)===selectedSupplier);
     const selected = data.rows.filter(row=>(selectedSupplier==="all" || String(row.supplier_id)===selectedSupplier) && (selectedSupplierBatch==="all" || String(row.batch_id)===selectedSupplierBatch));
-    const rows=window.GREENLOOP_FILTERS.use('report-supplier-progress',selected,{before:reportContent,fields:[['model','Model']],onChange:()=>renderSupplierProgress(),searchFields:['supplier_code','supplier_name','model','invoice_number','batch_number','storage_gb']});
+    const rows=window.GREENLOOP_FILTERS.use('report-supplier-progress',selected,{before:reportContent,fields:[['model','Model']],onChange:()=>{closeSupplierStockDetails();renderSupplierProgress();},searchFields:['supplier_code','supplier_name','model','invoice_number','batch_number','storage_gb']});
     const sum = key => supplierTotal(rows,key);
     const received=sum('received_quantity'),ready=sum('ready_quantity'),exported=sum('exported_quantity'),returned=sum('returned_quantity');
     const pending=sum('initial_qc_pending')+sum('lab_glass_pending')+sum('parts_pending')+sum('final_qc_pending')+sum('other_quantity');
     const processed=received+sum('replacement_quantity');const percent=processed?Math.round((ready+exported)/processed*100):0;
-    const matchKey = row => `${row.batch_id}|${String(row.group_model ?? row.model).trim().toLowerCase()}|${row.group_storage_gb ?? row.storage_gb ?? ''}`;
-    const visibleModels=new Set(rows.filter(row=>!row.receipt_balance).map(matchKey));
-    const balanceBatches=new Set(rows.filter(row=>row.receipt_balance).map(row=>String(row.batch_id)));
-    const returns=data.returns.filter(row=>row.receipt_balance?balanceBatches.has(String(row.batch_id)):visibleModels.has(matchKey(row)));
     rowCount.textContent=`${rows.length} stock line${rows.length===1?'':'s'}`;
     const storage = row => row.storage_gb ? (Number(row.storage_gb)>=1024 && Number(row.storage_gb)%1024===0?`${Number(row.storage_gb)/1024} TB`:`${row.storage_gb} GB`) : '—';
     const fields=['stock_quantity','received_quantity','imei_entry_pending','initial_qc_pending','lab_glass_pending','parts_pending','final_qc_pending','ready_quantity','exported_quantity','returned_quantity','replacement_quantity','return_pending','other_quantity','chaman_quantity','chaman_sent','chaman_return_received','chaman_out_pending','chaman_return_pending'];
-    const receiptLabel=row=>GREENLOOP_SUPPLIER_RECEIPT_LABEL(row.supplier_code,data.receipts.find(b=>String(b.batch_id)===String(row.batch_id))?.receipt_quantity,row.supplier_name);
-    const body=rows.map((row,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(receiptLabel(row))}</td><td>${escapeHtml(row.model)}</td><td>${escapeHtml(storage(row))}</td><td><strong>${escapeHtml(row.batch_number)}</strong>${row.invoice_number?`<small>${escapeHtml(row.invoice_number)}</small>`:''}</td><td>${escapeHtml(row.stock_channel)}</td>${fields.map(key=>`<td class="supplier-count${key==='returned_quantity'?' supplier-returned':''}">${escapeHtml(row[key]??0)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="24" class="report-empty">No stock matches the selected supplier, batch and filters.</td></tr>';
-    const totals=`<tfoot><tr><th colspan="6">Filtered total</th>${fields.map(key=>`<td><strong>${sum(key)}</strong></td>`).join('')}</tr></tfoot>`;
-    const phoneButton=(row,key=row.record_key,imei=row.imei||row.serial_number||row.device_number)=>`<button type="button" class="stock-phone-link" data-stock-phone-key="${escapeHtml(key)}" data-stock-phone-batch="${escapeHtml(row.batch_id)}" data-stock-phone-page="reports" data-capability="report_supplier_progress" data-capability-page="reports">${escapeHtml(imei||'Not recorded')}</button>`;
-    const detailRows=returns.flatMap(row=>[{...row,kind:'Returned',detail_date:row.returned_at},...(row.linked_replacements||[]).filter(x=>x.entered).map(link=>({...row,record_key:'imei:'+link.new_imei,imei:link.new_imei,model:link.model,storage_gb:link.storage_gb,color:link.color,kind:'Replacement',detail_date:link.received_at||link.matched_at,linked_imei:row.imei||row.serial_number}))]);
-    supplierReturnsOffset=Math.min(supplierReturnsOffset,Math.max(0,Math.floor((detailRows.length-1)/50)*50));
-    const details=supplierReturnsOpen?`<section class="supplier-return-detail" aria-label="Returned phone details"><h3>Returned phones · ${returned} returns · ${detailRows.length-returns.length} linked replacements</h3><div class="report-table-wrap"><table class="report-table" data-preserve-table-layout><thead><tr><th>S.No</th><th>Type</th><th>Supplier</th><th>Stock / Invoice</th><th>IMEI / Serial number</th><th>Model</th><th>GB</th><th>Color</th><th>Date</th><th>Reference / Reason</th></tr></thead><tbody>${detailRows.slice(supplierReturnsOffset,supplierReturnsOffset+50).map((row,i)=>`<tr class="${row.kind==='Returned'?'srd-returned':'srd-replacement'}"><td>${supplierReturnsOffset+i+1}</td><td>${row.kind}</td><td>${escapeHtml(receiptLabel(row))}</td><td>${escapeHtml(row.batch_number)}<small>${escapeHtml(row.invoice_number||'')}</small></td><td>${phoneButton(row)}</td><td>${escapeHtml(row.model)}</td><td>${escapeHtml(storage(row))}</td><td>${escapeHtml(row.color||'Not recorded')}</td><td>${row.detail_date?escapeHtml(formatCell(row.detail_date,'date')):'Not recorded'}</td><td>${escapeHtml(row.return_number||row.slip_reference||'Not recorded')}<small>${escapeHtml(row.kind==='Replacement'?'Replacement for '+(row.linked_imei||'unentered return'):[row.reason,row.notes].filter(Boolean).join(' · '))}</small></td></tr>`).join('')||'<tr><td colspan="10" class="report-empty">No completed returns match these filters.</td></tr>'}</tbody></table></div><div class="supplier-range-toolbar"><button type="button" class="secondary-button" data-supplier-return-page="prev" data-capability="report_supplier_progress" data-capability-page="reports"${supplierReturnsOffset===0?' disabled':''}>Previous</button><span>${detailRows.length?supplierReturnsOffset+1:0}–${Math.min(supplierReturnsOffset+50,detailRows.length)} of ${detailRows.length} phone rows</span><button type="button" class="secondary-button" data-supplier-return-page="next" data-capability="report_supplier_progress" data-capability-page="reports"${supplierReturnsOffset+50>=detailRows.length?' disabled':''}>Next</button></div></section>`:'';
-
+    const totals=`<tr><th colspan="6" scope="row">Filtered total</th>${fields.map(key=>`<td><strong>${sum(key)}</strong></td>`).join('')}</tr>`;
+    const stockDetailsOpen = supplierStockPage !== null;
     const selectedReceipts=receipts.filter(row=>selectedSupplierBatch==='all'||String(row.batch_id)===selectedSupplierBatch);
     const over=selectedReceipts.reduce((n,row)=>n+Number(row.over_entered||0),0);
     const rangeLabel=supplierRange.from?`${dateLabel(supplierRange.from)} – ${dateLabel(supplierRange.to)}`:'All receipt dates';
@@ -384,10 +382,48 @@
       <div class="supplier-report-summary">
         <article><span>Original stock quantity</span><strong>${sum('stock_quantity')}</strong></article><article><span>Original IMEIs entered</span><strong>${received}</strong></article><article><span>IMEI entry pending</span><strong>${sum('imei_entry_pending')}</strong></article><article><span>Workflow pending</span><strong>${pending}</strong></article><article class="ready"><span>Ready Stock</span><strong>${ready}</strong></article><article class="exported"><span>Exported</span><strong>${exported}</strong></article>
         <button type="button" class="supplier-return-summary" data-supplier-returns aria-expanded="${supplierReturnsOpen}"><span>Returned phones</span><strong>${returned}</strong><small>${supplierReturnsOpen?'Hide details':'View details'}</small></button><article><span>Return pending</span><strong>${sum('return_pending')}</strong></article><article class="supplier-chaman-summary" aria-label="Chaman Shop transfers"><h3>Chaman Shop</h3><div class="supplier-chaman-pair"><div><span>Sent to Chaman</span><strong data-supplier-chaman-sent>${sum('chaman_sent')}</strong></div><b class="supplier-chaman-slash" aria-hidden="true">/</b><div><span>Received Back from Chaman</span><strong data-supplier-chaman-received>${sum('chaman_return_received')}</strong></div></div></article>
-      </div><section class="supplier-range-section"><div class="supplier-range-toolbar"><button type="button" class="secondary-button" data-supplier-date-toggle data-capability="search" data-capability-page="reports" aria-controls="supplier-progress-date-form" aria-expanded="${supplierRangeOpen}">Date Range${supplierRange.from?' · Active':''}</button><span>${escapeHtml(rangeLabel)}</span></div><form id="supplier-progress-date-form" class="supplier-date-form" novalidate${supplierRangeOpen?'':' hidden'}><div class="form-field"><label for="supplier-progress-from">From</label><input type="date" id="supplier-progress-from" value="${escapeHtml(supplierDateDraft.from)}" data-capability="search" data-capability-page="reports"></div><div class="form-field"><label for="supplier-progress-to">To</label><input type="date" id="supplier-progress-to" value="${escapeHtml(supplierDateDraft.to)}" data-capability="search" data-capability-page="reports"></div><button type="submit" class="primary-button" data-capability="search" data-capability-page="reports">Apply date range</button><button type="button" class="secondary-button" data-supplier-all-dates data-capability="search" data-capability-page="reports">All dates</button><small>Uses the stock received date · UAE</small></form></section>${over?`<p class="supplier-return-note" role="status">${over} units exceed the receipt quantity. Review this receipt's entries and returns.</p>`:''}${details}
-      <div class="report-table-wrap"><table class="report-table supplier-progress-table" data-preserve-table-layout><thead><tr><th>S.No</th><th>Supplier</th><th>Model</th><th>GB</th><th>Stock / Batch</th><th>Channel</th><th>Original stock quantity</th><th>Original IMEIs entered</th><th>IMEI entry pending</th><th>Initial QC</th><th>Lab &amp; Glass</th><th>Parts</th><th>Final QC</th><th>Ready Stock</th><th>Exported</th><th>Returned</th><th>Replacement IMEIs entered</th><th>Return pending</th><th>Other</th><th>Chaman / transit</th><th>Sent to Chaman</th><th>Received back</th><th>To Chaman pending</th><th>To Greenloop pending</th></tr></thead><tbody>${body}</tbody>${rows.length?totals:''}</table></div>`;
+      </div><section class="supplier-range-section"><div class="supplier-range-toolbar"><button type="button" class="secondary-button" data-supplier-date-toggle data-capability="search" data-capability-page="reports" aria-controls="supplier-progress-date-form" aria-expanded="${supplierRangeOpen}">Date Range${supplierRange.from?' · Active':''}</button><span>${escapeHtml(rangeLabel)}</span></div><form id="supplier-progress-date-form" class="supplier-date-form" novalidate${supplierRangeOpen?'':' hidden'}><div class="form-field"><label for="supplier-progress-from">From</label><input type="date" id="supplier-progress-from" value="${escapeHtml(supplierDateDraft.from)}" data-capability="search" data-capability-page="reports"></div><div class="form-field"><label for="supplier-progress-to">To</label><input type="date" id="supplier-progress-to" value="${escapeHtml(supplierDateDraft.to)}" data-capability="search" data-capability-page="reports"></div><button type="submit" class="primary-button" data-capability="search" data-capability-page="reports">Apply date range</button><button type="button" class="secondary-button" data-supplier-all-dates data-capability="search" data-capability-page="reports">All dates</button><small>Uses the stock received date · UAE</small></form></section>${over?`<p class="supplier-return-note" role="status">${over} units exceed the receipt quantity. Review this receipt's entries and returns.</p>`:''}${supplierReturnsOpen?renderSupplierReturnDetails(data,rows,returned,storage):''}
+      <div class="report-table-wrap"><table class="report-table supplier-progress-table" aria-label="Supplier progress totals" data-no-serial data-preserve-table-layout>${supplierStockHead}<tbody>${rows.length?totals:'<tr><td colspan="24" class="report-empty">No stock matches the selected filters.</td></tr>'}</tbody></table></div>
+      <div class="supplier-range-toolbar supplier-range-section">
+        <button type="button" class="secondary-button" data-supplier-stock-details aria-expanded="${stockDetailsOpen}" aria-controls="supplier-stock-details"${rows.length?'':' disabled'}>${stockDetailsOpen?'Hide Details':'View Details'}</button>
+      </div>
+      <section id="supplier-stock-details" aria-label="Supplier stock details"${stockDetailsOpen?'':' hidden'}>${stockDetailsOpen?renderSupplierStockDetails(data,rows,fields,storage):''}</section>`;
     reportContent.insertAdjacentHTML('afterbegin','<p class="supplier-return-note">Original IMEI count covers the phones in this delivery. Replacement phones are counted separately and included in workflow totals. Click an IMEI to view its return and replacement details.</p>');
     window.GREENLOOP_STOCK?.mount(reportContent,rows || []);
+  }
+
+  const supplierStockHead = `<thead><tr><th>S.No</th><th>Supplier</th><th>Model</th><th>GB</th><th>Stock / Batch</th><th>Channel</th><th>Original stock quantity</th><th>Original IMEIs entered</th><th>IMEI entry pending</th><th>Initial QC</th><th>Lab &amp; Glass</th><th>Parts</th><th>Final QC</th><th>Ready Stock</th><th>Exported</th><th>Returned</th><th>Replacement IMEIs entered</th><th>Return pending</th><th>Other</th><th>Chaman / transit</th><th>Sent to Chaman</th><th>Received back</th><th>To Chaman pending</th><th>To Greenloop pending</th></tr></thead>`;
+
+  function getSupplierReceiptLabels(data) {
+    const receiptQuantities = new Map(data.receipts.map(row=>[String(row.batch_id),row.receipt_quantity]));
+    return row=>GREENLOOP_SUPPLIER_RECEIPT_LABEL(row.supplier_code,receiptQuantities.get(String(row.batch_id)),row.supplier_name);
+  }
+
+  function renderSupplierStockDetails(data, rows, fields, storage) {
+    supplierStockPage = Math.min(supplierStockPage, Math.max(0, Math.ceil(rows.length / supplierStockPageSize) - 1));
+    const pageStart = supplierStockPage * supplierStockPageSize;
+    const pageRows = rows.slice(pageStart, pageStart + supplierStockPageSize);
+    const receiptLabel = getSupplierReceiptLabels(data);
+    const body=pageRows.map((row,i)=>`<tr><td>${pageStart+i+1}</td><td>${escapeHtml(receiptLabel(row))}</td><td>${escapeHtml(row.model)}</td><td>${escapeHtml(storage(row))}</td><td><strong>${escapeHtml(row.batch_number)}</strong>${row.invoice_number?`<small>${escapeHtml(row.invoice_number)}</small>`:''}</td><td>${escapeHtml(row.stock_channel)}</td>${fields.map(key=>`<td class="supplier-count${key==='returned_quantity'?' supplier-returned':''}">${escapeHtml(row[key]??0)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="24" class="report-empty">No stock matches the selected supplier, batch and filters.</td></tr>';
+    return `<div class="report-table-wrap"><table class="report-table supplier-progress-table" data-preserve-table-layout>${supplierStockHead}<tbody>${body}</tbody></table></div>
+      <div class="supplier-range-toolbar supplier-range-section">
+        <button type="button" class="secondary-button" data-supplier-stock-page="prev"${supplierStockPage===0?' disabled':''}>Previous</button>
+        <span role="status">${pageStart+1}–${pageStart+pageRows.length} of ${rows.length} stock lines</span>
+        <button type="button" class="secondary-button" data-supplier-stock-page="next"${pageStart+supplierStockPageSize>=rows.length?' disabled':''}>Next</button>
+      </div>`;
+  }
+
+  function renderSupplierReturnDetails(data, rows, returned, storage) {
+    const receiptLabel = getSupplierReceiptLabels(data);
+    const matchKey = row => `${row.batch_id}|${String(row.group_model ?? row.model).trim().toLowerCase()}|${row.group_storage_gb ?? row.storage_gb ?? ''}`;
+    const visibleModels=new Set(rows.filter(row=>!row.receipt_balance).map(matchKey));
+    const balanceBatches=new Set(rows.filter(row=>row.receipt_balance).map(row=>String(row.batch_id)));
+    const returns=data.returns.filter(row=>row.receipt_balance?balanceBatches.has(String(row.batch_id)):visibleModels.has(matchKey(row)));
+    const phoneButton=(row,key=row.record_key,imei=row.imei||row.serial_number||row.device_number)=>`<button type="button" class="stock-phone-link" data-stock-phone-key="${escapeHtml(key)}" data-stock-phone-batch="${escapeHtml(row.batch_id)}" data-stock-phone-page="reports" data-capability="report_supplier_progress" data-capability-page="reports">${escapeHtml(imei||'Not recorded')}</button>`;
+    const detailRows=returns.flatMap(row=>[{...row,kind:'Returned',detail_date:row.returned_at},...(row.linked_replacements||[]).filter(x=>x.entered).map(link=>({...row,record_key:'imei:'+link.new_imei,imei:link.new_imei,model:link.model,storage_gb:link.storage_gb,color:link.color,kind:'Replacement',detail_date:link.received_at||link.matched_at,linked_imei:row.imei||row.serial_number}))]);
+    supplierReturnsOffset=Math.min(supplierReturnsOffset,Math.max(0,Math.floor((detailRows.length-1)/50)*50));
+    return `<section class="supplier-return-detail" aria-label="Returned phone details"><h3>Returned phones · ${returned} returns · ${detailRows.length-returns.length} linked replacements</h3><div class="report-table-wrap"><table class="report-table" data-preserve-table-layout><thead><tr><th>S.No</th><th>Type</th><th>Supplier</th><th>Stock / Invoice</th><th>IMEI / Serial number</th><th>Model</th><th>GB</th><th>Color</th><th>Date</th><th>Reference / Reason</th></tr></thead><tbody>${detailRows.slice(supplierReturnsOffset,supplierReturnsOffset+50).map((row,i)=>`<tr class="${row.kind==='Returned'?'srd-returned':'srd-replacement'}"><td>${supplierReturnsOffset+i+1}</td><td>${row.kind}</td><td>${escapeHtml(receiptLabel(row))}</td><td>${escapeHtml(row.batch_number)}<small>${escapeHtml(row.invoice_number||'')}</small></td><td>${phoneButton(row)}</td><td>${escapeHtml(row.model)}</td><td>${escapeHtml(storage(row))}</td><td>${escapeHtml(row.color||'Not recorded')}</td><td>${row.detail_date?escapeHtml(formatCell(row.detail_date,'date')):'Not recorded'}</td><td>${escapeHtml(row.return_number||row.slip_reference||'Not recorded')}<small>${escapeHtml(row.kind==='Replacement'?'Replacement for '+(row.linked_imei||'unentered return'):[row.reason,row.notes].filter(Boolean).join(' · '))}</small></td></tr>`).join('')||'<tr><td colspan="10" class="report-empty">No completed returns match these filters.</td></tr>'}</tbody></table></div><div class="supplier-range-toolbar"><button type="button" class="secondary-button" data-supplier-return-page="prev" data-capability="report_supplier_progress" data-capability-page="reports"${supplierReturnsOffset===0?' disabled':''}>Previous</button><span>${detailRows.length?supplierReturnsOffset+1:0}–${Math.min(supplierReturnsOffset+50,detailRows.length)} of ${detailRows.length} phone rows</span><button type="button" class="secondary-button" data-supplier-return-page="next" data-capability="report_supplier_progress" data-capability-page="reports"${supplierReturnsOffset+50>=detailRows.length?' disabled':''}>Next</button></div></section>`;
+
   }
 
   function getExportBoxGroups() {
@@ -1190,6 +1226,7 @@
     correctionSearchGeneration += 1;
     setMessage();
     invalidatePendingReportRead();reportData={};loadedReport="";
+    closeSupplierStockDetails();
     activeReport = tab.dataset.report;
     if (activeReport === "manual_damage") invalidatePendingReportRead();
     renderActiveReport();
@@ -1307,9 +1344,24 @@
     if(!window.GREENLOOP_CAN?.('search','reports'))return;
     const {from,to}=supplierDateDraft;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to){setMessage('Select a valid From date and To date.');return;}
-    setMessage();supplierRange={from,to};supplierRangeOpen=false;supplierReturnsOpen=false;void loadSupplierProgress();
+    setMessage();supplierRange={from,to};supplierRangeOpen=false;closeSupplierStockDetails();void loadSupplierProgress();
   });
   app.addEventListener("click", event => {
+    const stockToggle = event.target.closest('[data-supplier-stock-details]');
+    const stockPage = event.target.closest('[data-supplier-stock-page]');
+    if (stockToggle || stockPage) {
+      if (activeReport !== 'supplier_progress' || !allowedReport('supplier_progress')) return;
+      if (stockToggle && !stockToggle.disabled) {
+        supplierStockPage = supplierStockPage === null ? 0 : null;
+        renderSupplierProgress();
+        reportContent.querySelector('[data-supplier-stock-details]')?.focus();
+      } else if (stockPage && !stockPage.disabled && supplierStockPage !== null) {
+        supplierStockPage += stockPage.dataset.supplierStockPage === 'next' ? 1 : -1;
+        renderSupplierProgress();
+        reportContent.querySelector('[data-supplier-stock-page]:not([disabled])')?.focus();
+      }
+      return;
+    }
     if(event.target.closest('[data-supplier-return-page]')){const b=event.target.closest('[data-supplier-return-page]');if(!b.disabled){supplierReturnsOffset=Math.max(0,supplierReturnsOffset+(b.dataset.supplierReturnPage==='next'?50:-50));renderSupplierProgress();}return;}
     if(event.target.closest('[data-supplier-returns]')){supplierReturnsOffset=0;supplierReturnsOpen=!supplierReturnsOpen;renderSupplierProgress();return;}
     if(event.target.closest('[data-supplier-refresh]')&&window.GREENLOOP_CAN?.('view','reports')){void loadSupplierProgress({refresh:true});return;}
