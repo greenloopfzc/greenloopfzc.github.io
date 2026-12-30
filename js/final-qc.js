@@ -266,9 +266,9 @@
     const input = row.querySelector("[data-final-battery]");
     const issued = rowSteps.get(row.dataset.rowId)?.batteryDefault?.diagnostic_battery_installed === true;
     const transferring = resultValue(row)==="transfer_lab";
-    input.readOnly = issued || transferring;
-    checkbox.disabled = transferring;
-    if (issued) { checkbox.checked = false; input.value = "100"; }
+    input.readOnly = transferring;
+    checkbox.disabled = issued || transferring;
+    if (issued) checkbox.checked = false;
     label.hidden = !android;
     if (!android) checkbox.checked = false;
     const unavailable = android && checkbox.checked;
@@ -285,7 +285,7 @@
       <td class="final-auto-cell" data-auto="storage">-</td>
       <td class="final-auto-cell" data-auto="color">-</td>
       <td class="final-auto-cell" data-auto="battery">-</td>
-      <td class="final-battery-cell"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-final-battery placeholder="BH %" aria-label="Final Battery Health"><label class="final-battery-unavailable" data-battery-unavailable-label hidden><input type="checkbox" data-battery-unavailable><span>Not available</span></label></td>
+      <td class="final-battery-cell"><input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" data-final-battery placeholder="BH %" aria-label="Final Battery Health"><label class="final-battery-unavailable" data-battery-unavailable-label hidden><input type="checkbox" data-battery-unavailable><span>Not available</span></label></td>
       <td class="final-supplier-cell" data-auto="supplier">-</td>
       <td class="final-auto-cell" data-auto="supplier-grade">-</td>
       <td class="final-auto-cell" data-auto="initial-grade">-</td>
@@ -350,6 +350,7 @@
     });
     row.querySelector("[data-final-battery]").value = "";
     row.querySelector("[data-final-battery]").title = "Final Battery Health";
+    row.querySelector("[data-final-battery]").setCustomValidity("");
     row.classList.remove("is-loaded", "is-error");
     rowSteps.delete(row.dataset.rowId);
     row.querySelector("[data-rework-part]").value = "";
@@ -494,7 +495,7 @@
     const batteryDefault = step.batteryDefault;
     if (!batteryDefault) throw new Error("Refresh the Final QC queue to verify Battery Health.");
     row.querySelector("[data-final-battery]").value = batteryDefault.final_battery_health === null ? "" : String(batteryDefault.final_battery_health);
-    row.querySelector("[data-final-battery]").title = (batteryDefault.battery_replacement_issued||batteryDefault.diagnostic_battery_installed) ? `${(batteryDefault.battery_issue_parts||["Diagnostic Battery"]).join(" + ")} issued — automatic 100%` : "Final Battery Health";
+    row.querySelector("[data-final-battery]").title = (batteryDefault.battery_replacement_issued||batteryDefault.diagnostic_battery_installed) ? `${(batteryDefault.battery_issue_parts||["Diagnostic Battery"]).join(" + ")} issued — defaults to 100%. Enter the measured Final BH if different.` : "Final Battery Health";
     row.querySelector("[data-battery-unavailable]").checked = device.device_platform === "android" && batteryDefault.battery_health_unavailable;
     syncBatteryAvailability(row);
     row.querySelector('[data-auto="supplier"]').textContent = supplierLabel(supplier, job.receiving_batch);
@@ -748,6 +749,12 @@
     queueCount.focus();
   }
 
+  function readFinalBattery(input) {
+    const value = input.value.trim();
+    if (!value) return null;
+    return /^[0-9]{1,3}$/.test(value) ? Number(value) : NaN;
+  }
+
   async function saveOneRow(row, progressText = "Saving...") {
     if (!editable()) return { ok: false, error: "View Only Access" };
     if (!row || !tableBody.contains(row) || row.dataset.loading === "yes" || row.dataset.saving === "yes" || row.dataset.completed === "yes") return { ok: false, error: "This row is already complete." };
@@ -764,9 +771,8 @@
     const route=result==="pass"?"ready_stock":result==="frame"?(fromBDept?"lab_glass":"b_dept"):result;
     const finalGrade = row.querySelector("[data-final-grade]").value;
     const finalBatteryInput = row.querySelector("[data-final-battery]");
-    const finalBatteryText = finalBatteryInput.value.trim();
     const batteryUnavailable = getDevice(step)?.device_platform === "android" && row.querySelector("[data-battery-unavailable]").checked;
-    const finalBattery = batteryUnavailable || finalBatteryText === "" ? null : Number(finalBatteryText);
+    const finalBattery = batteryUnavailable ? null : readFinalBattery(finalBatteryInput);
     if (!result) {
       const errorText = "Choose an action before saving.";
       row.classList.add("is-error");
@@ -997,8 +1003,27 @@
     void loadQueue().catch(error => setMessage(error.message || "Final QC count could not refresh. Use Refresh to retry."));
   }
 
-  tableBody.addEventListener("keydown",event=>{
-    if(event.key==="Enter"&&event.target.matches("[data-rework-parts] input"))event.preventDefault();
+  tableBody.addEventListener("focusin", (event) => {
+    const input = event.target;
+    if (editable() && input.matches("[data-final-battery]") && !input.readOnly && !input.disabled) input.select();
+  });
+  tableBody.addEventListener("input", (event) => {
+    if (event.target.matches("[data-final-battery]")) event.target.setCustomValidity("");
+  });
+  tableBody.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const input = event.target;
+    if (input.matches("[data-rework-parts] input")) event.preventDefault();
+    if (!input.matches("[data-final-battery]")) return;
+
+    // Done accepts the field. The explicit QC save still commits the row and route.
+    event.preventDefault();
+    if (!editable() || input.readOnly || input.disabled) return;
+    const value = readFinalBattery(input);
+    const invalid = value !== null && (!Number.isInteger(value) || value > 100);
+    input.setCustomValidity(invalid ? "Enter a whole Final Battery Health from 0 to 100." : "");
+    if (invalid) input.reportValidity();
+    else input.blur();
   });
 
   tableBody.addEventListener("change", (event) => {
