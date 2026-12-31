@@ -8,7 +8,7 @@
   const totalEsim = document.querySelector("#ready-stock-total-esim");
   const totalView = document.querySelector("#ready-stock-total-view");
   const gradeSummary = document.querySelector("#ready-stock-grades");
-  const stockGrades = ["A", "B", "D", "BA", "BB"];
+  const standardGrades = ["A", "A-", "B", "D", "BA", "BB"];
   const rangeLabel = document.querySelector("#ready-stock-range-label");
   const sidebar = document.querySelector("#sidebar");
   const backdrop = document.querySelector("#menu-backdrop");
@@ -45,8 +45,36 @@
   let sendingForRework = false;
   let readyGeneration = 0;
   let quantityScopes=[],phoneUser=null;
-  function stockGroup(row){return {m:String(row.model||'Unknown model').trim()||'Unknown model',g:normalize(row.final_grade||'Unspecified')};}
-  function registerScope(label,rows,quantity){const groups=[...new Map(rows.map(row=>{const g=stockGroup(row);return[JSON.stringify(g),g];})).values()];return quantityScopes.push({label,groups,quantity})-1;}
+  function stockGroup(row){return {m:String(row.model||'Unknown model').trim()||'Unknown model',g:normalize(row.final_grade)||'unspecified'};}
+  function registerScope(label, rows, quantity, downloadScope = null) {
+    const groups = [...new Map(rows.map(row => {
+      const group = stockGroup(row);
+      return [JSON.stringify(group), group];
+    })).values()];
+    return quantityScopes.push({label, groups, quantity, downloadScope}) - 1;
+  }
+
+  function gradeCards(rows) {
+    const grades = new Map(standardGrades.map(grade => [
+      normalize(grade), { grade, rows: [], quantity: 0 }
+    ]));
+    for (const row of rows) {
+      const {g} = stockGroup(row);
+      if (!grades.has(g)) grades.set(g, {
+        grade: g === "unspecified" ? "Not Recorded" : row.final_grade.trim().replace(/\s+/g, " "),
+        rows: [], quantity: 0
+      });
+      const bucket = grades.get(g);
+      bucket.rows.push(row);
+      bucket.quantity += row.quantity;
+    }
+    const extra = [...grades.keys()].slice(standardGrades.length).sort((a, b) => {
+      if (a === "unspecified") return 1;
+      if (b === "unspecified") return -1;
+      return grades.get(a).grade.localeCompare(grades.get(b).grade, "en", { numeric: true });
+    });
+    return [...standardGrades.map(normalize), ...extra].map(key => [key, grades.get(key)]);
+  }
 
   function getClient() {
     if (!client) client = window.GREENLOOP_GET_CLIENT();
@@ -115,23 +143,22 @@
     const rmaQty = data.rma_count;
     const verifiedRma = Number.isSafeInteger(rmaQty) && rmaQty>=0 && rmaQty<=totalQty;
     quantityScopes=[];
-    const card=(key,label,quantity,scope)=>`<button class="ready-stock-grade-card" type="button" data-ready-grade="${key}" data-ready-imeis="${scope}" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml('View phones: '+label)}"><span>${label}</span><strong class="ready-stock-grade-count${quantity?'':' ready-stock-zero'}">${escapeHtml(quantity)}</strong><small>phones</small><span class="ready-stock-grade-view">View phones <span aria-hidden="true">→</span></span></button>`;
+    const card=(key,label,quantity,scope,included=false)=>`<button class="ready-stock-grade-card" type="button" data-ready-grade="${escapeHtml(key)}" data-ready-imeis="${scope}" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml('View phones: '+label+(included?' (included in grade totals)':''))}"><span>${escapeHtml(label)}</span><strong class="ready-stock-grade-count${quantity?'':' ready-stock-zero'}">${escapeHtml(quantity)}</strong><small>${included?'Included in grade totals':'phones'}</small><span class="ready-stock-grade-view">View phones <span aria-hidden="true">→</span></span></button>`;
     const esimScope=quantityScopes.push({label:"eSIM · Ready Stock",esim:true,quantity:esimQty})-1;
-    gradeSummary.innerHTML=stockGrades.map(grade=>{
-      const gradeRows=flatRows.filter(row=>stockGroup(row).g===normalize(grade));
-      const quantity=gradeRows.reduce((sum,row)=>sum+row.quantity,0);
-      const label='Grade '+grade;
-      return card(grade,label,quantity,registerScope(label+' · Ready Stock',gradeRows,quantity));
+    gradeSummary.innerHTML=gradeCards(flatRows).map(([key,bucket])=>{
+      const label='Grade '+bucket.grade;
+      const scope=registerScope(label+' · Ready Stock',bucket.rows,bucket.quantity,'grade:'+key);
+      return card(bucket.grade,label,bucket.quantity,scope);
     }).join('')+`<button class="ready-stock-grade-card" type="button" data-ready-grade="RMA" data-rma-ready
       data-capability="view" data-capability-page="ready_stock" data-search-read-only
       aria-haspopup="dialog" aria-expanded="false" aria-controls="rma-ready-report"${verifiedRma ? "" : " disabled"}>
       <span>RMA Stock</span><strong class="ready-stock-grade-count${rmaQty ? "" : " ready-stock-zero"}">${verifiedRma ? rmaQty : "—"}</strong>
-      <small>phones</small><span class="ready-stock-grade-view">View report →</span></button>`
-      +card("esim","eSIM",esimQty,esimScope);
+      <small>Included in grade totals</small><span class="ready-stock-grade-view">View report →</span></button>`
+      +card("esim","eSIM",esimQty,esimScope,true);
     total.textContent=`${totalQty} phone${totalQty===1?'':'s'}`;
     totalEsim.textContent=`Includes ${esimQty} eSIM`;
     totalEsim.hidden=false;
-    const totalScope=registerScope('Total Ready Stock',flatRows,totalQty);
+    const totalScope=registerScope('Total Ready Stock',flatRows,totalQty,'all');
     quantityScopes[totalScope].totalEsim=true;
     totalView.dataset.readyImeis=totalScope;
     totalView.disabled=false;

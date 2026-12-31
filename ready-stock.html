@@ -44,7 +44,7 @@
     <script defer src="js/part-notifications.js?v=20261223-rma-user-access-1"></script>
     <script defer src="js/employee-updates.js?v=20261207-manual-refresh-1"></script>
   <script defer src="js/storage-options.js?v=20261027-iphone-entry-options-1"></script>
-  <script defer src="js/ready-stock.js?v=20261211-ready-stock-rework-destinations-1"></script>
+  <script defer src="js/ready-stock.js?v=20261231-dynamic-grades-1"></script>
   <link rel="stylesheet" href="css/customer-rma.css?v=20261229-rma-ready-stock-details-1">
   <script defer src="js/rma-ready-stock.js?v=20261229-rma-ready-stock-details-2"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
@@ -59,7 +59,7 @@
   <script defer src="js/ready-stock-daily.js?v=20261207-manual-refresh-1"></script>
   <script defer src="js/ready-stock-models.js?v=20261217-ready-stock-sim-breakdown-1"></script>
 <script defer src="js/report-downloads.js?v=20261218-bulk-box-actions-1"></script>
-<script defer src="js/ready-stock-groups.js?v=20261218-ready-stock-downloads-2"></script>
+<script defer src="js/ready-stock-groups.js?v=20261231-dynamic-grades-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -111,7 +111,7 @@
                   <article class="rsd-card rsd-received" data-daily-kind="received"><span class="rsd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 0v10l9 4 9-4V7M12 11v10M7 5l10 4"/></svg></span><h3 class="rsd-card-title">Stock Received Report</h3><div class="rsd-stat-pair"><button type="button" class="rsa-figure" data-activity-metric="today" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Today’s Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button><span class="rsd-slash" aria-hidden="true">/</span><button type="button" class="rsa-figure" data-activity-metric="month" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Monthly Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button></div><div class="rsd-stat-pair rsa-averages"><button type="button" class="rsa-figure" data-activity-metric="daily_average" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Average Daily Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button><span class="rsd-slash" aria-hidden="true">/</span><button type="button" class="rsa-figure" data-activity-metric="monthly_average" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Average Monthly Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button></div><small class="rsa-card-note">Select a figure to view details</small></article>
                 </div><div class="rsd-foot"><span id="ready-daily-note">Production: 9 AM – 9 PM · Export: 10 AM – 9 PM · Received: full day · UAE (UTC+4)</span><span id="ready-daily-updated"></span></div><p id="ready-daily-average-note" class="rsd-average-note"></p><p id="ready-daily-error" class="rsd-error" role="status" hidden></p>
               </section>
-                <div id="ready-stock-grades" class="ready-stock-grades" role="group" aria-label="Ready Stock grade and eSIM cards"></div>
+                <div id="ready-stock-grades" class="ready-stock-grades" role="group" aria-label="Ready Stock grade, RMA and eSIM cards"></div>
 
             </section>
             <section id="ready-stock-rework-view" aria-label="Send for rework" hidden>
