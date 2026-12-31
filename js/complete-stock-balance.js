@@ -27,10 +27,17 @@
     "stock_received", "new_intake", "pending", "difference", "returned_before_imei", "rma",
     "outside_intake", "reserved_before_imei", "other_stock"
   ];
-  const chamanKeys = ["sent", "shop_received", "return_sent", "return_received", "out_pending", "shop", "return_pending"];
+  const chamanKeys = [
+    "sent", "shop_received", "return_sent", "return_received", "out_pending", "shop",
+    "return_pending", "outside_greenloop"
+  ];
   let mounted;
   const quantity = n => Number.isSafeInteger(n) && n >= 0;
   const fmt = n => number.format(n);
+  const signed = (value,direction) => {
+    const amount = value * direction;
+    return (amount < 0 || Object.is(amount,-0) ? "−" : "+") + fmt(Math.abs(amount));
+  };
   const stageCounts = (data,key) => data.stages[key] || {regular:0,rma:0};
 
   function valid(data, offset) {
@@ -59,16 +66,17 @@
 
   function table(title, heads, rows, {footer, stackRows = false} = {}) {
     const id = "csb-" + title.toLowerCase().replaceAll(" ","-");
-    const cells = values => values.map((value,i) => "<td>" +
-      (stackRows ? '<span class="csb-cell-label" aria-hidden="true">'+esc(heads[i])+'</span>' : "") +
+    const cells = (values, showLabels = false) => values.map((value,i) => "<td>" +
+      (showLabels ? '<span class="csb-cell-label" aria-hidden="true">'+esc(heads[i])+'</span>' : "") +
       esc(value) + "</td>").join("");
     const columns = heads.map(name => "<th scope=\"col\">"+esc(name)+"</th>").join("");
     const tableClass = stackRows ? "report-table csb-table csb-batch-table" : "report-table csb-table";
     return '<section class="csb-panel"><h3 id="'+id+'" tabindex="-1">'+esc(title)+'</h3><div class="report-table-wrap">'+
       '<table class="'+tableClass+'" role="table" aria-labelledby="'+id+'" data-no-serial data-no-table-filters data-preserve-table-layout>'+
       '<thead><tr>'+columns+'</tr></thead><tbody>'+
-      rows.map(values => "<tr>"+cells(values)+"</tr>").join("")+'</tbody>'+
-      (footer ? '<tfoot><tr><th scope="row">'+esc(footer[0])+'</th>'+cells(footer.slice(1))+'</tr></tfoot>' : "")+
+      rows.map(values => "<tr>"+cells(values,stackRows)+"</tr>").join("")+'</tbody>'+
+      (footer ? '<tfoot><tr><th scope="row" colspan="'+(heads.length-footer.length+1)+'">'+esc(footer[0])+
+        '</th>'+cells(footer.slice(1))+'</tr></tfoot>' : "")+
       '</table></div></section>';
   }
 
@@ -81,18 +89,20 @@
     const t = data.totals, p = data.pending_page, intake = data.intake, c = data.chaman;
     const pending = stageCounts(data,"pending_imei");
     const card = (label,value) => '<article><span>'+label+'</span><strong>'+fmt(value)+'</strong></article>';
-    const metrics = rows => rows.map(([label,value])=>[label,fmt(value)]);
+    const metrics = rows => rows.map(([label,value,direction])=>[label,direction ? signed(value,direction) : fmt(value)]);
     const movement = metrics([
-      ["Original Stock Received",t.original_received],["Supplier replacements received",t.replacement_received],
-      ["Separate RMA stock received",t.separate_rma_received],["Total stock in",t.total_in],
-      ["Customer Export",t.exported],["RMA re-export",t.rma_reexported],["Other completed RMA out",t.rma_closed_out],
-      ["Returned to supplier",t.supplier_returned],["Stock outside at Chaman / in transit",t.chaman_outside],
-      ["Total stock out",t.total_out],["Balance from movements",t.movement_balance]
+      ["Original Stock Received",t.original_received,1],["Supplier replacements received",t.replacement_received,1],
+      ["Separate RMA stock received",t.separate_rma_received,1],["Total stock in",t.total_in],
+      ["Customer Export",t.exported,-1],["RMA re-export",t.rma_reexported,-1],["Other completed RMA out",t.rma_closed_out,-1],
+      ["Returned to supplier",t.supplier_returned,-1],["Stock outside at Chaman / in transit",t.chaman_outside,-1],
+      ["Total stock out",t.total_out]
     ]);
     const stagesTable = stages.map(([key,label])=>{
       const row = stageCounts(data,key);return [label,fmt(row.regular),fmt(row.rma),fmt(row.regular+row.rma)];
     });
     const channelRows = data.channels.map(channel=>[channel.channel,fmt(channel.receipts),fmt(channel.received)]);
+    const receiptCount = data.channels.reduce((total,channel) => total + channel.receipts,0);
+    const receivedCount = data.channels.reduce((total,channel) => total + channel.received,0);
     const batchRows = p.rows.map((row,i) => [
       fmt(p.offset+i+1),window.GREENLOOP_BATCH_LABEL?.(row.batch_number,{receipt_quantity:row.planned_quantity}) || row.batch_number,
       window.GREENLOOP_SUPPLIER_RECEIPT_LABEL?.(row.supplier_code,row.planned_quantity) || row.supplier_code,
@@ -104,29 +114,32 @@
       (t.company_balance!==t.movement_balance ? '<p class="csb-warning" role="status">Saved stages and stock movements differ by '+
         fmt(Math.abs(t.company_balance-t.movement_balance))+' pcs. Review the recorded movements and stages below.</p>' : '')+
       '<div class="csb-grid">'+
-      table("Stock Movements",["Movement","Pcs"],movement)+
+      table("Stock Movements",["Movement","Pcs"],movement,{footer:["Total stock balance (in − out)",fmt(t.movement_balance)]})+
       table("Current Stock by Stage",["Stage","Normal Stock","RMA","Pcs"],stagesTable,
-        {footer:["Stock in Company",fmt(t.regular_balance),fmt(t.rma_balance),fmt(t.company_balance)]})+
+        {footer:["Total stock in company",fmt(t.regular_balance),fmt(t.rma_balance),fmt(t.company_balance)]})+
       table("Original Stock Intake",["Step","Pcs"],metrics([
-        ["Original receipt quantity",intake.stock_received],["Normal IMEI intake",intake.new_intake],
-        ["IMEI entry pending",intake.pending],["Returned before IMEI entry",intake.returned_before_imei],
-        ["Opening stock marked RMA",intake.rma],["Entries outside New Intake",intake.outside_intake],
-        ["Reserved for return before entry",intake.reserved_before_imei],["Other receipt difference",intake.other_stock],
+        ["Original receipt quantity",intake.stock_received,1],["Normal IMEI intake",intake.new_intake,-1],
+        ["IMEI entry pending",intake.pending,-1],["Returned before IMEI entry",intake.returned_before_imei,-1],
+        ["Opening stock marked RMA",intake.rma,-1],["Entries outside New Intake",intake.outside_intake,-1],
+        ["Reserved for return before entry",intake.reserved_before_imei,-1],
         ["Replacement IMEI entry pending",t.pending_replacement_imei],["Supplier returns pending",t.supplier_return_pending]
-      ]))+
+      ]),{footer:["Total unexplained intake difference",fmt(intake.other_stock)]})+
       table("RMA",["Step","Pcs"],metrics([
         ["RMA receipt quantity",t.rma_receipt_quantity],["Opening Stock RMA in company",t.opening_stock_rma],
         ["Separate registered RMA in company",t.extra_active_rma],["Total registered RMA in company",t.active_rma],
-        ["RMA IMEI entry pending",t.rma_pending_imei]
-      ]),{footer:["RMA in Company",fmt(t.rma_balance)]})+
+        ["RMA phones with IMEI entered",t.rma_balance - pending.rma,1],
+        ["RMA IMEI entry pending",pending.rma,1]
+      ]),{footer:["Total RMA in company",fmt(t.rma_balance)]})+
       table("Chaman Transfers",["Movement / Location","Pcs"],metrics([
-        ["Sent to Chaman",c.sent],["Received at Chaman",c.shop_received],["At Chaman Shop",c.shop],
+        ["Sent to Chaman",c.sent,1],["Received at Chaman",c.shop_received],["At Chaman Shop",c.shop],
         ["Awaiting Chaman receiving",c.out_pending],["Dispatched back from Chaman",c.return_sent],
-        ["Received back by Greenloop",c.return_received],["Awaiting Greenloop receiving",c.return_pending]
-      ]))+
-      table("Original Receipts by Stock Channel",["Stock Channel","Receipts","Pcs"],channelRows)+
+        ["Received back by Greenloop",c.return_received,-1],["Awaiting Greenloop receiving",c.return_pending]
+      ]),{footer:["Total still outside Greenloop",fmt(c.outside_greenloop)]})+
+      table("Original Receipts by Stock Channel",["Stock Channel","Receipts","Pcs"],channelRows,
+        {footer:["Total original receipts",fmt(receiptCount),fmt(receivedCount)]})+
       '</div><section class="csb-pending">'+
-      table("Pending IMEI Entry by Batch",["S.No","Stock / Batch","Supplier","Stock Channel","Receipt Type","Pending"],batchRows,{stackRows:true})+
+      table("Pending IMEI Entry by Batch",["S.No","Stock / Batch","Supplier","Stock Channel","Receipt Type","Pending"],batchRows,
+        {stackRows:true,footer:["Total pending across all batches",fmt(pending.regular)]})+
       (pending.rma ? '<p class="csb-note">'+fmt(pending.rma)+' extra IMEI pending in RMA receipts.</p>' : '')+
       '<div class="csb-pager"><button type="button" class="secondary-button" data-csb-page="previous" data-search-read-only'+
       (p.offset===0?' disabled':'')+'>Previous</button><span>'+ (p.total ? fmt(p.offset+1)+'–'+fmt(p.offset+p.rows.length)+' of '+fmt(p.total)+' batches' : '0 pending batches')+

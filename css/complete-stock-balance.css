@@ -52,8 +52,16 @@
 }
 .csb-table:not(.csb-batch-table) thead th:not(:first-child) { width:clamp(2.5rem,17%,6rem); }
 #reports-app .csb-report .csb-table:not(.csb-batch-table) tr > :first-child { text-align:start !important; }
-.csb-table tfoot { font-weight:800; background:var(--nm-green-bg,#deeee8); }
-.csb-table tfoot th { background:inherit; }
+.csb-table tfoot { background:var(--nm-green-bg,#deeee8); }
+.csb-report .csb-table tfoot :is(th,td) {
+  border-top:1px solid var(--nm-line,#d3e1e5);
+  background:inherit;
+  color:var(--nm-ink,#243540);
+  font-size:.76rem;
+  font-weight:800;
+  letter-spacing:normal;
+  text-transform:none;
+}
 .csb-batch-table thead th:first-child { width:9%; }
 .csb-batch-table thead th:nth-child(2) { width:25%; }
 .csb-cell-label { display:none; }
@@ -80,7 +88,8 @@
     white-space:nowrap;
   }
   .csb-batch-table,
-  .csb-batch-table tbody { display:block; }
+  .csb-batch-table tbody,
+  .csb-batch-table tfoot { display:block; }
   .csb-batch-table tbody > tr {
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -93,6 +102,12 @@
     border:0;
     text-align:start !important;
   }
+  .csb-batch-table tfoot tr {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    padding-inline:8px;
+  }
+  #reports-app .csb-report .csb-batch-table tfoot th { text-align:start !important; }
   .csb-cell-label { display:block; margin-bottom:3px; color:var(--nm-muted,#587080); font-size:.7rem; }
 }
 @container stock-balance (width < 24rem) {
