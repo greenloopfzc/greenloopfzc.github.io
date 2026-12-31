@@ -99,7 +99,7 @@
     stock_receipt_correction:{title:"Stock Receipt Correction",description:"Correct a mistaken received quantity with permanent history. IMEIs, returns and replacements stay preserved.",columns:[]},
     technician_work:{title:"Technician Work Report",description:"",columns:[]},
     esim_stock:{title:"eSIM Stock",description:"",columns:[]},
-    complete_stock_balance:{title:"Complete Stock Balance",description:"",columns:[]},
+    complete_stock_balance:{title:"Stock Balance",description:"",columns:[]},
     lab_qc_handover:{title:"Handover Reports",description:"",columns:[]},
     activity_log:{title:"Activity Log",description:"",columns:[]},
     issuance_work:{title:"Issuance Parts & Services",description:"Saved requirements and recorded issues across the selected stock.",columns:[]},
