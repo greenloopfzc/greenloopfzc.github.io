@@ -57,14 +57,24 @@
         && typeof row.channel === "string" && typeof row.replacement === "boolean");
   }
 
-  function table(title, heads, rows, footer = null) {
-    const cells = values => values.map(value => "<td>"+esc(value)+"</td>").join("");
+  function table(title, heads, rows, {footer, stackRows = false} = {}) {
+    const id = "csb-" + title.toLowerCase().replaceAll(" ","-");
+    const cells = values => values.map((value,i) => "<td>" +
+      (stackRows ? '<span class="csb-cell-label" aria-hidden="true">'+esc(heads[i])+'</span>' : "") +
+      esc(value) + "</td>").join("");
     const columns = heads.map(name => "<th scope=\"col\">"+esc(name)+"</th>").join("");
-    return '<section class="csb-panel"><h3>'+esc(title)+'</h3><div class="report-table-wrap"><table class="report-table csb-table" data-no-serial data-preserve-table-layout>'+
+    const tableClass = stackRows ? "report-table csb-table csb-batch-table" : "report-table csb-table";
+    return '<section class="csb-panel"><h3 id="'+id+'" tabindex="-1">'+esc(title)+'</h3><div class="report-table-wrap">'+
+      '<table class="'+tableClass+'" role="table" aria-labelledby="'+id+'" data-no-serial data-no-table-filters data-preserve-table-layout>'+
       '<thead><tr>'+columns+'</tr></thead><tbody>'+
       rows.map(values => "<tr>"+cells(values)+"</tr>").join("")+'</tbody>'+
       (footer ? '<tfoot><tr><th scope="row">'+esc(footer[0])+'</th>'+cells(footer.slice(1))+'</tr></tfoot>' : "")+
       '</table></div></section>';
+  }
+
+  function goToHeading(heading) {
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:"start", inline:"nearest"});
   }
 
   function render(state, data) {
@@ -96,7 +106,7 @@
       '<div class="csb-grid">'+
       table("Stock Movements",["Movement","Pcs"],movement)+
       table("Current Stock by Stage",["Stage","Normal Stock","RMA","Pcs"],stagesTable,
-        ["Stock in Company",fmt(t.regular_balance),fmt(t.rma_balance),fmt(t.company_balance)])+
+        {footer:["Stock in Company",fmt(t.regular_balance),fmt(t.rma_balance),fmt(t.company_balance)]})+
       table("Original Stock Intake",["Step","Pcs"],metrics([
         ["Original receipt quantity",intake.stock_received],["Normal IMEI intake",intake.new_intake],
         ["IMEI entry pending",intake.pending],["Returned before IMEI entry",intake.returned_before_imei],
@@ -108,7 +118,7 @@
         ["RMA receipt quantity",t.rma_receipt_quantity],["Opening Stock RMA in company",t.opening_stock_rma],
         ["Separate registered RMA in company",t.extra_active_rma],["Total registered RMA in company",t.active_rma],
         ["RMA IMEI entry pending",t.rma_pending_imei]
-      ]),["RMA in Company",fmt(t.rma_balance)])+
+      ]),{footer:["RMA in Company",fmt(t.rma_balance)]})+
       table("Chaman Transfers",["Movement / Location","Pcs"],metrics([
         ["Sent to Chaman",c.sent],["Received at Chaman",c.shop_received],["At Chaman Shop",c.shop],
         ["Awaiting Chaman receiving",c.out_pending],["Dispatched back from Chaman",c.return_sent],
@@ -116,14 +126,19 @@
       ]))+
       table("Original Receipts by Stock Channel",["Stock Channel","Receipts","Pcs"],channelRows)+
       '</div><section class="csb-pending">'+
-      table("Pending IMEI Entry by Batch",["S.No","Stock / Batch","Supplier","Stock Channel","Receipt Type","Pending"],batchRows)+
+      table("Pending IMEI Entry by Batch",["S.No","Stock / Batch","Supplier","Stock Channel","Receipt Type","Pending"],batchRows,{stackRows:true})+
       (pending.rma ? '<p class="csb-note">'+fmt(pending.rma)+' extra IMEI pending in RMA receipts.</p>' : '')+
       '<div class="csb-pager"><button type="button" class="secondary-button" data-csb-page="previous" data-search-read-only'+
       (p.offset===0?' disabled':'')+'>Previous</button><span>'+ (p.total ? fmt(p.offset+1)+'–'+fmt(p.offset+p.rows.length)+' of '+fmt(p.total)+' batches' : '0 pending batches')+
       '</span><button type="button" class="secondary-button" data-csb-page="next" data-search-read-only'+
       (p.offset+p.rows.length>=p.total?' disabled':'')+'>Next</button></div></section>';
+    const pageChanged = state.offset !== p.offset;
     state.offset = p.offset;
     state.rowCount.textContent = date.format(new Date(data.as_of))+" UAE";
+    state.jump.querySelector("nav").innerHTML = [...state.content.querySelectorAll(".csb-panel h3")]
+      .map(heading => '<a href="#'+heading.id+'">'+esc(heading.textContent)+'</a>').join("");
+    state.jump.hidden = false;
+    if (pageChanged) goToHeading(state.content.querySelector(".csb-pending h3"));
   }
 
   async function load(state, offset) {
@@ -146,6 +161,8 @@
     } catch (error) {
       if (!current()) return;
       state.content.replaceChildren();
+      state.jump.open = false;
+      state.jump.hidden = true;
       state.rowCount.textContent = "";
       const timedOut = error.code === "57014" || /statement timeout/i.test(error.message || "");
       state.status.textContent = timedOut
@@ -168,13 +185,23 @@
     if (mounted?.host === host && mounted.root.isConnected) return;
     unmount();
     if (!canView()) return;
-    host.innerHTML = '<section class="csb-report"><div class="csb-toolbar"><button type="button" class="secondary-button" data-csb-refresh data-search-read-only>Refresh</button></div>'+
+    host.innerHTML = '<section class="csb-report"><div class="csb-toolbar">'+
+      '<details class="csb-jump" hidden><summary class="secondary-button">Jump to section</summary><nav aria-label="Stock Balance sections"></nav></details>'+
+      '<button type="button" class="secondary-button" data-csb-refresh data-search-read-only>Refresh</button></div>'+
       '<p class="csb-status" role="status" aria-live="polite"></p><div class="csb-content"></div></section>';
     const root = host.querySelector(".csb-report");
     const state = {host,root,rowCount,offset:0,content:root.querySelector(".csb-content"),
-      refresh:root.querySelector("[data-csb-refresh]"), status:root.querySelector(".csb-status"),request:null};
+      refresh:root.querySelector("[data-csb-refresh]"), status:root.querySelector(".csb-status"),
+      jump:root.querySelector(".csb-jump"),request:null};
     mounted = state;
     root.addEventListener("click",event=>{
+      const link = event.target.closest(".csb-jump a");
+      if (link) {
+        event.preventDefault();
+        state.jump.open = false;
+        goToHeading(state.content.querySelector(link.hash));
+        return;
+      }
       const button = event.target.closest("button");
       if (!button || button.disabled) return;
       if (button.hasAttribute("data-csb-refresh")) void load(state,state.offset);
