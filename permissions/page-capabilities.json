@@ -610,7 +610,7 @@
     {
       "key": "accounts",
       "label": "Accounts",
-      "description": "Verify boxes and review supplier / customer stock.",
+      "description": "Verify boxes and review supplier stock and customer exports.",
       "capabilities": [
         {
           "key": "view",
@@ -634,7 +634,7 @@
         },
         {
           "key": "customer_stock",
-          "label": "View Customer Stock",
+          "label": "View Customer Export",
           "write": false
         },
         {

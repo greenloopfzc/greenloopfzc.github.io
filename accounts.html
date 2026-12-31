@@ -10,7 +10,7 @@
   <script src="js/appearance.js?v=20261111-ruby-obsidian-1"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0d5c43">
-    <meta name="description" content="Verify boxes and review supplier and customer stock.">
+    <meta name="description" content="Verify boxes and review supplier stock and customer exports.">
     <title>Accounts | Greenloop</title>
   <script defer src="js/department-labels.js?v=20261217-lab-bulk-parts-1"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +23,7 @@
   <script defer src="js/imei-canonical.js?v=20261117-primary-imei-1"></script>
 <script defer src="js/imei-scan.js?v=20261118-lab-single-notice-1"></script>
 <script defer src="js/imei-stage-notice.js?v=20261207-bdept-name-1"></script>
-  <script defer src="js/permission-catalog.js?v=20261223-rma-user-access-1"></script>
+  <script defer src="js/permission-catalog.js?v=20261231-customer-export-label-1"></script>
 <script defer src="js/rpc-capabilities.js?v=20261223-rma-user-access-1"></script>
 <script defer src="js/page-capabilities.js?v=20261104-report-permissions-1"></script>
 <link rel="stylesheet" href="css/office-access.css?v=20261024-office-access-1">
@@ -54,7 +54,7 @@
     <script defer src="js/accounts-imei-data.js?v=20261231-phone-stock-channel-1"></script>
 
     <script defer src="js/accounts-stock-overview.js?v=20261204-stock-serial-display-1"></script>
-    <script defer src="js/accounts-stock.js?v=20261207-manual-refresh-1"></script>
+    <script defer src="js/accounts-stock.js?v=20261231-customer-export-label-1"></script>
     <script defer src="js/box-workflow.js?v=20261231-phone-stock-channel-1"></script>
     <script defer src="js/box-data-table.js?v=20261207-manual-refresh-1"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
@@ -84,7 +84,7 @@
             <nav class="accounts-sections" aria-label="Accounts sections">
               <button type="button" class="accounts-section-card is-active" data-accounts-view="verify" data-search-read-only aria-pressed="true"><span class="accounts-card-icon" aria-hidden="true">✓</span><strong>Verify Box</strong><small>Review saved boxes and select a customer.</small></button>
               <button type="button" class="accounts-section-card" data-accounts-view="supplier" data-search-read-only aria-pressed="false"><span class="accounts-card-icon" aria-hidden="true">▦</span><strong>Supplier Stock</strong><small>All suppliers in one stock table.</small></button>
-              <button type="button" class="accounts-section-card" data-accounts-view="customer" data-search-read-only aria-pressed="false"><span class="accounts-card-icon" aria-hidden="true">↗</span><strong>Customer Stock</strong><small>All customers and their exported phones.</small></button>
+              <button type="button" class="accounts-section-card" data-accounts-view="customer" data-search-read-only aria-pressed="false"><span class="accounts-card-icon" aria-hidden="true">↗</span><strong>Customer Export</strong><small>All customers and their exported phones.</small></button>
               <button type="button" class="accounts-section-card" data-accounts-view="imei" data-capability="imei_data" data-capability-page="accounts" data-search-read-only aria-pressed="false" hidden><span class="accounts-card-icon" aria-hidden="true">▤</span><strong>IMEI DATA</strong><small>Stock phone lists, returns and PDF / Excel downloads.</small></button>
               <button type="button" class="accounts-section-card" data-accounts-view="overview" data-capability="supplier_stock" data-capability-page="accounts" data-search-read-only aria-pressed="false" hidden><span class="accounts-card-icon" aria-hidden="true">▥</span><strong>Stock Overview</strong><small>In, out and balance stock.</small></button>
             </nav>

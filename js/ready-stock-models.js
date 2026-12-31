@@ -19,7 +19,7 @@
  const within=(qty,total)=>Number.isSafeInteger(qty)&&qty>=0&&qty<=total;
  const validSimCounts=(counts,total)=>counts&&simTypes.every(type=>within(counts[type],total))&&
   simTypes.reduce((sum,type)=>sum+counts[type],0)===total;
- const gradeChannelLabels=['Company Stock','Customer Stock'];
+ const gradeChannelLabels=['Company Stock','Service Stock'];
  const stockChannels=['company','customer','other'];
  const gradeChannelValues=counts=>[counts.company,counts.customer].map(qty=>qty.toLocaleString('en-GB'));
  function validGradeChannels(data,page){

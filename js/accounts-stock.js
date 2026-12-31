@@ -79,7 +79,7 @@
       if(data.receipt_mode){await downloads.output(kind,cards.receiptReport(data,cards.labels[metric]),allowed,'accounts','print');return;}
       window.GREENLOOP_BATCH_DISPLAY?.remember(data);
       const columns=columnsFor({...data,names_allowed:data.names_allowed&&window.GREENLOOP_CAN_VIEW_PARTNER_NAMES===true});
-      const report={title:(selected==='supplier'?'Supplier Stock':'Customer Stock')+' - '+cards.labels[metric],subtitle:Object.entries(args.p_filters).filter(([,v])=>v).map(([k,v])=>k.replace(/^_/,'')+': '+v).join(' | ')||'All matching stock',headers:['S.No',...columns.map(([h])=>h)],rows:data.rows.map((r,i)=>[i+1,...columns.map(([,k])=>k.endsWith('_at')?date(r[k]):k==='batch_number'?window.GREENLOOP_BATCH_LABEL?.(r.batch_number,r)||r.batch_number:k==='invoice_number'?r.invoice_number||r.batch_number:r[k])])};
+      const report={title:(selected==='supplier'?'Supplier Stock':'Customer Export')+' - '+cards.labels[metric],subtitle:Object.entries(args.p_filters).filter(([,v])=>v).map(([k,v])=>k.replace(/^_/,'')+': '+v).join(' | ')||'All matching stock',headers:['S.No',...columns.map(([h])=>h)],rows:data.rows.map((r,i)=>[i+1,...columns.map(([,k])=>k.endsWith('_at')?date(r[k]):k==='batch_number'?window.GREENLOOP_BATCH_LABEL?.(r.batch_number,r)||r.batch_number:k==='invoice_number'?r.invoice_number||r.batch_number:r[k])])};
       const numeric=selected==='supplier'?['received','in_company','ready','in_process','exported','returned']:['quantity'];
       report.subtitle+=' | '+(window.GREENLOOP_STOCK?.chamanText(data.chaman_summary)||'');
       report.subtitle+=' | '+cards.stockText(data.stock_summary);
@@ -156,7 +156,7 @@
     for(const key of ['supplier_name','customer_name'])stockFilters.controls.get(key).closest('label').hidden=true;
     stockFilters.controls.get('customer_code').closest('label').hidden=supplier;
     stockFilters.controls.get('final_grade').closest('label').hidden=supplier;
-    $('#accounts-stock-title').textContent = supplier ? 'Supplier Stock' : 'Customer Stock';
+    $('#accounts-stock-title').textContent = supplier ? 'Supplier Stock' : 'Customer Export';
     $('#accounts-stock-downloads').innerHTML=downloads.buttons('data-stock-download','accounts','print');
     $('#accounts-date-from-label').firstChild.textContent = 'From date';
     $('#accounts-date-to-label').firstChild.textContent = 'To date';
