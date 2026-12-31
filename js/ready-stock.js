@@ -4,9 +4,8 @@
   const config = window.GREENLOOP_CONFIG || {};
   const app = document.querySelector("#ready-stock-app");
   const permissionMessage = document.querySelector("#permission-message");
-  const total = document.querySelector("#ready-stock-total");
-  const totalEsim = document.querySelector("#ready-stock-total-esim");
-  const totalView = document.querySelector("#ready-stock-total-view");
+  const channelCards = [...document.querySelectorAll("[data-ready-channel]")];
+  const gradeTitle = document.querySelector("#ready-stock-grade-title");
   const gradeSummary = document.querySelector("#ready-stock-grades");
   const standardGrades = ["A", "A-", "B", "D", "BA", "BB"];
   const rangeLabel = document.querySelector("#ready-stock-range-label");
@@ -132,6 +131,43 @@
     }, 3200);
   }
 
+  function channelTotals(data, total, esimTotal) {
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        Object.keys(data).some(key => !["company", "customer", "other"].includes(key))) {
+      throw Error("Ready Stock channel totals could not be verified.");
+    }
+    const counts = channelCards.map(button => {
+      const channel = button.dataset.readyChannel;
+      const entry = Object.hasOwn(data, channel) ? data[channel] : {quantity: 0, esim: 0};
+      if (!entry || !Number.isSafeInteger(entry.quantity) || entry.quantity < 0 ||
+          !Number.isSafeInteger(entry.esim) || entry.esim < 0 || entry.esim > entry.quantity) {
+        throw Error("Ready Stock channel totals could not be verified.");
+      }
+      return {button, channel, quantity: entry.quantity, esim: entry.esim};
+    });
+    if (counts.reduce((sum, row) => sum + row.quantity, 0) !== total ||
+        counts.reduce((sum, row) => sum + row.esim, 0) !== esimTotal) {
+      throw Error("Ready Stock channel totals do not match the grade cards.");
+    }
+    return counts;
+  }
+
+  function renderChannelCards(counts) {
+    for (const {button,channel,quantity,esim} of counts) {
+      const label = button.querySelector(".rsd-total-label").textContent;
+      button.querySelector("strong").textContent = `${quantity.toLocaleString("en-GB")} phone${quantity === 1 ? "" : "s"}`;
+      const esimLabel = button.querySelector(".rsd-total-esim");
+      esimLabel.textContent = `Includes ${esim.toLocaleString("en-GB")} eSIM`;
+      esimLabel.hidden = false;
+      button.hidden = channel === "other" && quantity === 0;
+      button.dataset.readyImeis = quantityScopes.push({
+        label, quantity, stockChannel: channel, groups: [{stock_channel: channel}],
+        totalEsim: true, downloadScope: "channel:" + channel
+      }) - 1;
+      button.disabled = button.hidden;
+    }
+  }
+
   function render(data) {
     // Cards use the complete aggregate response; phone rows are fetched only in the popup.
     const flatRows=data?.rows;
@@ -140,6 +176,7 @@
       !Number.isSafeInteger(row.quantity)||row.quantity<1))throw Error("Ready Stock totals could not be verified.");
     const totalQty=flatRows.reduce((sum,row)=>sum+row.quantity,0);
     if(!Number.isSafeInteger(esimQty)||esimQty<0||esimQty>totalQty)throw Error("Ready Stock eSIM total could not be verified.");
+    const counts = channelTotals(data.stock_channels,totalQty,esimQty);
     const rmaQty = data.rma_count;
     const verifiedRma = Number.isSafeInteger(rmaQty) && rmaQty>=0 && rmaQty<=totalQty;
     quantityScopes=[];
@@ -155,13 +192,8 @@
       <span>RMA Stock</span><strong class="ready-stock-grade-count${rmaQty ? "" : " ready-stock-zero"}">${verifiedRma ? rmaQty : "—"}</strong>
       <small>Included in grade totals</small><span class="ready-stock-grade-view">View report →</span></button>`
       +card("esim","eSIM",esimQty,esimScope,true);
-    total.textContent=`${totalQty} phone${totalQty===1?'':'s'}`;
-    totalEsim.textContent=`Includes ${esimQty} eSIM`;
-    totalEsim.hidden=false;
-    const totalScope=registerScope('Total Ready Stock',flatRows,totalQty,'all');
-    quantityScopes[totalScope].totalEsim=true;
-    totalView.dataset.readyImeis=totalScope;
-    totalView.disabled=false;
+    renderChannelCards(counts);
+    gradeTitle.textContent = `Grades · All Channels · ${totalQty.toLocaleString("en-GB")} phones`;
     rangeLabel.textContent='Includes phones in boxes awaiting export';
   }
 

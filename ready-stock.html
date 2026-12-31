@@ -44,7 +44,7 @@
     <script defer src="js/part-notifications.js?v=20261223-rma-user-access-1"></script>
     <script defer src="js/employee-updates.js?v=20261207-manual-refresh-1"></script>
   <script defer src="js/storage-options.js?v=20261027-iphone-entry-options-1"></script>
-  <script defer src="js/ready-stock.js?v=20261231-dynamic-grades-1"></script>
+  <script defer src="js/ready-stock.js?v=20261231-ready-stock-channels-1"></script>
   <link rel="stylesheet" href="css/customer-rma.css?v=20261229-rma-ready-stock-details-1">
   <script defer src="js/rma-ready-stock.js?v=20261229-rma-ready-stock-details-2"></script>
       <link rel="stylesheet" href="css/appearance.css?v=20261111-ruby-obsidian-1">
@@ -55,11 +55,11 @@
   <link rel="stylesheet" href="css/clean-layout.css?v=20261118-remove-workflow-help-2">
   <script defer src="js/clean-layout.js?v=20261118-remove-workflow-help-2"></script>
   <script defer src="js/suspicious-badge.js?v=20261207-manual-refresh-1"></script>
-  <link rel="stylesheet" href="css/ready-stock-daily.css?v=20261217-ready-stock-sim-breakdown-1">
+  <link rel="stylesheet" href="css/ready-stock-daily.css?v=20261231-ready-stock-channels-1">
   <script defer src="js/ready-stock-daily.js?v=20261207-manual-refresh-1"></script>
   <script defer src="js/ready-stock-models.js?v=20261217-ready-stock-sim-breakdown-1"></script>
 <script defer src="js/report-downloads.js?v=20261218-bulk-box-actions-1"></script>
-<script defer src="js/ready-stock-groups.js?v=20261231-dynamic-grades-1"></script>
+<script defer src="js/ready-stock-groups.js?v=20261231-ready-stock-channels-1"></script>
 </head>
   <body class="app-page">
     <div class="app-shell">
@@ -95,7 +95,17 @@
               </div>
             </section>
             <section id="ready-stock-view" aria-label="Ready Stock data">
-              <section id="ready-stock-summary" aria-label="Current Ready Stock"><button id="ready-stock-total-view" type="button" class="rsd-total-card" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" disabled><span class="rsd-total-label">Ready Stock</span><strong id="ready-stock-total">— phones</strong><span id="ready-stock-total-esim" class="rsd-total-esim" hidden></span><span class="rsd-total-view">View phones <span aria-hidden="true">→</span></span></button></section>
+              <section id="ready-stock-summary" aria-label="Ready Stock by channel">
+                <button type="button" class="rsd-total-card" data-ready-channel="company" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" disabled>
+                  <span class="rsd-total-label">Company Stock</span><strong>— phones</strong><span class="rsd-total-esim" hidden></span><span class="rsd-total-view">View phones <span aria-hidden="true">→</span></span>
+                </button>
+                <button type="button" class="rsd-total-card" data-ready-channel="customer" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" disabled>
+                  <span class="rsd-total-label">Customer Stock</span><strong>— phones</strong><span class="rsd-total-esim" hidden></span><span class="rsd-total-view">View phones <span aria-hidden="true">→</span></span>
+                </button>
+                <button type="button" class="rsd-total-card" data-ready-channel="other" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" aria-expanded="false" disabled hidden>
+                  <span class="rsd-total-label">Other / Not Recorded</span><strong>— phones</strong><span class="rsd-total-esim" hidden></span><span class="rsd-total-view">View phones <span aria-hidden="true">→</span></span>
+                </button>
+              </section>
               <section id="ready-daily" class="rsd-section" aria-label="Stock Production, Export and Received Reports" hidden>
                 <div class="rsd-toolbar"><div class="rsd-heading"><h2>Stock Activity Reports</h2><span id="ready-daily-date-label" class="rsd-date">Today</span></div><div class="rsd-actions"><button id="ready-daily-filter-toggle" type="button" class="secondary-button" data-capability="search" data-capability-page="ready_stock" aria-expanded="false" aria-controls="ready-daily-filters">Date filter</button><button id="ready-daily-refresh" type="button" class="secondary-button" data-capability="view" data-capability-page="ready_stock" data-search-read-only>Refresh activity</button></div></div>
                 <form id="ready-daily-filters" class="rsd-filters" hidden novalidate>
@@ -111,7 +121,8 @@
                   <article class="rsd-card rsd-received" data-daily-kind="received"><span class="rsd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 4-9-4Zm0 0v10l9 4 9-4V7M12 11v10M7 5l10 4"/></svg></span><h3 class="rsd-card-title">Stock Received Report</h3><div class="rsd-stat-pair"><button type="button" class="rsa-figure" data-activity-metric="today" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Today’s Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button><span class="rsd-slash" aria-hidden="true">/</span><button type="button" class="rsa-figure" data-activity-metric="month" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Monthly Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button></div><div class="rsd-stat-pair rsa-averages"><button type="button" class="rsa-figure" data-activity-metric="daily_average" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Average Daily Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button><span class="rsd-slash" aria-hidden="true">/</span><button type="button" class="rsa-figure" data-activity-metric="monthly_average" data-capability="search" data-capability-page="ready_stock" data-search-read-only aria-haspopup="dialog" disabled><span class="rsa-label">Average Monthly Received</span><strong data-activity-value>—</strong><small data-activity-period></small></button></div><small class="rsa-card-note">Select a figure to view details</small></article>
                 </div><div class="rsd-foot"><span id="ready-daily-note">Production: 9 AM – 9 PM · Export: 10 AM – 9 PM · Received: full day · UAE (UTC+4)</span><span id="ready-daily-updated"></span></div><p id="ready-daily-average-note" class="rsd-average-note"></p><p id="ready-daily-error" class="rsd-error" role="status" hidden></p>
               </section>
-                <div id="ready-stock-grades" class="ready-stock-grades" role="group" aria-label="Ready Stock grade, RMA and eSIM cards"></div>
+                <h2 id="ready-stock-grade-title">Grades · All Channels</h2>
+                <div id="ready-stock-grades" class="ready-stock-grades" role="group" aria-labelledby="ready-stock-grade-title"></div>
 
             </section>
             <section id="ready-stock-rework-view" aria-label="Send for rework" hidden>

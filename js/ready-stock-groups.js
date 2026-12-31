@@ -37,7 +37,7 @@
         ||typeof data.names_allowed!=='boolean'||!Number.isFinite(Date.parse(data.as_of))
         ||data.total!==expected||!Array.isArray(data.rows)||data.rows.length!==expected
         ||data.rows.some(row=>typeof row?.model!=='string'||typeof row.final_grade!=='string'
-          ||(selected.downloadScope!=='all'&&'grade:'+(row.final_grade.trim().replace(/\s+/g,' ').toLocaleLowerCase('en')||'unspecified')!==selected.downloadScope)
+          ||(selected.stockChannel?row.stock_channel!==selected.stockChannel:selected.downloadScope!=='all'&&'grade:'+(row.final_grade.trim().replace(/\s+/g,' ').toLocaleLowerCase('en')||'unspecified')!==selected.downloadScope)
           ||!GREENLOOP_READY_MODELS.simLabel(row.sim_type))){
         throw Error('Ready Stock download could not be verified. Refresh the list and try again.');
       }
@@ -82,13 +82,13 @@
   function render(data){
     lastData=data;rows=data.rows;colorControl();syncDownloads();if(modelView){window.GREENLOOP_READY_MODELS.renderList(data,offset,scope);return;}
     const phoneView=inPhones(),withEsim=scope.totalEsim&&!phoneView,withSim=phoneView&&scope.mode==='current'&&!scope.activity;
-    const labels=phoneView?['S.No','IMEI','Model','GB']:['S.No','Model','GB'];if(showColor)labels.push('Color');labels.push('Grade');if(withSim)labels.push('SIM Type');labels.push('Stock / Batch','Supplier',phoneView?'Date':'Qty');if(withEsim)labels.push('e-Sim');if(group&&scope.mode==='export')labels.push('Box');
+    const labels=phoneView?['S.No',scope.stockChannel?'IMEI / Serial':'IMEI','Model','GB']:['S.No','Model','GB'];if(showColor)labels.push('Color');labels.push('Grade');if(withSim)labels.push('SIM Type');labels.push('Stock / Batch','Supplier',phoneView?'Date':'Qty');if(withEsim)labels.push('e-Sim');if(group&&scope.mode==='export')labels.push('Box');
     $('ready-groups-head').innerHTML='<tr>'+labels.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr>';
     rows=data.rows;
     $('ready-groups-rows').innerHTML=rows.length?rows.map((r,i)=>{
       const groupButton=text=>'<button class="rsg-model" type="button" data-stock-group="'+i+'" data-capability="view" data-capability-page="ready_stock" data-search-read-only aria-label="'+esc(['View phones: '+r.model,storage(r.storage_gb),showColor?(r.color||'Not recorded'):null,r.final_grade,batch(r)].filter(Boolean).join(', '))+'">'+esc(text)+'</button>';
       const model=phoneView?esc(r.model):groupButton(r.model);
-      const values=[String(offset+i+1)];if(phoneView)values.push(identifier(r.imei));values.push(model,esc(storage(r.storage_gb)));if(showColor)values.push(esc(r.color||'—'));values.push(esc(r.final_grade));if(withSim)values.push(esc(GREENLOOP_READY_MODELS.simLabel(esimDrill||scope.esim?'esim':r.sim_type)));values.push(identifier(batch(r)),esc(supplier(r)));
+      const values=[String(offset+i+1)];if(phoneView)values.push(identifier(r.imei||r.serial_number));values.push(model,esc(storage(r.storage_gb)));if(showColor)values.push(esc(r.color||'—'));values.push(esc(r.final_grade));if(withSim)values.push(esc(GREENLOOP_READY_MODELS.simLabel(esimDrill||scope.esim?'esim':r.sim_type)));values.push(identifier(batch(r)),esc(supplier(r)));
       if(phoneView){values.push(esc(r.occurred_at?new Date(r.occurred_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric'}):'—'));if(scope.mode==='export')values.push(esc(r.box_number||'Recorded dispatch'));}
       else values.push(esc(r.quantity));
       if(withEsim)values.push(esimButton(r.esim_quantity,[r.model,storage(r.storage_gb),
@@ -96,13 +96,13 @@
       return '<tr>'+values.map((v,j)=>'<td data-label="'+esc(labels[j])+'">'+v+'</td>').join('')+'</tr>';
     }).join(''):'<tr><td colspan="'+labels.length+'" class="rsd-empty">No '+(phoneView?'phones':'stock groups')+' match this selection.</td></tr>';
     if(withEsim){
-      totalRow.innerHTML='<tr><th scope="row" colspan="'+(labels.length-2)+'">Total</th><td data-label="Qty">'+data.phone_total.toLocaleString('en-GB')+'</td><td data-label="e-Sim">'+esimButton(data.esim_total,'All Ready Stock','all')+'</td></tr>';
+      totalRow.innerHTML='<tr><th scope="row" colspan="'+(labels.length-2)+'">Total</th><td data-label="Qty">'+data.phone_total.toLocaleString('en-GB')+'</td><td data-label="e-Sim">'+esimButton(data.esim_total,scope.stockChannel?scope.label:'All Ready Stock','all')+'</td></tr>';
       totalRow.hidden=false;
     }
     $('ready-groups-total').textContent=withEsim?'':phoneView
       ?(esimDrill?'e-Sim total: ':'Group total: ')+data.total+' phones'
       :'Total Qty: '+data.phone_total+' phones';
-    $('ready-groups-status').textContent=phoneView?(!groupRow?'All e-Sim phones in Ready Stock':[groupRow.model,storage(groupRow.storage_gb),showColor?(groupColor?(groupRow.color||'Not recorded'):'All colors'):null,'Grade '+groupRow.final_grade,batch(groupRow),esimDrill?'e-Sim only':null].filter(Boolean).join(' · ')):data.total+' stock groups · '+(showColor?'Colors shown':'Colors combined')+' · '+(withEsim?'Select a model or e-Sim quantity to view IMEIs':'Select a model to view its phones');
+    $('ready-groups-status').textContent=phoneView?(!groupRow?'All e-Sim phones in '+(scope.stockChannel?scope.label:'Ready Stock'):[groupRow.model,storage(groupRow.storage_gb),showColor?(groupColor?(groupRow.color||'Not recorded'):'All colors'):null,'Grade '+groupRow.final_grade,batch(groupRow),esimDrill?'e-Sim only':null].filter(Boolean).join(' · ')):data.total+' stock groups · '+(showColor?'Colors shown':'Colors combined')+' · '+(withEsim?'Select a model or e-Sim quantity to view IMEIs':'Select a model to view its phones');
     $('ready-groups-page').textContent=data.total?`${offset+1}–${Math.min(offset+rows.length,data.total)} of ${data.total}`:'0 '+(phoneView?'phones':'groups');
     $('ready-groups-previous').disabled=offset===0;$('ready-groups-next').disabled=offset+rows.length>=data.total;
     $('ready-groups-back').hidden=!phoneView;
@@ -115,7 +115,13 @@
       // An empty grade card still opens a useful empty popup, without sending invalid empty groups.
       if(selected.mode==='current'&&!selected.totalEsim&&Array.isArray(selected.groups)&&!selected.groups.length){render({rows:[],total:0,phone_total:0});return;}
       const totalEsimRead=selected.totalEsim&&!modelView&&(!phoneView||esimDrill);
-      const{data,error}=await(totalEsimRead
+      const channelRead=Boolean(selected.stockChannel)&&!modelView;
+      const{data,error}=await(channelRead
+        ? GREENLOOP_GET_CLIENT().rpc('get_ready_stock_total_esim_v1',{
+          p_stock_channel:selected.stockChannel,p_view:esimDrill?'esim_phones':phoneView?'phones':'summary',
+          p_group:key,p_offset:page,p_show_color:color,p_expected_snapshot:esimDrill?.snapshot??null
+        })
+        : totalEsimRead
         ? GREENLOOP_GET_CLIENT().rpc('get_ready_stock_total_esim_v1',{
           p_view:esimDrill?'esim_phones':'summary',p_group:key,p_offset:page,p_show_color:color,
           p_expected_snapshot:esimDrill?.snapshot??null
@@ -126,6 +132,7 @@
         ? GREENLOOP_READY_MODELS.request(selected,'models',page)
         : GREENLOOP_GET_CLIENT().rpc('get_ready_stock_color_groups_v1',{p_mode:selected.mode,p_date:selected.date||null,p_groups:selected.groups||null,p_date_from:selected.from||null,p_date_to:selected.to||null,p_group:key,p_offset:page,p_limit:50,p_show_color:color}));if(error)throw error;
       if(id!==ticket||!allowed()||!dialog.open||selected!==scope)return;
+      if(channelRead&&data?.stock_channel!==selected.stockChannel)throw Error('Ready Stock channel could not be verified.');
       if(selected.activity&&data.phone_total!==selected.activity.total)throw Error('Activity quantities changed. Refresh the reports.');
       if(modelView){
         if(!window.GREENLOOP_READY_MODELS.valid(data,'models',selected,page))throw Error('Model summary could not be verified. Refresh and try again.');
@@ -135,7 +142,7 @@
       if(!data||data.show_color!==color||data.mode!==selected.mode||data.view!==(phoneView?'phones':'groups')||data.offset!==page||data.limit!==50||![data.total,data.phone_total].every(n=>Number.isSafeInteger(n)&&n>=0)||!Array.isArray(data.rows)||data.rows.length!==Math.min(50,Math.max(0,data.total-page))||selected.mode!=='current'&&data.date!==selected.date)throw Error('Stock summary could not be verified. Refresh and try again.');
       if(phoneView&&selected.mode==='current'&&!selected.activity&&!selected.esim&&!esimDrill&&
         data.rows.some(r=>!GREENLOOP_READY_MODELS.simLabel(r.sim_type)))throw Error('SIM types could not be verified. Refresh and try again.');
-      if(data.rows.some(r=>!r.model||typeof r.final_grade!=='string'||(phoneView?!/^\d{15}$/.test(r.imei):!Array.isArray(r.group_key)||r.group_key.length!==6||!Number.isSafeInteger(r.quantity)||r.quantity<1)))throw Error('Stock details could not be verified.');
+      if(data.rows.some(r=>!r.model||typeof r.final_grade!=='string'||(phoneView?!(/^\d{15}$/.test(r.imei)||channelRead&&!r.imei&&typeof r.serial_number==='string'&&r.serial_number.trim()):!Array.isArray(r.group_key)||r.group_key.length!==6||!Number.isSafeInteger(r.quantity)||r.quantity<1)))throw Error('Stock details could not be verified.');
       if(totalEsimRead&&(!Number.isSafeInteger(data.esim_total)||data.esim_total<0||data.esim_total>data.phone_total||
         !validSnapshot(data.esim_snapshot)||(esimDrill
           ?data.esim_snapshot!==esimDrill.snapshot||data.total!==esimDrill.quantity||data.esim_total!==data.total
@@ -148,8 +155,8 @@
   function open(next){
     if(!allowed()||!next||!['current','ready','export'].includes(next.mode))return;close();modelView=false;showColor=groupColor=false;colorControl();source=next.source||null;
     const downloadScope=next.mode==='current'?next.downloadScope||null:null;
-    scope={mode:next.mode,date:next.date||null,groups:next.groups||null,from:next.from||null,to:next.to||null,label:next.label||'Ready Stock',activity:next.activity?{...next.activity}:null,esim:next.esim===true,totalEsim:next.totalEsim===true,downloadScope};offset=summaryOffset=0;group=groupRow=null;
-    $('ready-groups-title').textContent=scope.label;$('ready-groups-period').textContent=scope.activity?GREENLOOP_STOCK_ACTIVITY.period(scope.activity)+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE':scope.mode==='current'?(scope.from?'Ready Stock dates: '+scope.from+' – '+scope.to:'All current Ready Stock'):(new Date(scope.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE');$('ready-groups-back').hidden=true;
+    scope={mode:next.mode,date:next.date||null,groups:next.groups||null,from:next.from||null,to:next.to||null,label:next.label||'Ready Stock',activity:next.activity?{...next.activity}:null,esim:next.esim===true,totalEsim:next.totalEsim===true,stockChannel:next.stockChannel||null,downloadScope};offset=summaryOffset=0;group=groupRow=null;
+    $('ready-groups-title').textContent=scope.label;$('ready-groups-period').textContent=scope.activity?GREENLOOP_STOCK_ACTIVITY.period(scope.activity)+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE':scope.mode==='current'?(scope.from?'Ready Stock dates: '+scope.from+' – '+scope.to:scope.stockChannel?'Current ready phones':'All current Ready Stock'):(new Date(scope.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})+' · '+GREENLOOP_STOCK_ACTIVITY.hours[scope.mode]+' UAE');$('ready-groups-back').hidden=true;
     if(source){source.classList.add('is-selected');source.setAttribute('aria-expanded','true');}dialog.showModal();void load();
   }
   $('ready-groups-rows').addEventListener('click',e=>{const m=e.target.closest('[data-ready-model]');if(m&&modelView&&lastData&&scope){const row=rows[Number(m.dataset.readyModel)];if(row)window.GREENLOOP_READY_MODELS.open(scope,row,lastData.snapshot,$('ready-groups-period').textContent,m.dataset.readyModelSim||null);return;}const button=e.target.closest('[data-stock-group]');if(!button||inPhones()||!scope)return;const row=rows[Number(button.dataset.stockGroup)];if(!row)return;summaryOffset=offset;offset=0;group=row.group_key;groupRow=row;groupColor=showColor;$('ready-groups-back').hidden=false;void load();});
