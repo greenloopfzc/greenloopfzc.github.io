@@ -187,7 +187,63 @@
  const supplier=r=>window.GREENLOOP_SUPPLIER_RECEIPT_LABEL?.(r.supplier_code,r.quantity,r.supplier_name)||[`${r.supplier_code||'Not recorded'}-(${r.quantity})`,r.supplier_name].filter(Boolean).join(' ');
  async function rpc(name,args){const r=await window.GREENLOOP_GET_CLIENT().rpc(name,args);if(r.error)throw r.error;return r.data;}
  function message(text='',error=false){if(!root)return;$('#src-message').textContent=text;$('#src-message').hidden=!text;$('#src-message').classList.toggle('is-error',error);}
+ const archiveTarget=()=>list?.suppliers.find(s=>s.supplier_id===selectedSupplier()&&!s.archived);
+ const mayArchive=()=>allowed()&&can('delete_supplier')&&list?.can_archive_supplier===true;
+ let archivePreview=null;
+ function closeArchive(){
+  archivePreview=null;
+  if(!root)return;
+  const dialog=$('#src-archive-dialog');
+  if(dialog.open)dialog.close();
+  $('#src-archive-code').value='';
+  $('#src-archive-error').textContent='';
+ }
+ function openArchive(){
+  if(busy||!mayArchive())return;
+  const target=archiveTarget();
+  if(!target)return;
+  if(receiptHasDraft()||nameHasDraft())return message('Save or clear the current correction before deleting a supplier.',true);
+  archivePreview=target;
+  $('#src-archive-target').textContent=[target.supplier_code,target.supplier_name].filter(Boolean).join(' · ');
+  $('#src-archive-dialog').showModal();
+ }
+ async function archiveSupplier(event){
+  event.preventDefault();
+  if(busy||!mayArchive()||!archivePreview||archiveTarget()?.supplier_id!==archivePreview.supplier_id)return;
+  const target=archivePreview,code=$('#src-archive-code');
+  if(!code.value)return;
+  const token=++epoch;
+  busy=saving=true;
+  controls();
+  $('#src-archive-error').textContent='';
+  try{
+   const saved=await rpc('archive_stock_receipt_supplier_v1',{
+    p_supplier_id:target.supplier_id,p_supplier_code:target.supplier_code,p_deletion_code:code.value
+   });
+   if(token!==epoch||!root||!allowed())return;
+   if(saved!==true)throw Error('Supplier deletion could not be confirmed. Refresh the selection.');
+   closeArchive();
+   $('#src-supplier').value='';
+   syncNameSupplier();
+   window.GREENLOOP_STOCK?.clear();
+   window.dispatchEvent(new CustomEvent('greenloop:workflow-changed',{detail:{source:'receipt_supplier_archive'}}));
+   offset=0;
+   busy=false;
+   await loadList(false,'Supplier archived. Its receipts and IMEI history are kept.');
+  }catch(error){
+   if(token===epoch&&root){
+    code.value='';
+    $('#src-archive-error').textContent=error.message||'Supplier could not be archived.';
+   }
+  }finally{
+   saving=false;
+   if(token===epoch&&root){busy=false;controls();}
+  }
+ }
  function controls(){if(!root)return;root.querySelectorAll('input,select,textarea,button').forEach(e=>e.disabled=busy);
+  const archiveButton=$('#src-archive-open');
+  archiveButton.hidden=!mayArchive()||!archiveTarget();
+  archiveButton.disabled=busy||archiveButton.hidden;
   $('#src-list-prev').disabled=busy||offset===0;$('#src-list-next').disabled=busy||!list||offset+50>=list.total;
   $('#src-history-prev').disabled=busy||historyOffset===0;$('#src-history-next').disabled=busy||historyOffset+50>=historyTotal;
   $('#src-refresh').disabled=busy||!receipt;
@@ -213,15 +269,44 @@
   drawHistory(data);
  }
  function validateDetail(data){if(!data?.receipt||typeof data.receipt.snapshot!=='string'||!Number.isInteger(data.receipt.quantity)||!Array.isArray(data.history)||!Number.isInteger(data.history_total))throw Error('Receipt details could not be verified. Refresh and retry.');return data;}
- async function loadList(retain=false,confirmation='Stock supplier corrected. Original quantity, IMEIs and workflow history are preserved.'){if(!root||busy||!allowed())return;const token=++epoch;busy=true;if(!retain)clearReceipt();controls();message('Loading stock receipts...');
-  try{const data=await rpc('get_stock_receipt_correction_receipts_v1',{p_supplier_id:$('#src-supplier').value||null,p_query:$('#src-search').value.trim(),p_offset:offset,p_limit:50});if(token!==epoch||!root||!allowed())return;
-   if(!Array.isArray(data?.receipts)||!Array.isArray(data.suppliers)||!Number.isInteger(data.total))throw Error('The receipt list could not be verified.');list=data;
-   const chosen=$('#src-supplier').value;$('#src-supplier').replaceChildren(new Option('All Suppliers',''));for(const s of data.suppliers)$('#src-supplier').add(new Option([s.supplier_code,s.supplier_name].filter(Boolean).join(' '),s.supplier_id));$('#src-supplier').value=chosen;syncNameSupplier();
+ async function loadList(retain=false,confirmation=retain?'Stock supplier corrected. Original quantity, IMEIs and workflow history are preserved.':''){
+  if(!root||busy||!allowed())return;
+  clearTimeout(timer);
+  const token=++epoch,channel=$('#src-channel').value;
+  busy=true;
+  if(!retain)clearReceipt();
+  controls();
+  message('Loading stock receipts...');
+  try{
+   const data=await rpc('get_stock_receipt_correction_receipts_v1',{
+    p_supplier_id:selectedSupplier()||null,p_query:$('#src-search').value.trim(),
+    p_offset:offset,p_limit:50,p_stock_channel:channel||null
+   });
+   if(token!==epoch||!root||!allowed())return;
+   if(!Array.isArray(data?.receipts)||!Array.isArray(data.suppliers)||!Number.isSafeInteger(data.total)||data.total<0||
+      !Array.isArray(data.channels)||data.channels.some(value=>typeof value!=='string'||!value)||
+      typeof data.can_archive_supplier!=='boolean'||data.stock_channel!==(channel||null)||
+      data.receipts.length!==Math.min(50,Math.max(0,data.total-offset))||
+      (channel&&data.receipts.some(record=>record.stock_channel!==channel)))throw Error('The receipt list could not be verified.');
+
+   list=data;
+   const chosen=selectedSupplier(), supplierSelect=$('#src-supplier'),channelSelect=$('#src-channel');
+   supplierSelect.replaceChildren(new Option('All Suppliers',''),...data.suppliers.map(s=>
+    new Option([s.supplier_code,s.supplier_name,s.archived?'(Archived)':''].filter(Boolean).join(' '),s.supplier_id)));
+   supplierSelect.value=chosen;
+   syncNameSupplier();
+   channelSelect.replaceChildren(new Option('All Stock Channels',''),...data.channels.map(name=>new Option(name,name)));
+   if(channel&&!data.channels.includes(channel))channelSelect.add(new Option(channel,channel));
+   channelSelect.value=channel;
    $('#src-receipt').replaceChildren(new Option(data.total?'Choose Stock / Batch / Invoice':'No matching stock receipts',''));for(const r of data.receipts)$('#src-receipt').add(new Option([batch(r),r.invoice_number,supplier(r)].filter(Boolean).join(' · '),r.batch_id));
    if(retain&&receipt){if(![...$('#src-receipt').options].some(o=>o.value===receipt.batch_id))$('#src-receipt').add(new Option([batch(receipt),receipt.invoice_number,supplier(receipt)].filter(Boolean).join(' · '),receipt.batch_id));$('#src-receipt').value=receipt.batch_id;}
-   $('#src-list-range').textContent=data.total?`${offset+1}–${Math.min(offset+50,data.total)} of ${num(data.total)} receipts`:'0 receipts';message(retain?confirmation:'');
-  }catch(e){if(token===epoch&&root){list=null;$('#src-receipt').replaceChildren(new Option('Receipt list unavailable',''));message(e.message||'Stock receipts could not be loaded.',true);}}
-  finally{if(token===epoch&&root){busy=false;controls();}}
+   $('#src-list-range').textContent=data.total?`${offset+1}–${Math.min(offset+50,data.total)} of ${num(data.total)} receipts`:'0 receipts';
+   message(confirmation);
+  }catch(error){
+   if(token===epoch&&root){list=null;$('#src-receipt').replaceChildren(new Option('Receipt list unavailable',''));$('#src-list-range').textContent='';message(error.message||'Stock receipts could not be loaded.',true);}
+  }finally{
+   if(token===epoch&&root){busy=false;controls();}
+  }
  }
  async function loadDetail(nextOffset=0,historyOnly=false,confirmation=''){if(!root||busy||!allowed())return;const id=$('#src-receipt').value;if(!id){clearReceipt();return;}const token=++epoch;busy=true;controls();message('Loading receipt and correction history...');
   try{const results=await Promise.allSettled([rpc('get_stock_receipt_correction_detail_v1',{p_batch_id:id,p_offset:nextOffset}),...(historyOnly?[]:[rpc('get_stock_receipt_supplier_v1',{p_batch_id:id,p_supplier_id:null,p_offset:0})])]);if(token!==epoch||!root||!allowed())return;if(results[0].status==='rejected')throw results[0].reason;const data=validateDetail(results[0].value);historyOffset=nextOffset;if(historyOnly)drawHistory(data);else{drawDetail(data);if(data.receipt.parent_batch_id){clearSupplier();}else drawSupplier(results[1]?.status==='fulfilled'?results[1].value:null);}message(confirmation);}
@@ -247,9 +332,20 @@
   }catch(e){if(token===epoch&&root)message((e.message||'Save was not confirmed.')+' Your entered correction is still here. Retry the same save to confirm it, or reload to review current stock.',true);}
   finally{saving=false;if(token===epoch&&root){busy=false;controls();}}
  }
- function unmount(){clearTimeout(timer);supplierState=supplierPreview=nameState=namePreview=null;nameSupplier='';supplierOffset=0;epoch++;root?.remove();root=null;receipt=list=null;offset=historyOffset=historyTotal=0;busy=false;}
+ function unmount(){clearTimeout(timer);closeArchive();supplierState=supplierPreview=nameState=namePreview=null;nameSupplier='';supplierOffset=0;epoch++;root?.remove();root=null;receipt=list=null;offset=historyOffset=historyTotal=0;busy=false;}
  function mount(host){unmount();if(!allowed()){host.textContent='Stock Receipt Correction permission is required.';return;}root=document.createElement('section');root.className='src-report';
-  root.innerHTML=`<div class="src-controls"><label>Supplier<select id="src-supplier" ${cap}><option value="">All Suppliers</option></select></label><label>Find Stock / Batch / Invoice<input id="src-search" type="search" maxlength="160" placeholder="Batch number, invoice or supplier code" ${cap}></label><label class="src-receipt-picker">Stock / Batch / Invoice<select id="src-receipt" ${cap}><option value="">Choose a stock receipt</option></select></label><div class="src-paging"><button type="button" id="src-list-prev" class="secondary-button" ${cap}>Previous</button><span id="src-list-range"></span><button type="button" id="src-list-next" class="secondary-button" ${cap}>Next</button></div></div>
+  root.innerHTML=`<div class="src-controls"><label>Supplier<select id="src-supplier" ${cap}><option value="">All Suppliers</option></select></label><label>Stock Channel<select id="src-channel" ${cap}><option value="">All Stock Channels</option></select></label><label>Find Stock / Batch / Invoice<input id="src-search" type="search" maxlength="160" placeholder="Batch number, invoice or supplier code" ${cap}></label><label class="src-receipt-picker">Stock / Batch / Invoice<select id="src-receipt" ${cap}><option value="">Choose a stock receipt</option></select></label><div class="src-paging"><button type="button" id="src-list-prev" class="secondary-button" ${cap}>Previous</button><span id="src-list-range"></span><button type="button" id="src-list-next" class="secondary-button" ${cap}>Next</button></div></div>
+  <button id="src-archive-open" type="button" class="secondary-button src-archive-open" data-capability="delete_supplier" data-capability-page="reports" hidden>Delete Supplier</button>
+  <dialog id="src-archive-dialog" class="src-archive-dialog" aria-labelledby="src-archive-title">
+   <h3 id="src-archive-title">Delete Supplier</h3><p><strong id="src-archive-target"></strong></p>
+   <p>This archives the supplier and removes it from new stock entry. Its receipts and IMEI history are kept.</p>
+   <form id="src-archive-form">
+    <label>Deletion code<input id="src-archive-code" type="password" required autocomplete="off" data-capability="delete_supplier" data-capability-page="reports"></label>
+    <p id="src-archive-error" role="alert"></p>
+    <div class="src-supplier-buttons"><button id="src-archive-cancel" type="button" class="secondary-button" data-capability="delete_supplier" data-capability-page="reports">Cancel</button>
+    <button type="submit" class="primary-button" data-capability="delete_supplier" data-capability-page="reports">Confirm Delete Supplier</button></div>
+   </form>
+  </dialog>
   <p id="src-message" role="status" hidden></p><section id="src-detail" hidden><div class="src-heading"><div><h3>Received quantity</h3><p id="src-reference"></p></div><button id="src-refresh" class="secondary-button" type="button" ${cap}>Reload receipt</button></div><div id="src-stats" class="src-stats"></div>
   <form id="src-form" class="src-form"><label>Correct received quantity<input id="src-quantity" type="number" min="1" max="2147483647" step="1" required ${writeCap}></label><label class="src-reason">Reason for correction<textarea id="src-reason" minlength="5" maxlength="2000" required placeholder="Example: 1500 was entered by mistake; 1200 units were received." ${writeCap}></textarea></label><button id="src-save" class="primary-button" ${writeCap}>Save quantity correction</button><p id="src-change"></p></form><p id="src-minimum" class="src-note"></p>
   <section id="src-supplier-panel" class="src-supplier-panel" hidden><h3>Change Stock Supplier</h3><p id="src-supplier-status" role="status"></p><form id="src-supplier-form" class="src-form"><label>Current supplier<span id="src-current-supplier"></span></label><label>Correct supplier<select id="src-new-supplier" ${supplierWriteCap}><option value="">Choose correct supplier</option></select></label><label class="src-reason">Reason for supplier correction<textarea id="src-supplier-reason" minlength="5" maxlength="2000" required ${supplierWriteCap}></textarea></label><div class="src-supplier-buttons"><button type="submit" id="src-supplier-review" class="secondary-button" ${supplierWriteCap}>Review supplier change</button><button type="button" id="src-supplier-clear" class="secondary-button" ${supplierWriteCap}>Clear change</button></div><div id="src-supplier-preview"></div><button type="button" id="src-supplier-confirm" class="primary-button" hidden ${supplierWriteCap}>Confirm supplier correction</button></form><h4>Supplier correction history</h4><div class="src-table-scroll"><table data-no-serial><thead><tr><th>S.No</th><th>Date &amp; Time · UAE</th><th>Changed by</th><th>Previous supplier</th><th>Correct supplier</th><th>Reason</th></tr></thead><tbody id="src-supplier-history"></tbody></table></div><div class="src-paging"><button type="button" id="src-supplier-prev" class="secondary-button" ${cap}>Previous</button><span id="src-supplier-range"></span><button type="button" id="src-supplier-next" class="secondary-button" ${cap}>Next</button></div></section>
@@ -313,6 +409,18 @@
    offset=0;await loadList();
    if(root&&$('#src-name-panel').open)await readName();
   });
+  $('#src-channel').addEventListener('change',()=>{
+   if(receiptHasDraft()||nameHasDraft()){
+    $('#src-channel').value=list?.stock_channel||'';
+    return message('Save or clear the current correction before changing the stock channel.',true);
+   }
+   offset=0;
+   void loadList();
+  });
+  $('#src-archive-open').addEventListener('click',openArchive);
+  $('#src-archive-form').addEventListener('submit',archiveSupplier);
+  $('#src-archive-cancel').addEventListener('click',closeArchive);
+  $('#src-archive-dialog').addEventListener('cancel',event=>{event.preventDefault();if(!busy)closeArchive();});
   $('#src-receipt').addEventListener('change',()=>loadDetail());
   $('#src-search').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{offset=0;loadList();},250);});
   $('#src-list-prev').onclick=()=>{offset=Math.max(0,offset-50);loadList();};$('#src-list-next').onclick=()=>{offset+=50;loadList();};
