@@ -147,7 +147,10 @@
       if (!current()) return;
       state.content.replaceChildren();
       state.rowCount.textContent = "";
-      state.status.textContent = error.message || "The stock balance could not load.";
+      const timedOut = error.code === "57014" || /statement timeout/i.test(error.message || "");
+      state.status.textContent = timedOut
+        ? "Stock Balance took too long to load. Select Refresh to try again."
+        : error.message || "The stock balance could not load.";
     } finally {
       if (current()) state.refresh.disabled = false;
     }
