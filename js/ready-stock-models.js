@@ -19,6 +19,25 @@
  const within=(qty,total)=>Number.isSafeInteger(qty)&&qty>=0&&qty<=total;
  const validSimCounts=(counts,total)=>counts&&simTypes.every(type=>within(counts[type],total))&&
   simTypes.reduce((sum,type)=>sum+counts[type],0)===total;
+ const gradeChannelLabels=['Company Stock','Customer Stock'];
+ const stockChannels=['company','customer','other'];
+ const gradeChannelValues=counts=>[counts.company,counts.customer].map(qty=>qty.toLocaleString('en-GB'));
+ function validGradeChannels(data,page){
+  const totals=data.stock_channel_totals;
+  const reconcile=(counts,quantity)=>counts&&stockChannels.every(channel=>within(counts[channel],quantity))&&
+   stockChannels.reduce((sum,channel)=>sum+counts[channel],0)===quantity;
+  if(!reconcile(totals,data.phone_total)||data.rows.some(row=>!reconcile(row.stock_channel_counts,row.quantity)))return false;
+  return stockChannels.every(channel=>{
+   const count=data.rows.reduce((sum,row)=>sum+row.stock_channel_counts[channel],0);
+   return !page&&data.rows.length===data.total?count===totals[channel]:count<=totals[channel];
+  });
+ }
+ function gradeChannelTotal(data){
+  const counts=data.stock_channel_totals;
+  const labels=gradeChannelValues(counts).map((value,i)=>gradeChannelLabels[i]+': '+value);
+  if(counts.other)labels.push('Other / Not Recorded: '+counts.other.toLocaleString('en-GB'));
+  return ['Total Qty: '+data.phone_total.toLocaleString('en-GB')+' phones',...labels].join(' · ');
+ }
  const modelQuantity=(r,type)=>type==='all'?r.quantity:r.sim_counts?.[type];
  const sameCell=(server,requested)=>server&&Object.keys(server).length===Object.keys(requested).length&&
   Object.entries(requested).every(([key,value])=>server[key]===value);
@@ -57,14 +76,19 @@
  const simHeaders=()=>simTypes.map(type=>'<th scope="col">'+simLabel(type)+'</th>').join('');
  function renderList(data,page,scope){
   const withSim=showsSim(scope);
-  $('ready-groups-head').innerHTML='<tr><th>S.No</th><th>Model</th><th>Total Phones</th>'+(withSim?simHeaders():'')+'</tr>';
-  const totals=(r,i)=>['all',...simTypes].map(type=>'<td data-label="'+(simLabel(type)||'Total Phones')+'">'+quantityButton(modelQuantity(r,type),
+  const channelHeaders=scope.gradeChannels?gradeChannelLabels:[];
+  const headers=['S.No','Model','Total Phones',...channelHeaders,...(withSim?simTypes.map(simLabel):[])];
+  $('ready-groups-head').innerHTML='<tr>'+headers.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr>';
+  const totalCell=(r,i,type)=>quantityButton(modelQuantity(r,type),
    'data-ready-model="'+i+'" data-ready-model-sim="'+type+'" aria-haspopup="dialog"',
-   r.model+' · '+(simLabel(type)||'Total Phones'))+'</td>').join('');
-  $('ready-groups-rows').innerHTML=data.rows.length?data.rows.map((r,i)=>'<tr><td data-label="S.No">'+(page+i+1)+'</td><td data-label="Model">'+modelButton(r,i)+'</td>'+
-   (withSim?totals(r,i):'<td data-label="Total Phones">'+r.quantity.toLocaleString('en-GB')+'</td>')+'</tr>').join(''):
-   '<tr><td colspan="'+(withSim?6:3)+'" class="rsd-empty">No models match this card and filters.</td></tr>';
-  $('ready-groups-total').textContent='Total Qty: '+data.phone_total.toLocaleString('en-GB')+' phones';
+   r.model+' · '+(simLabel(type)||'Total Phones'));
+  $('ready-groups-rows').innerHTML=data.rows.length?data.rows.map((r,i)=>{
+   const channelCounts=scope.gradeChannels?gradeChannelValues(r.stock_channel_counts):[];
+   const values=[page+i+1,modelButton(r,i),withSim?totalCell(r,i,'all'):r.quantity.toLocaleString('en-GB'),
+    ...channelCounts,...(withSim?simTypes.map(type=>totalCell(r,i,type)):[])];
+   return '<tr>'+values.map((value,col)=>'<td data-label="'+headers[col]+'">'+value+'</td>').join('')+'</tr>';
+  }).join(''):'<tr><td colspan="'+headers.length+'" class="rsd-empty">No models match this card and filters.</td></tr>';
+  $('ready-groups-total').textContent=scope.gradeChannels?gradeChannelTotal(data):'Total Qty: '+data.phone_total.toLocaleString('en-GB')+' phones';
   $('ready-groups-status').textContent=data.total+' models · Select a model for its GB / Grade breakdown';
   $('ready-groups-page').textContent=data.total?(page+1)+'–'+Math.min(page+data.rows.length,data.total)+' of '+data.total+' models':'0 models';
   $('ready-groups-previous').disabled=page===0;$('ready-groups-next').disabled=page+data.rows.length>=data.total;$('ready-groups-back').hidden=true;
@@ -163,5 +187,5 @@
  $('ready-model-prev').onclick=()=>{if(offset){offset=Math.max(0,offset-50);void load();}};$('ready-model-next').onclick=()=>{if(result&&offset+result.rows.length<result.total){offset+=50;void load();}};$('ready-model-back').onclick=()=>{cell=null;offset=matrixOffset;void load();};$('ready-model-close').onclick=close;
  $('ready-model-refresh').onclick=()=>{close();window.dispatchEvent(new Event('greenloop:ready-models-refresh'));};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});dialog.addEventListener('close',()=>{if(context&&!dialog.open)close();});
  for(const event of ['greenloop:office-locked','greenloop:signed-out','greenloop:permissions-changed'])window.addEventListener(event,close);
- window.GREENLOOP_READY_MODELS={valid,request,renderList,open,close,simLabel};
+ window.GREENLOOP_READY_MODELS={valid,request,renderList,open,close,simLabel,gradeChannelLabels,gradeChannelValues,gradeChannelTotal,validGradeChannels};
 })();
