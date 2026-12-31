@@ -133,6 +133,14 @@
  function chamanText(s){return s?chamanCells(s).map(([label,n])=>label+': '+num(n)).join(' | '):'';}
  function chamanHtml(s,options={}){if(!s)return '';const values=chamanCells(s),directions=[['Greenloop','Chaman','Outgoing stock'],['Chaman','Greenloop','Return receiving']];return '<section class="chaman-movement-summary" data-chaman-summary aria-label="Greenloop and Chaman Transfer Desk"><header class="chaman-summary-heading"><span class="chaman-summary-mark" aria-hidden="true">↔</span><div><h3>Greenloop &amp; Chaman Transfer Desk</h3><p>Stock Transfer &amp; Return Summary</p></div><span class="chaman-summary-scope">'+esc(options.scope||'Current stock selection')+(options.home?'<span class="chaman-desk-refresh">Updated '+esc(options.updated||'Not recorded')+' <button type="button" data-overview-refresh data-capability="view" class="secondary-button">Refresh</button></span>':'')+'</span></header><table data-no-serial data-preserve-table-layout><thead><tr><th scope="col">Stock movement</th><th scope="col">Sent / Returned</th><th scope="col">Received</th><th scope="col">Balance Pending</th></tr></thead><tbody>'+directions.map(([from,to,note],row)=>'<tr class="chaman-summary-direction-'+row+'"><th scope="row"><b>'+from+' <span aria-hidden="true">→</span> '+to+'</b><small>'+note+'</small></th>'+values.slice(row*3,row*3+3).map(([label,n],col)=>{const contents='<span>'+(col===2?'Balance Pending':label)+'</span><strong>'+esc(num(n))+'</strong>';return '<td class="chaman-movement-cell'+(col===2?' is-pending-balance':'')+'" data-chaman-cell="'+(row*3+col)+'">'+(options.home&&col===2?'<button type="button" data-pending-kind="'+(row?'return':'out')+'" data-capability="view" class="chaman-pending-link" aria-label="View pending '+(row?'Chaman to Greenloop':'Greenloop to Chaman')+' phones">'+contents+'<small>View Pending →</small></button>':contents)+'</td>';}).join('')+'</tr>').join('')+'</tbody></table></section>';}
 
- window.GREENLOOP_STOCK={ready,clear,resolve,catalogue,selectorValues,readArgs,summary,scoped,matchingReceiptIds,summaryText,label,labelRow,enrich,summaryHtml,chamanHtml,chamanText,mount,get rows(){return catalogRows;}};
+ function channelSummary(lines){
+  const counts=new Map();
+  for(const line of lines){
+   const channel=String(line.stock_channel??'').trim()||'Not recorded';
+   counts.set(channel,(counts.get(channel)||0)+1);
+  }
+  return [...counts].sort(([a],[b])=>a.localeCompare(b)).map(([channel,count])=>channel+' '+num(count)).join(' · ');
+ }
+ window.GREENLOOP_STOCK={channelSummary,ready,clear,resolve,catalogue,selectorValues,readArgs,summary,scoped,matchingReceiptIds,summaryText,label,labelRow,enrich,summaryHtml,chamanHtml,chamanText,mount,get rows(){return catalogRows;}};
  window.addEventListener('greenloop:office-locked',clear);window.addEventListener('greenloop:signed-out',clear);window.addEventListener('greenloop:permissions-changed',clear);window.addEventListener('greenloop:workflow-committed',()=>{stamp=0;});document.addEventListener('greenloop:workflow-committed',()=>{stamp=0;});
 })();

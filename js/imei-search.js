@@ -458,7 +458,7 @@ function buildStageSections(sortedRows) {
     values.push(["Current location", stage ? place(stage) : currentLocation]);
     values.push(['Initial BH',bh(device.initial_battery_health,device.initial_battery_health_unavailable)],['Final BH',finalBh],['Supplier Grade',device.supplier_grade],['GL Grade',device.gl_grade],['Final Grade',device.final_grade]);
     if(scalar(device.region))values.push(["Phone region",device.region]);
-    const specifications=[["Model",device.model],["GB",storage],["Grade",device.final_grade],["Final BH",finalBh]];
+    const specifications=[["Model",device.model],["GB",storage],["Grade",device.final_grade],["Final BH",finalBh],["Stock Channel",device.stock_channel]];
     const specs=specifications.map(([name,value])=>`<div><dt>${escapeHtml(name)}</dt><dd>${safe(value)}</dd></div>`).join("");
     const cells=values.map(([name,value],index)=>`<th scope="row">${escapeHtml(name)}</th><td${index===values.length-1 && values.length%2 ? ' colspan="3"' : ""}${name==='Serial number'&&value?' data-gl-copy-identifier':''}>${safe(value)}</td>`);
     const esimEvidence=window.GREENLOOP_ESIM_ONLY_EVIDENCE?.(device);

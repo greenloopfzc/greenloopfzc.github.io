@@ -165,7 +165,7 @@
       progressBar.style.width = "0";
       sheetTitle.textContent = "Export Box";
       startNextButton.disabled = imeiInput.disabled = printButton.disabled = true;
-      tableBody.innerHTML = '<tr><td class="export-sheet-empty" colspan="8">No open export box is available.</td></tr>';
+      tableBody.innerHTML = '<tr><td class="export-sheet-empty" colspan="9">No open export box is available.</td></tr>';
       return;
     }
     const count = lines.length,mayRemove=removable;
@@ -185,10 +185,11 @@
     confirmPrintButton.disabled = scannerLocked || !can("print") || scanning || boxBusy;
     imeiInput.disabled = scanNeedsReload || scannerLocked || !can("scan") || boxBusy || !isDraft || !hasCapacity;
     sheetTitle.textContent = `${currentBox.box_number || "Export Box"} - Export packing list`;
-    sheetTotal.textContent = `${count} valid phone${count === 1 ? "" : "s"}`;
+    const channelSummary = window.GREENLOOP_STOCK?.channelSummary?.(lines) || "";
+    sheetTotal.textContent = [`${count} valid phone${count === 1 ? "" : "s"}`, channelSummary].filter(Boolean).join(" · ");
     if(!drawRows){tableBody.querySelectorAll('[data-draft-remove]').forEach(b=>b.disabled=boxBusy||scanning);return;}
 
-    const renderLine=line=>`<tr><td>${escapeHtml(line.serial_no)}</td><td>${escapeHtml(line.imei)}</td><td>${escapeHtml(line.model||"-")}</td><td>${escapeHtml(line.storage_gb?`${line.storage_gb} GB`:"-")}</td><td>${escapeHtml(line.final_grade||"-")}</td><td>${escapeHtml(line.color||"-")}</td><td class="export-esim">${phoneType(line)}</td><td>${escapeHtml(line.box_number||currentBox.box_number)}</td>${mayRemove?`<td class="export-line-action">${removable?`<button type="button" class="secondary-button" data-draft-remove="${escapeHtml(line.id)}" data-capability="scan" data-capability-page="export_boxes" ${boxBusy||scanning?'disabled':''} aria-label="Delete ${escapeHtml(line.imei)} from this box">Delete</button>`:''}</td>`:''}</tr>`;
+    const renderLine=line=>`<tr><td>${escapeHtml(line.serial_no)}</td><td>${escapeHtml(line.imei)}</td><td>${escapeHtml(line.model||"-")}</td><td>${escapeHtml(line.storage_gb?`${line.storage_gb} GB`:"-")}</td><td>${escapeHtml(line.final_grade||"-")}</td><td>${escapeHtml(line.color||"-")}</td><td class="export-esim">${phoneType(line)}</td><td>${escapeHtml(line.stock_channel || "Not recorded")}</td><td>${escapeHtml(line.box_number||currentBox.box_number)}</td>${mayRemove?`<td class="export-line-action">${removable?`<button type="button" class="secondary-button" data-draft-remove="${escapeHtml(line.id)}" data-capability="scan" data-capability-page="export_boxes" ${boxBusy||scanning?'disabled':''} aria-label="Delete ${escapeHtml(line.imei)} from this box">Delete</button>`:''}</td>`:''}</tr>`;
     const byImei=new Map(lines.map(line=>[line.imei,line]));
     const intake=new Set(scanEntries.filter(entry=>entry.state==='saved').map(entry=>entry.imei));
     const visibleRows=sortedLines().filter(line=>sortField||!intake.has(line.imei)).map(renderLine);
@@ -198,9 +199,9 @@
         continue;
       }
       const css=entry.state==='error'?'export-scan-issue':'export-scan-loading';
-      visibleRows.push('<tr class="'+css+'"><td>—</td><td>'+escapeHtml(entry.imei)+'</td><td colspan="'+(mayRemove?7:6)+'" class="export-scan-reason">'+escapeHtml(entry.reason||'Loading…')+'</td></tr>');
+      visibleRows.push('<tr class="'+css+'"><td>—</td><td>'+escapeHtml(entry.imei)+'</td><td colspan="'+(mayRemove?8:7)+'" class="export-scan-reason">'+escapeHtml(entry.reason||'Loading…')+'</td></tr>');
     }
-    tableBody.innerHTML=visibleRows.join('')||`<tr><td class="export-sheet-empty" colspan="${8+(mayRemove?1:0)}">Scan the first Ready Stock IMEI to add it to this box.</td></tr>`;
+    tableBody.innerHTML=visibleRows.join('')||`<tr><td class="export-sheet-empty" colspan="${9+(mayRemove?1:0)}">Scan the first Ready Stock IMEI to add it to this box.</td></tr>`;
 
   }
 

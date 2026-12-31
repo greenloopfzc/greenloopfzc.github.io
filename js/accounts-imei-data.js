@@ -10,7 +10,7 @@
   const storage = n => n == null ? '—' : Number(n) >= 1024 && Number(n) % 1024 === 0 ? Number(n)/1024+' TB' : n+' GB';
   const can = c => window.GREENLOOP_CAN?.(c,'accounts') === true;
   const allowed = () => can('view') && can('imei_data');
-  const columns = [[null,'S.No'],['imei','IMEI / Serial number'],['model','Model'],['storage_gb','GB'],['color','Color'],['supplier_code','Supplier'],['batch_number','Stock / Batch No.'],['invoice_number','Invoice No.'],['received_at','Date Received'],[null,'Stage / Location'],[null,'Return / Replacement']];
+  const columns = [[null,'S.No'],['imei','IMEI / Serial number'],['model','Model'],['storage_gb','GB'],['color','Color'],[null,'Stock Channel'],['supplier_code','Supplier'],['batch_number','Stock / Batch No.'],['invoice_number','Invoice No.'],['received_at','Date Received'],[null,'Stage / Location'],[null,'Return / Replacement']];
   let client, catalogue = null, report = null, visible = false, stopped = false, loading = false, exporting = false;
   const cards=window.GREENLOOP_ACCOUNTS_CARDS;
   let detailOpen=false,metric='all';
@@ -136,7 +136,7 @@
     // The exact return link may survive even when its historical phone row was archived.
     if (lines.length === 1 && row.is_replacement && link?.entered === true &&
         link.return_id && link.return_id === row.replacement_return_id && link.new_imei === row.imei) {
-      lines.unshift({...receiptFields(row),imei:link.old_imei,model:link.old_model,
+      lines.unshift({...receiptFields(row),imei:link.old_imei,model:link.old_model,stock_channel:link.old_stock_channel,
         storage_gb:link.old_storage_gb,color:link.old_color,stage:'Returned to supplier',
         returned:true,linked_replacements:[link]});
     }
@@ -147,7 +147,7 @@
     const replacement = pair.replacement;
     if (!replacement?.entered) return [old];
     return [old,{...receiptFields(old),record_key:replacement.imei ? 'imei:'+replacement.imei : null,
-      imei:replacement.imei,model:replacement.phone_model,storage_gb:replacement.gb,
+      imei:replacement.imei,model:replacement.phone_model,storage_gb:replacement.gb,stock_channel:replacement.stock_channel,
       color:replacement.color,stage:replacement.stage,is_replacement:true,
       replacement_details:{old_imei:old.imei}}];
   }
@@ -166,7 +166,7 @@
       const serialCell = index === 0
         ? '<td class="aid-serial"'+(lines.length > 1 ? ' rowspan="'+lines.length+'"' : '')+'>'+num(serial)+'</td>' : '';
       const fields = [row.model || 'Not recorded',storage(row.storage_gb),row.color || 'Not recorded',
-        supplierLabel(row),row.batch_number || 'Not recorded',row.invoice_number || 'Not recorded',
+        row.stock_channel || 'Not recorded',supplierLabel(row),row.batch_number || 'Not recorded',row.invoice_number || 'Not recorded',
         receivedDate(row.received_at),row.stage || 'Not recorded',relationText(row)];
       return '<tr class="'+style+'" data-record-key="'+esc(row.record_key)+'" aria-label="'+label+'">'+serialCell+
         '<td class="aid-imei">'+identifierCell(row)+'</td>'+fields.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
@@ -183,7 +183,7 @@
       ? report.exchange_rows.map(exchangeLines) : report.rows.map(unitLines);
     $('#aid-rows').innerHTML = detailOpen && !report.receipt_mode && groups.length
       ? groups.map((lines,i)=>renderLines(lines,offset+i+1)).join('')
-      : '<tr><td colspan="11" class="aid-empty">No IMEI or return records match this selection.</td></tr>';
+      : `<tr><td colspan="${columns.length}" class="aid-empty">No IMEI or return records match this selection.</td></tr>`;
     for (const input of root.querySelectorAll('select[data-aid-filter]')) {
       const key = input.dataset.aidFilter, values = [...(report.facets[key] || [])].sort((a,b)=>key==='storage_gb'?Number(a)-Number(b):String(a).localeCompare(String(b),'en',{numeric:true}));
       fillSelect(input,values.map(v=>({value:v,label:key==='storage_gb'?storage(v):v})),'All');
@@ -201,7 +201,7 @@
     if(!detailOpen){root.querySelector('.aid-table-wrap').hidden=true;root.querySelector('.aid-footer').hidden=true;root.querySelector('.aid-note').hidden=true;$('#aid-selection').hidden=true;$('#aid-receipt-detail').hidden=true;}
     readController?.abort();readController=new AbortController();const signal=readController.signal;
     const ticket = ++generation, sig = signature(); loading = true; report = null; controls(); message('Loading IMEI DATA…');
-    $('#aid-rows').innerHTML='<tr><td colspan="11" class="aid-empty">Loading records…</td></tr>';$('#aid-summary').replaceChildren();$('#aid-greenloop-heading').hidden=true;$('#aid-count').textContent='Loading…';
+    $('#aid-rows').innerHTML=`<tr><td colspan="${columns.length}" class="aid-empty">Loading records…</td></tr>`;$('#aid-summary').replaceChildren();$('#aid-greenloop-heading').hidden=true;$('#aid-count').textContent='Loading…';
     try {
       const data = await rpc('get_accounts_card_report_v1',{p_kind:'imei',p_filters:filters(),p_metric:metric,p_summary_only:!detailOpen,p_offset:offset,p_limit:50,p_sort_key:sortKey,p_sort_direction:direction},signal);
       if (ticket !== generation || sig !== signature() || !visible || stopped || !allowed()) return;

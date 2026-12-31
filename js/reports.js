@@ -459,7 +459,7 @@
     reportContent.querySelectorAll(".export-box-lines tbody tr").forEach(row=>{row.hidden=!visible.has(row.cells[1]?.querySelector('[data-box-correct-imei]')?.dataset.boxCorrectImei || row.cells[1]?.textContent.trim());});
     const tableBody=reportContent.querySelector(".export-box-lines tbody");
     let empty=tableBody?.querySelector("[data-export-search-empty]");
-    if(tableBody && !empty){empty=document.createElement("tr");empty.dataset.exportSearchEmpty="true";const cell=document.createElement("td");cell.colSpan=9;cell.textContent="No phones in this box match your search.";empty.append(cell);tableBody.append(empty);}
+    if(tableBody && !empty){empty=document.createElement("tr");empty.dataset.exportSearchEmpty="true";const cell=document.createElement("td");cell.colSpan=10;cell.textContent="No phones in this box match your search.";empty.append(cell);tableBody.append(empty);}
     if(empty)empty.hidden=matches.length>0;
   }
   function renderExportBoxesMarkup() {
@@ -478,19 +478,20 @@
     if (selected) {
       const filter = exportBoxImeiFilter.trim().toLowerCase();
       const rows = selected.rows;
+      const channelSummary = window.GREENLOOP_STOCK?.channelSummary?.(rows);
       const body = rows.length
-        ? rows.map((row) => `<tr><td>${escapeHtml(row.serial_no)}</td><td>${escapeHtml(row.imei)}<br><button type="button" data-box-correct-imei="${escapeHtml(row.imei)}" class="quiet-link">Correct phone</button></td><td>${formatCell(row.serial_number)}</td><td>${formatCell(row.specification_region)}</td><td>${formatCell(row.model)}</td><td>${formatCell(row.memory)}</td><td>${formatCell(row.final_grade)}</td><td>${formatCell(row.color)}</td><td>${formatCell(row.scanned_at, "date")}</td></tr>`).join("")
-        : '<tr><td class="report-empty" colspan="9">No IMEI in this box matches your search.</td></tr>';
+        ? rows.map((row) => `<tr><td>${escapeHtml(row.serial_no)}</td><td>${escapeHtml(row.imei)}<br><button type="button" data-box-correct-imei="${escapeHtml(row.imei)}" class="quiet-link">Correct phone</button></td><td>${formatCell(row.serial_number)}</td><td>${formatCell(row.specification_region)}</td><td>${formatCell(row.model)}</td><td>${formatCell(row.memory)}</td><td>${formatCell(row.final_grade)}</td><td>${formatCell(row.color)}</td><td>${escapeHtml(row.stock_channel || "Not recorded")}</td><td>${formatCell(row.scanned_at, "date")}</td></tr>`).join("")
+        : '<tr><td class="report-empty" colspan="10">No IMEI in this box matches your search.</td></tr>';
       detail = `
         <section class="export-box-detail">
-          <div class="export-box-detail-heading"><div><p class="panel-kicker">Selected export box</p><h3>${escapeHtml(selected.boxNumber)}</h3></div><div class="export-box-detail-actions"><span>${selected.rows.length} phone${selected.rows.length === 1 ? "" : "s"}</span><button class="secondary-button" type="button" data-box-correction>Box Correction</button><button class="report-delete-box" type="button" data-delete-export-box="${escapeHtml(selected.boxNumber)}">Delete box</button></div></div>
+          <div class="export-box-detail-heading"><div><p class="panel-kicker">Selected export box</p><h3>${escapeHtml(selected.boxNumber)}</h3>${channelSummary?`<p>${escapeHtml(channelSummary)}</p>`:""}</div><div class="export-box-detail-actions"><span>${selected.rows.length} phone${selected.rows.length === 1 ? "" : "s"}</span><button class="secondary-button" type="button" data-box-correction>Box Correction</button><button class="report-delete-box" type="button" data-delete-export-box="${escapeHtml(selected.boxNumber)}">Delete box</button></div></div>
           <label class="export-box-imei-search" for="export-box-imei-filter">Search phones in this box<input id="export-box-imei-filter" type="search" autocomplete="off" value="${escapeHtml(exportBoxImeiFilter)}" placeholder="IMEI, serial number, model, GB, or color"></label>
-          <div class="report-table-wrap"><table class="report-table export-box-lines"><thead><tr><th>S.No</th><th>IMEI</th><th>Serial number</th><th>Region</th><th>Model</th><th>GB</th><th>Grade</th><th>Color</th><th>Scanned</th></tr></thead><tbody>${body}</tbody></table></div>
+          <div class="report-table-wrap"><table class="report-table export-box-lines"><thead><tr><th>S.No</th><th>IMEI</th><th>Serial number</th><th>Region</th><th>Model</th><th>GB</th><th>Grade</th><th>Color</th><th>Stock Channel</th><th>Scanned</th></tr></thead><tbody>${body}</tbody></table></div>
         </section>`;
     }
 
     reportContent.innerHTML = `<div class="export-box-report"><div class="export-box-list" aria-label="Export box numbers">${boxList}</div>${detail}</div>`;
-    if(selected) window.GREENLOOP_SORTING.table('report-box-lines',reportContent.querySelector('.export-box-lines'),selected.rows,[['serial_no','S.No','number'],['imei','IMEI'],['serial_number','Serial number'],['specification_region','Region'],['model','Model'],['memory','GB','number'],['final_grade','Grade'],['color','Color'],['scanned_at','Scanned','date']]);
+    if(selected) window.GREENLOOP_SORTING.table('report-box-lines',reportContent.querySelector('.export-box-lines'),selected.rows,[['serial_no','S.No','number'],['imei','IMEI'],['serial_number','Serial number'],['specification_region','Region'],['model','Model'],['memory','GB','number'],['final_grade','Grade'],['color','Color'],['stock_channel','Stock Channel'],['scanned_at','Scanned','date']]);
   }
 
   function optionMarkup(options, selectedValue, emptyLabel = "Not set") {
