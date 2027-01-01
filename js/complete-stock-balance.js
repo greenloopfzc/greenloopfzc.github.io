@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const permission = "report_lab_qc_handover";
+  const permission = "report_stock_balance";
   const canView = () => window.GREENLOOP_CAN?.(permission, "reports") === true;
   const number = new Intl.NumberFormat("en-GB");
   const date = new Intl.DateTimeFormat("en-GB", {

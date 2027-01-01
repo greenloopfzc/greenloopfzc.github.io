@@ -295,7 +295,7 @@
     get_stock_movements_v3: {page: "reports", capability: "report_lab_qc_handover", read: true},
     get_handover_current_exports_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
     get_handover_returns_intake_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
-    get_complete_stock_balance_v1: {page: "reports", capability: "report_lab_qc_handover", read: true},
+    get_complete_stock_balance_v1: {page: "reports", capability: "report_stock_balance", read: true},
     "get_rma_correction_v1": {"page": "reports", "capability": "report_rma_correction", "read": true},
     "preview_rma_correction_v1": {"page": "reports", "capability": "report_rma_correction", "read": true},
     "apply_rma_correction_v1": {"dynamic": "report_section", "parameter": "p_action", "actions": {"receipt": {"page": "reports", "capability": "rma_correct_receipt"}, "customer": {"page": "reports", "capability": "rma_correct_customer"}, "phone": {"page": "reports", "capability": "rma_correct_phone"}}},
